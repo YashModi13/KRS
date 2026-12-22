@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, HostListener } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
-import { ProjectService, Project, ProjectLocation, ProjectDocument, ProjectUploadHistory } from '../../services/project.service';
+import { ProjectService, Project, ProjectLocation, ProjectDocument, ProjectUploadHistory, ProjectTimeLimitItem, TimeLimitUnit } from '../../services/project.service';
 import { MasterDataService, DepartmentMaster, RefPersonMaster, RelatedToMaster } from '../../services/master-data.service';
 import { Constants } from '../../utils/constant';
 import { Subject, Subscription } from 'rxjs';
@@ -9,13 +9,8 @@ import { debounceTime } from 'rxjs/operators';
 
 import { ToastService } from '../../services/toast.service';
 
-export type TimeLimitUnit = 'Years' | 'Months' | 'Days';
-
-export interface TimeLimitItem {
-  scope: string;
-  duration: number | null;
-  unit: TimeLimitUnit;
-}
+export type { TimeLimitUnit };
+export type TimeLimitItem = ProjectTimeLimitItem;
 
 @Component({
   selector: 'app-projects',
@@ -902,26 +897,38 @@ export class ProjectsComponent implements OnInit {
   showLocationModal = false;
   locationModalMode: 'add' | 'edit' = 'add';
   editingLocation: ProjectLocation = {};
+  editingLocationIndex: number | null = null;
+  editingLocationTimeLimitItems: ProjectTimeLimitItem[] = [];
 
   openAddLocationModal() {
+    this.editingLocationIndex = null;
     this.editingLocation = {
       villageName: '', block: '', schoolId: '', schoolName: '', head: '', repairing: '',
       newAcr: '', newMdmSqm: '', newCwRmt: '', gtb: '', btb: '', cwsnToilet: '', shed: '',
-      status: 'Running', physicalProgress: 0, financialProgress: 0, startDate: '', closedDate: ''
+      status: 'Running', physicalProgress: 0, financialProgress: 0,
+      timeLimit: '', timeLimitItems: [], startDate: '', closedDate: ''
     };
+    const def = Constants.TIME_LIMIT.DEFAULT_ITEM;
+    this.editingLocationTimeLimitItems = [{ scope: def.scope, duration: def.duration, unit: def.unit as TimeLimitUnit }];
     this.locationModalMode = 'add';
     this.showLocationModal = true;
   }
 
-  openEditLocationModal(loc: ProjectLocation, event: Event) {
+  openEditLocationModal(loc: ProjectLocation, event: Event, index?: number) {
     event.stopPropagation();
-    this.editingLocation = { ...loc };
+    this.editingLocationIndex = index ?? null;
+    this.editingLocation = {
+      ...loc,
+      timeLimitItems: loc.timeLimitItems ? loc.timeLimitItems.map(item => ({ ...item })) : []
+    };
+    this.initLocationTimeLimitItems(this.editingLocation);
     this.locationModalMode = 'edit';
     this.showLocationModal = true;
   }
 
   closeLocationModal() {
     this.showLocationModal = false;
+    this.editingLocationIndex = null;
   }
 
   recalculateProjectDatesLocally(project: Project) {
@@ -948,12 +955,15 @@ export class ProjectsComponent implements OnInit {
   }
 
   saveLocationModal() {
+    this.updateEditingLocationTimeLimitSummary(false);
+
     if (this.mode === 'detail' && this.selectedProject?.id) {
       if (this.locationModalMode === 'add') {
         this.projectService.addLocation(this.selectedProject.id, this.editingLocation).subscribe({
           next: () => {
-            this.toastService.success('Sub-site location added. Project dates auto-updated!');
+            this.toastService.success('Sub-site location added. Project dates & time limit auto-updated!');
             this.showLocationModal = false;
+            this.editingLocationIndex = null;
             this.viewDetails(this.selectedProject!.id!);
           },
           error: () => this.toastService.error('Failed to add location')
@@ -961,8 +971,9 @@ export class ProjectsComponent implements OnInit {
       } else if (this.editingLocation.id) {
         this.projectService.updateLocation(this.selectedProject.id, this.editingLocation.id, this.editingLocation).subscribe({
           next: () => {
-            this.toastService.success('Sub-site location updated. Project dates auto-updated!');
+            this.toastService.success('Sub-site location updated. Project dates & time limit auto-updated!');
             this.showLocationModal = false;
+            this.editingLocationIndex = null;
             this.viewDetails(this.selectedProject!.id!);
           },
           error: () => this.toastService.error('Failed to update location')
@@ -970,16 +981,27 @@ export class ProjectsComponent implements OnInit {
       }
     } else if (this.mode === 'create' || this.mode === 'edit') {
       this.projectData.locations ??= [];
+      const savedCopy: ProjectLocation = {
+        ...this.editingLocation,
+        timeLimitItems: (this.editingLocation.timeLimitItems || []).map(item => ({ ...item }))
+      };
       if (this.locationModalMode === 'add') {
-        this.projectData.locations.push({ ...this.editingLocation });
+        this.projectData.locations.push(savedCopy);
       } else {
-        const idx = this.projectData.locations.findIndex(l => l.id === this.editingLocation.id);
+        let idx = -1;
+        if (this.editingLocationIndex !== null && this.editingLocationIndex >= 0 && this.editingLocationIndex < this.projectData.locations.length) {
+          idx = this.editingLocationIndex;
+        } else if (this.editingLocation.id !== undefined) {
+          idx = this.projectData.locations.findIndex(l => l.id === this.editingLocation.id);
+        }
         if (idx >= 0) {
-          this.projectData.locations[idx] = { ...this.editingLocation };
+          this.projectData.locations[idx] = savedCopy;
         }
       }
       this.recalculateProjectDatesLocally(this.projectData);
+      this.updateProjectTimeLimitSummary();
       this.showLocationModal = false;
+      this.editingLocationIndex = null;
     }
   }
 
@@ -999,6 +1021,7 @@ export class ProjectsComponent implements OnInit {
       if (this.projectData.locations) {
         this.projectData.locations.splice(index, 1);
         this.recalculateProjectDatesLocally(this.projectData);
+        this.updateProjectTimeLimitSummary();
       }
     }
   }
@@ -1053,131 +1076,384 @@ export class ProjectsComponent implements OnInit {
     return Math.abs(ted - est);
   }
 
-  // --- Time Limit Table & Target Close Date Calculation ---
+  // --- Sub-Location-wise Time Limit & Target Close Date Calculation ---
   readonly timeLimitUnits = Constants.TIME_LIMIT.UNITS;
 
-  timeLimitItems: TimeLimitItem[] = [];
+  timeLimitItems: ProjectTimeLimitItem[] = [];
 
-  addTimeLimitRow() {
-    this.timeLimitItems.push({ scope: '', duration: null, unit: 'Months' });
-    this.updateProjectTimeLimitSummary();
+  getActiveProject(): Project | null {
+    return this.mode === 'detail' ? this.selectedProject : this.projectData;
   }
 
-  removeTimeLimitRow(index: number) {
-    if (this.timeLimitItems.length > 0) {
-      this.timeLimitItems.splice(index, 1);
-      this.updateProjectTimeLimitSummary();
+  getLocationDisplayName(loc: ProjectLocation | null | undefined): string {
+    if (!loc) return 'Sub-Site';
+    return loc.schoolName?.trim() || loc.villageName?.trim() || loc.block?.trim() || 'Sub-Site';
+  }
+
+  getLocationEffectiveStartDate(loc?: ProjectLocation): string {
+    return loc?.startDate || this.getActiveProject()?.workOrderDate || '';
+  }
+
+  addLocationTimeLimitRow() {
+    this.editingLocationTimeLimitItems.push({ scope: '', duration: null, unit: 'Months' });
+    this.updateEditingLocationTimeLimitSummary(true);
+  }
+
+  removeLocationTimeLimitRow(index: number) {
+    if (this.editingLocationTimeLimitItems.length > 0) {
+      this.editingLocationTimeLimitItems.splice(index, 1);
+      this.updateEditingLocationTimeLimitSummary(true);
     }
   }
 
-  getTotalTimeLimitYears(): number {
-    return this.timeLimitItems
+  getTimeLimitTotalYears(items?: ProjectTimeLimitItem[]): number {
+    return (items || [])
       .filter(item => item.unit === 'Years' && item.duration)
       .reduce((sum, item) => sum + (Number(item.duration) || 0), 0);
   }
 
-  getTotalTimeLimitMonths(): number {
-    return this.timeLimitItems
+  getTimeLimitTotalMonths(items?: ProjectTimeLimitItem[]): number {
+    return (items || [])
       .filter(item => item.unit === 'Months' && item.duration)
       .reduce((sum, item) => sum + (Number(item.duration) || 0), 0);
   }
 
-  getTotalTimeLimitDays(): number {
-    return this.timeLimitItems
+  getTimeLimitTotalDays(items?: ProjectTimeLimitItem[]): number {
+    return (items || [])
       .filter(item => item.unit === 'Days' && item.duration)
       .reduce((sum, item) => sum + (Number(item.duration) || 0), 0);
   }
 
-  getTargetCloseDate(): Date | null {
-    if (!this.projectData.workOrderDate) {
-      return null;
-    }
-    const startDate = new Date(this.projectData.workOrderDate);
-    if (Number.isNaN(startDate.getTime())) {
-      return null;
-    }
-    const totalYears = this.getTotalTimeLimitYears();
-    const totalMonths = this.getTotalTimeLimitMonths();
-    const totalDays = this.getTotalTimeLimitDays();
+  formatTimeLimitTotals(items?: ProjectTimeLimitItem[], shortForm: boolean = false): string {
+    const years = this.getTimeLimitTotalYears(items);
+    const months = this.getTimeLimitTotalMonths(items);
+    const days = this.getTimeLimitTotalDays(items);
+    const totals: string[] = [];
+    if (years > 0) totals.push(shortForm ? `${years} Yr${years === 1 ? '' : 's'}` : `${years} ${years === 1 ? 'Year' : 'Years'}`);
+    if (months > 0) totals.push(shortForm ? `${months} Mth${months === 1 ? '' : 's'}` : `${months} ${months === 1 ? 'Month' : 'Months'}`);
+    if (days > 0) totals.push(`${days} ${days === 1 ? 'Day' : 'Days'}`);
+    return totals.length > 0 ? totals.join(', ') : '0 Days';
+  }
+
+  calculateTargetDateFromItems(startDateStr: string | undefined, items?: ProjectTimeLimitItem[]): Date | null {
+    if (!startDateStr) return null;
+    const startDate = new Date(startDateStr);
+    if (Number.isNaN(startDate.getTime())) return null;
+
+    const totalYears = this.getTimeLimitTotalYears(items);
+    const totalMonths = this.getTimeLimitTotalMonths(items);
+    const totalDays = this.getTimeLimitTotalDays(items);
+    if (totalYears === 0 && totalMonths === 0 && totalDays === 0) return null;
 
     const target = new Date(startDate);
-    if (totalYears > 0) {
-      target.setFullYear(target.getFullYear() + totalYears);
-    }
-    if (totalMonths > 0) {
-      target.setMonth(target.getMonth() + totalMonths);
-    }
-    if (totalDays > 0) {
-      target.setDate(target.getDate() + totalDays);
-    }
+    if (totalYears > 0) target.setFullYear(target.getFullYear() + totalYears);
+    if (totalMonths > 0) target.setMonth(target.getMonth() + totalMonths);
+    if (totalDays > 0) target.setDate(target.getDate() + totalDays);
     return target;
   }
 
-  getFormattedTargetCloseDate(): string {
-    const target = this.getTargetCloseDate();
-    if (!target) {
-      return 'Select Work Order Date to calculate target close date';
-    }
-    const yyyy = target.getFullYear();
+  formatDisplayDate(target: Date | string | null | undefined): string {
+    if (!target) return '';
+    const d = typeof target === 'string' ? new Date(target) : target;
+    if (Number.isNaN(d.getTime())) return '';
+    const yyyy = d.getFullYear();
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const monthStr = monthNames[target.getMonth()];
-    const dd = String(target.getDate()).padStart(2, '0');
+    const monthStr = monthNames[d.getMonth()];
+    const dd = String(d.getDate()).padStart(2, '0');
     return `${dd} ${monthStr} ${yyyy}`;
+  }
+
+  private formatIsoDate(target: Date): string {
+    const yyyy = target.getFullYear();
+    const mm = String(target.getMonth() + 1).padStart(2, '0');
+    const dd = String(target.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  getEditingLocationTargetCloseDate(): Date | null {
+    const startDateStr = this.getLocationEffectiveStartDate(this.editingLocation);
+    return this.calculateTargetDateFromItems(startDateStr, this.editingLocationTimeLimitItems);
+  }
+
+  getFormattedEditingLocationTargetCloseDate(): string {
+    const startDateStr = this.getLocationEffectiveStartDate(this.editingLocation);
+    if (!startDateStr) {
+      return 'Select Site Start Date (or Work Order Date) to calculate target date';
+    }
+    const target = this.getEditingLocationTargetCloseDate();
+    if (!target) {
+      return 'Enter duration to calculate target date';
+    }
+    return this.formatDisplayDate(target);
+  }
+
+  private filterValidTimeLimitItems(items: ProjectTimeLimitItem[]): ProjectTimeLimitItem[] {
+    return (items || []).filter(item =>
+      (item.scope && item.scope.trim().length > 0) ||
+      (item.duration !== null && item.duration !== undefined && Number(item.duration) > 0)
+    );
   }
 
   private buildTimeLimitSummaryString(parts: string[], totalStr: string, targetDateStr: string): string {
     let summary = parts.join('; ');
     if (summary) {
       summary += ` (Total: ${totalStr}`;
-      if (this.projectData.workOrderDate && targetDateStr && !targetDateStr.includes('Select')) {
+      if (targetDateStr) {
         summary += ` | Target Close: ${targetDateStr}`;
       }
       summary += `)`;
-    } else {
+    } else if (totalStr && totalStr !== '0 Days') {
       summary = `Total Time Limit: ${totalStr}`;
+      if (targetDateStr) {
+        summary += ` (Target Close: ${targetDateStr})`;
+      }
     }
     return summary;
   }
 
-  updateProjectTimeLimitSummary() {
-    if (!this.timeLimitItems || this.timeLimitItems.length === 0) {
-      this.projectData.timeLimit = '';
-      this.projectData.timeLimitItems = [];
-      return;
-    }
-    this.projectData.timeLimitItems = this.timeLimitItems.map((item, idx) => ({
-      scope: item.scope,
-      duration: item.duration,
-      unit: item.unit,
+  updateEditingLocationTimeLimitSummary(autoUpdateClosedDate: boolean = true) {
+    const validItems = this.filterValidTimeLimitItems(this.editingLocationTimeLimitItems);
+    this.editingLocation.timeLimitItems = validItems.map((item, idx) => ({
+      scope: (item.scope || '').trim(),
+      duration: item.duration !== null && item.duration !== undefined ? Number(item.duration) : null,
+      unit: (item.unit as TimeLimitUnit) || 'Months',
       sortOrder: idx + 1
     }));
 
-    const parts = this.timeLimitItems
-      .filter(i => i.scope && i.duration)
-      .map(i => `${i.scope} - ${i.duration} ${i.unit}`);
+    if (validItems.length === 0) {
+      this.editingLocation.timeLimit = '';
+      return;
+    }
 
-    const totalYears = this.getTotalTimeLimitYears();
-    const totalMonths = this.getTotalTimeLimitMonths();
-    const totalDays = this.getTotalTimeLimitDays();
-    const totals: string[] = [];
-    if (totalYears > 0) totals.push(`${totalYears} ${totalYears === 1 ? 'Year' : 'Years'}`);
-    if (totalMonths > 0) totals.push(`${totalMonths} ${totalMonths === 1 ? 'Month' : 'Months'}`);
-    if (totalDays > 0) totals.push(`${totalDays} ${totalDays === 1 ? 'Day' : 'Days'}`);
+    const parts = validItems
+      .filter(i => i.scope?.trim() && i.duration)
+      .map(i => `${i.scope.trim()} - ${i.duration} ${i.unit}`);
 
-    const totalStr = totals.length > 0 ? totals.join(', ') : '0 Days';
-    const targetDateStr = this.getFormattedTargetCloseDate();
-    this.projectData.timeLimit = this.buildTimeLimitSummaryString(parts, totalStr, targetDateStr);
+    const totalStr = this.formatTimeLimitTotals(validItems);
+    const target = this.getEditingLocationTargetCloseDate();
+    const targetDisplay = target ? this.formatDisplayDate(target) : '';
+    this.editingLocation.timeLimit = this.buildTimeLimitSummaryString(parts, totalStr, targetDisplay);
 
-    const target = this.getTargetCloseDate();
-    if (target) {
-      const yyyy = target.getFullYear();
-      const mm = String(target.getMonth() + 1).padStart(2, '0');
-      const dd = String(target.getDate()).padStart(2, '0');
-      this.projectData.completionDateActual = `${yyyy}-${mm}-${dd}`;
+    if (autoUpdateClosedDate && target) {
+      this.editingLocation.closedDate = this.formatIsoDate(target);
     }
   }
 
-  private parseSingleTimeLimitRow(trimmed: string): TimeLimitItem {
+  hasLocationTimeLimits(loc: ProjectLocation | null | undefined): boolean {
+    if (!loc) return false;
+    if (this.filterValidTimeLimitItems(loc.timeLimitItems || []).length > 0) return true;
+    return !!(loc.timeLimit && loc.timeLimit.trim().length > 0);
+  }
+
+  hasAnySubLocationTimeLimits(project: Project | null | undefined): boolean {
+    if (!project?.locations || project.locations.length === 0) return false;
+    return project.locations.some(loc => this.hasLocationTimeLimits(loc));
+  }
+
+  hasLegacyProjectTimeLimit(project: Project | null | undefined): boolean {
+    if (!project) return false;
+    if (this.hasAnySubLocationTimeLimits(project)) return false;
+    if (project.timeLimitItems && project.timeLimitItems.length > 0) return true;
+    return !!(project.timeLimit && project.timeLimit.trim().length > 0);
+  }
+
+  canCopyLegacyTimeLimitToEditingLocation(): boolean {
+    const project = this.getActiveProject();
+    if (!project) return false;
+    const hasLegacy = (project.timeLimitItems && project.timeLimitItems.length > 0) || !!(project.timeLimit && project.timeLimit.trim());
+    const currentHasValues = this.filterValidTimeLimitItems(this.editingLocationTimeLimitItems).length > 0;
+    return Boolean(hasLegacy && !currentHasValues);
+  }
+
+  copyLegacyTimeLimitsToEditingLocation() {
+    const project = this.getActiveProject();
+    if (!project) return;
+    if (project.timeLimitItems && project.timeLimitItems.length > 0) {
+      this.editingLocationTimeLimitItems = project.timeLimitItems.map(item => ({
+        scope: item.scope || '',
+        duration: item.duration ?? null,
+        unit: (item.unit as TimeLimitUnit) || 'Months'
+      }));
+    } else if (project.timeLimit?.trim()) {
+      this.editingLocationTimeLimitItems = this.parseTimeLimitString(project.timeLimit);
+    }
+    this.updateEditingLocationTimeLimitSummary(true);
+    this.toastService.success('Legacy project time limit copied to this sub-site.');
+  }
+
+  private parseDurationTotalsFromText(text: string | undefined): { years: number; months: number; days: number } {
+    const totals = { years: 0, months: 0, days: 0 };
+    if (!text?.trim()) return totals;
+
+    const totalMatch = /Total:\s*([^|)]+)/i.exec(text);
+    const source = totalMatch ? totalMatch[1] : text.replace(/\(.*\)/g, '');
+    const tokenRegex = /(\d+)\s*(years?|yrs?|months?|mths?|days?)/gi;
+    let match: RegExpExecArray | null;
+    while ((match = tokenRegex.exec(source)) !== null) {
+      const value = Number.parseInt(match[1], 10);
+      const unitRaw = match[2].toLowerCase();
+      if (unitRaw.startsWith('year') || unitRaw.startsWith('yr')) totals.years += value;
+      else if (unitRaw.startsWith('day')) totals.days += value;
+      else totals.months += value;
+    }
+    return totals;
+  }
+
+  getLocationDurationTotals(loc: ProjectLocation | null | undefined): { years: number; months: number; days: number; approxDays: number } {
+    if (!loc) return { years: 0, months: 0, days: 0, approxDays: 0 };
+    const items = this.filterValidTimeLimitItems(loc.timeLimitItems || []);
+    let years = 0;
+    let months = 0;
+    let days = 0;
+
+    if (items.length > 0) {
+      years = this.getTimeLimitTotalYears(items);
+      months = this.getTimeLimitTotalMonths(items);
+      days = this.getTimeLimitTotalDays(items);
+    }
+
+    if (years === 0 && months === 0 && days === 0 && loc.timeLimit?.trim()) {
+      const parsed = this.parseDurationTotalsFromText(loc.timeLimit);
+      years = parsed.years;
+      months = parsed.months;
+      days = parsed.days;
+    }
+
+    return { years, months, days, approxDays: (years * 365) + (months * 30) + days };
+  }
+
+  private formatDurationTotalsObject(totals: { years: number; months: number; days: number }, shortForm: boolean = false): string {
+    const parts: string[] = [];
+    if (totals.years > 0) parts.push(shortForm ? `${totals.years} Yr${totals.years === 1 ? '' : 's'}` : `${totals.years} ${totals.years === 1 ? 'Year' : 'Years'}`);
+    if (totals.months > 0) parts.push(shortForm ? `${totals.months} Mth${totals.months === 1 ? '' : 's'}` : `${totals.months} ${totals.months === 1 ? 'Month' : 'Months'}`);
+    if (totals.days > 0) parts.push(`${totals.days} ${totals.days === 1 ? 'Day' : 'Days'}`);
+    return parts.join(', ');
+  }
+
+  getMaxTimeLimitLocationInfo(project: Project | null | undefined): {
+    location: ProjectLocation;
+    index: number;
+    durationLabel: string;
+    shortDurationLabel: string;
+    approxDays: number;
+    maxClosedDate: string;
+  } | null {
+    const locations = project?.locations || [];
+    if (locations.length === 0) return null;
+
+    let bestIndex = -1;
+    let bestLoc: ProjectLocation | null = null;
+    let bestTotals = { years: 0, months: 0, days: 0, approxDays: -1 };
+    let bestLocClosed = '';
+    let maxClosedDate = '';
+
+    locations.forEach((loc, idx) => {
+      if (loc.closedDate && (!maxClosedDate || loc.closedDate > maxClosedDate)) {
+        maxClosedDate = loc.closedDate;
+      }
+      if (!this.hasLocationTimeLimits(loc)) return;
+
+      const totals = this.getLocationDurationTotals(loc);
+      const locClosed = loc.closedDate || '';
+      const isBetter =
+        bestIndex === -1 ||
+        totals.approxDays > bestTotals.approxDays ||
+        (totals.approxDays === bestTotals.approxDays && locClosed > bestLocClosed);
+
+      if (isBetter) {
+        bestIndex = idx;
+        bestLoc = loc;
+        bestTotals = totals;
+        bestLocClosed = locClosed;
+      }
+    });
+
+    if (!bestLoc || bestIndex < 0) return null;
+    const winner: ProjectLocation = bestLoc;
+    const formatted = this.formatDurationTotalsObject(bestTotals, false);
+    const shortFormatted = this.formatDurationTotalsObject(bestTotals, true);
+    return {
+      location: winner,
+      index: bestIndex,
+      durationLabel: formatted || winner.timeLimit?.trim() || '',
+      shortDurationLabel: shortFormatted || winner.timeLimit?.trim() || '',
+      approxDays: bestTotals.approxDays,
+      maxClosedDate
+    };
+  }
+
+  isMaxTimeLimitLocation(project: Project | null | undefined, index: number): boolean {
+    const maxInfo = this.getMaxTimeLimitLocationInfo(project);
+    return maxInfo !== null && maxInfo.index === index;
+  }
+
+  getLocationTimeLimitBadge(loc: ProjectLocation): string {
+    const totals = this.getLocationDurationTotals(loc);
+    const formatted = this.formatDurationTotalsObject(totals, true);
+    if (formatted) return formatted;
+    if (loc.timeLimit?.trim()) {
+      return loc.timeLimit.trim().length > 22 ? loc.timeLimit.trim().slice(0, 22) + '...' : loc.timeLimit.trim();
+    }
+    return '';
+  }
+
+  getLocationScopeSummary(loc: ProjectLocation): string {
+    const items = this.filterValidTimeLimitItems(loc.timeLimitItems || []);
+    if (items.length > 0) {
+      return items
+        .map(i => (i.scope?.trim() ? `${i.scope.trim()} - ${i.duration || 0} ${i.unit}` : `${i.duration || 0} ${i.unit}`))
+        .join('; ');
+    }
+    return loc.timeLimit?.trim() || 'Not configured';
+  }
+
+  getTotalTimeLimitYears(): number {
+    return this.getTimeLimitTotalYears(this.timeLimitItems);
+  }
+
+  getTotalTimeLimitMonths(): number {
+    return this.getTimeLimitTotalMonths(this.timeLimitItems);
+  }
+
+  getTotalTimeLimitDays(): number {
+    return this.getTimeLimitTotalDays(this.timeLimitItems);
+  }
+
+  getTargetCloseDate(): Date | null {
+    if (this.projectData.completionDateActual) {
+      const comp = new Date(this.projectData.completionDateActual);
+      if (!Number.isNaN(comp.getTime())) return comp;
+    }
+    return this.calculateTargetDateFromItems(this.projectData.workOrderDate, this.timeLimitItems);
+  }
+
+  getFormattedTargetCloseDate(): string {
+    const target = this.getTargetCloseDate();
+    if (!target) {
+      return 'Add sub-site time limits to calculate target close date';
+    }
+    return this.formatDisplayDate(target);
+  }
+
+  getSubLocationCountWithTimeLimits(project: Project | null | undefined): number {
+    if (!project?.locations) return 0;
+    return project.locations.filter(loc => this.hasLocationTimeLimits(loc)).length;
+  }
+
+  updateProjectTimeLimitSummary() {
+    const maxInfo = this.getMaxTimeLimitLocationInfo(this.projectData);
+    if (!maxInfo) {
+      return;
+    }
+    const label = this.getLocationDisplayName(maxInfo.location);
+    const targetStr = maxInfo.maxClosedDate ? this.formatDisplayDate(maxInfo.maxClosedDate) : '';
+    const summary = targetStr
+      ? `${maxInfo.durationLabel} (${label} | Target Close: ${targetStr})`
+      : `${maxInfo.durationLabel} (${label})`;
+    this.projectData.timeLimit = summary.length > 2000 ? summary.substring(0, 1997) + '...' : summary;
+  }
+
+  private parseSingleTimeLimitRow(trimmed: string): ProjectTimeLimitItem {
     const dashIdx = trimmed.lastIndexOf('-');
     if (dashIdx > 0) {
       const scope = trimmed.substring(0, dashIdx).trim();
@@ -1206,43 +1482,54 @@ export class ProjectsComponent implements OnInit {
     return { scope: trimmed, duration: null, unit: 'Months' };
   }
 
+  private parseTimeLimitString(timeLimitStr: string): ProjectTimeLimitItem[] {
+    const cleanStr = timeLimitStr.replace(/\(Total:.*\)/i, '').trim();
+    const rows = cleanStr.split(';');
+    const items: ProjectTimeLimitItem[] = [];
+    for (const r of rows) {
+      const trimmed = r.trim();
+      if (trimmed) {
+        items.push(this.parseSingleTimeLimitRow(trimmed));
+      }
+    }
+    return items.length > 0
+      ? items
+      : [{ scope: Constants.TIME_LIMIT.DEFAULT_ITEM.scope, duration: Constants.TIME_LIMIT.DEFAULT_ITEM.duration, unit: Constants.TIME_LIMIT.DEFAULT_ITEM.unit as TimeLimitUnit }];
+  }
+
+  private initLocationTimeLimitItems(loc: ProjectLocation) {
+    if (loc.timeLimitItems && loc.timeLimitItems.length > 0) {
+      this.editingLocationTimeLimitItems = loc.timeLimitItems.map(item => ({
+        scope: item.scope || '',
+        duration: item.duration ?? null,
+        unit: (item.unit as TimeLimitUnit) || 'Months'
+      }));
+      return;
+    }
+    if (loc.timeLimit?.trim()) {
+      this.editingLocationTimeLimitItems = this.parseTimeLimitString(loc.timeLimit);
+      return;
+    }
+    const def = Constants.TIME_LIMIT.DEFAULT_ITEM;
+    this.editingLocationTimeLimitItems = [{ scope: def.scope, duration: def.duration, unit: def.unit as TimeLimitUnit }];
+  }
+
   initTimeLimitItemsFromProject(project?: Project) {
     this.timeLimitItems = [];
     if (project?.timeLimitItems && project.timeLimitItems.length > 0) {
       this.timeLimitItems = project.timeLimitItems.map(item => ({
         scope: item.scope || '',
-        duration: item.duration || null,
+        duration: item.duration ?? null,
         unit: (item.unit as TimeLimitUnit) || 'Months'
       }));
-      this.updateProjectTimeLimitSummary();
-      return;
-    }
-
-    const timeLimitStr = project?.timeLimit;
-    if (!timeLimitStr?.trim()) {
-      const def = Constants.TIME_LIMIT.DEFAULT_ITEM;
-      this.timeLimitItems = [{ scope: def.scope, duration: def.duration, unit: def.unit as TimeLimitUnit }];
-      this.updateProjectTimeLimitSummary();
-      return;
-    }
-
-    const cleanStr = timeLimitStr.replace(/\(Total:.*\)/i, '').trim();
-    const rows = cleanStr.split(';');
-    for (const r of rows) {
-      const trimmed = r.trim();
-      if (trimmed) {
-        this.timeLimitItems.push(this.parseSingleTimeLimitRow(trimmed));
-      }
-    }
-
-    if (this.timeLimitItems.length === 0) {
-      const def = Constants.TIME_LIMIT.DEFAULT_ITEM;
-      this.timeLimitItems = [{ scope: def.scope, duration: def.duration, unit: def.unit as TimeLimitUnit }];
+    } else if (project?.timeLimit?.trim() && !this.hasAnySubLocationTimeLimits(project)) {
+      this.timeLimitItems = this.parseTimeLimitString(project.timeLimit);
     }
     this.updateProjectTimeLimitSummary();
   }
 
   saveProject() {
+    this.recalculateProjectDatesLocally(this.projectData);
     this.updateProjectTimeLimitSummary();
     if (this.tenderIdExists) {
       this.toastService.error(this.tenderIdErrorMsg || 'Tender ID already exists. Please enter a unique Tender ID.');

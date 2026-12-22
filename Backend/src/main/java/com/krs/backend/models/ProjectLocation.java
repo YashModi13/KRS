@@ -5,6 +5,7 @@ import lombok.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Getter
@@ -49,6 +50,10 @@ public class ProjectLocation {
     @Column(name = "time_limit", length = 2000) private String timeLimit;
     @Column(name = "start_date") private java.time.LocalDate startDate;
     @Column(name = "closed_date") private java.time.LocalDate closedDate;
+
+    @OneToMany(mappedBy = "location", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC")
+    private List<ProjectTimeLimit> timeLimitItems;
     
     @Column(name = "created_at") private LocalDateTime createdAt;
     @Column(name = "updated_at") private LocalDateTime updatedAt;

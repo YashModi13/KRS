@@ -4,6 +4,16 @@ import { Observable } from 'rxjs';
 import { KrsService } from './krs.service';
 import { RestUrl } from '../utils/rest-url';
 
+export type TimeLimitUnit = 'Years' | 'Months' | 'Days';
+
+export interface ProjectTimeLimitItem {
+  id?: number;
+  scope: string;
+  duration: number | null;
+  unit: TimeLimitUnit;
+  sortOrder?: number;
+}
+
 export interface ProjectLocation {
   id?: number;
   tenderId?: string;
@@ -26,6 +36,7 @@ export interface ProjectLocation {
   physicalProgress?: number;
   financialProgress?: number;
   timeLimit?: string;
+  timeLimitItems?: ProjectTimeLimitItem[];
   startDate?: string;
   closedDate?: string;
 }
@@ -96,7 +107,7 @@ export interface Project {
   workOrderNumber?: string;
   workOrderDate?: string;
   timeLimit?: string;
-  timeLimitItems?: any[];
+  timeLimitItems?: ProjectTimeLimitItem[];
   securityDepositAmount?: number;
   securityDepositDate?: string;
   securityDepositType?: string;

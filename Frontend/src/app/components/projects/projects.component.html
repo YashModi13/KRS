@@ -585,7 +585,17 @@
             (selectedProject.workOrderDate | date:'dd MMM yyyy') : 'N/A'}}</div>
           <div class="detail-item">
             <strong>Time Limit Summary:</strong> {{selectedProject.timeLimit || 'N/A'}}
-            <div *ngIf="selectedProject.timeLimitItems && selectedProject.timeLimitItems.length > 0" style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
+            <div *ngIf="hasAnySubLocationTimeLimits(selectedProject)" style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
+              <ng-container *ngFor="let loc of selectedProject.locations; let i = index">
+                <span *ngIf="hasLocationTimeLimits(loc)" class="badge"
+                  [ngClass]="isMaxTimeLimitLocation(selectedProject, i) ? 'badge-completed' : 'badge-blue'"
+                  style="font-size: 0.78rem; text-transform: none;">
+                  <span *ngIf="isMaxTimeLimitLocation(selectedProject, i)" style="margin-right: 4px;">MAX:</span>
+                  {{ getLocationDisplayName(loc) }}: {{ getLocationTimeLimitBadge(loc) || getLocationScopeSummary(loc) }}
+                </span>
+              </ng-container>
+            </div>
+            <div *ngIf="!hasAnySubLocationTimeLimits(selectedProject) && selectedProject.timeLimitItems && selectedProject.timeLimitItems.length > 0" style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
               <span *ngFor="let item of selectedProject.timeLimitItems" class="badge badge-blue" style="font-size: 0.8rem;">
                 {{ item.scope }}: {{ item.duration }} {{ item.unit }}
               </span>
@@ -621,6 +631,7 @@
               <th style="padding: 12px 16px;">Village / Taluka</th>
               <th>Block & School Info</th>
               <th>Head</th>
+              <th>Time Limit</th>
               <th>Site Start Date (Min Date)</th>
               <th>Site Closed Date (Max Date)</th>
               <th>Physical Progress (%)</th>
@@ -639,6 +650,17 @@
                 <div style="font-size: 11px; color: var(--muted);">School ID: {{loc.schoolId || '-'}}</div>
               </td>
               <td>{{loc.head || '-'}}</td>
+              <td>
+                <div *ngIf="hasLocationTimeLimits(loc)" style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                  <span class="tl-calc-pill tl-pill-sm" [title]="getLocationScopeSummary(loc)">
+                    ⏱️ {{ getLocationTimeLimitBadge(loc) || 'Configured' }}
+                  </span>
+                  <span *ngIf="isMaxTimeLimitLocation(selectedProject, i)" class="tl-max-badge" title="Longest sub-site timeline (sets overall project timeline)">
+                    MAX
+                  </span>
+                </div>
+                <span *ngIf="!hasLocationTimeLimits(loc)" class="tl-empty-pill">Not Set</span>
+              </td>
               <td>
                 <span class="badge badge-grey" style="font-size: 12px; font-weight: 600;">📅 {{loc.startDate ?
                   (loc.startDate | date:'dd MMM yyyy') : 'Not Set'}}</span>
@@ -659,17 +681,17 @@
                   [ngClass]="loc.status === 'Completed' ? 'badge-completed' : 'badge-running'">{{loc.status ||
                   'Running'}}</span></td>
               <td class="text-center actions-cell">
-                <button class="btn-icon edit" title="Edit Sub-site Location"
-                  (click)="openEditLocationModal(loc, $event)">
+                <button type="button" class="btn-icon edit" title="Edit Sub-site Location"
+                  (click)="openEditLocationModal(loc, $event, i)">
                   ✏️
                 </button>
-                <button class="btn-icon del" title="Delete Location" (click)="deleteLocationSite(loc.id, i, $event)">
+                <button type="button" class="btn-icon del" title="Delete Location" (click)="deleteLocationSite(loc.id, i, $event)">
                   🗑️
                 </button>
               </td>
             </tr>
             <tr *ngIf="!selectedProject.locations || selectedProject.locations.length === 0">
-              <td colspan="8" style="text-align: center; color: var(--muted); padding: 30px;">No sub-site locations
+              <td colspan="9" style="text-align: center; color: var(--muted); padding: 30px;">No sub-site locations
                 registered for this project. Click "+ Add Sub-site Location" to configure site dates and progress.</td>
             </tr>
           </tbody>
@@ -1238,7 +1260,7 @@
         </div>
       </div>
 
-      <!-- Executive Dynamic Time Limit Container & Target Close Date Calculation -->
+      <!-- Sub-Location-wise Time Limits Summary & Rollup -->
       <div class="tl-section-card">
         <!-- Header -->
         <div class="tl-section-header">
@@ -1250,91 +1272,117 @@
               </svg>
             </div>
             <div>
-              <h4 class="tl-header-title">Scope-wise Time Limits</h4>
-              <p class="tl-header-subtitle">Configure custom work scope items dynamically. Total duration auto-calculates Target Close Date.</p>
+              <h4 class="tl-header-title">Sub-Location-wise Time Limits</h4>
+              <p class="tl-header-subtitle">Each sub-site can have a different time limit in Step 4. The project's overall Time Limit automatically uses the <strong>maximum</strong> sub-site timeline.</p>
             </div>
           </div>
 
-          <button type="button" class="btn btn-primary tl-add-btn" (click)="addTimeLimitRow()">
-            <span>➕</span> Add Time Limit Scope Row
+          <button type="button" class="btn btn-primary tl-add-btn" (click)="setFormStep(4)">
+            Manage in Step 4 (Sub-Sites) →
           </button>
         </div>
 
-        <!-- Dynamic Table -->
+        <!-- Legacy Project-Level Time Limit Notice (if no sub-site time limits configured yet) -->
+        <div *ngIf="hasLegacyProjectTimeLimit(projectData)" class="tl-legacy-banner">
+          <span>ℹ️</span>
+          <div>
+            <strong>Legacy Project-Level Time Limit Detected:</strong>
+            <span style="margin-left: 6px;">{{ projectData.timeLimit }}</span>
+            <div style="font-size: 0.78rem; margin-top: 3px; opacity: 0.85;">
+              Edit a sub-site below (or in Step 4) and click <strong>"Copy Legacy Time Limit"</strong> to move it to sub-location level.
+            </div>
+          </div>
+        </div>
+
+        <!-- Read-only Rollup Table of Sub-Site Time Limits -->
         <div class="tl-table-container">
           <table class="tl-master-table">
             <thead>
               <tr>
                 <th class="text-center" style="width: 50px;">#</th>
-                <th>WORK SCOPE / ITEM CATEGORY</th>
-                <th style="width: 140px;">DURATION</th>
-                <th style="width: 130px;">UNIT</th>
-                <th class="text-center" style="width: 160px;">CALCULATED TIME</th>
-                <th class="text-center" style="width: 70px;">ACTION</th>
+                <th>SUB-SITE / SCHOOL</th>
+                <th style="width: 130px;">START DATE</th>
+                <th>SCOPE-WISE TIME LIMITS</th>
+                <th class="text-center" style="width: 140px;">TOTAL TIME</th>
+                <th class="text-center" style="width: 140px;">CLOSED DATE</th>
+                <th class="text-center" style="width: 80px;">EDIT</th>
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let item of timeLimitItems; let i = index" class="tl-row">
+              <tr *ngFor="let loc of projectData.locations; let i = index" class="tl-row" [class.tl-row-max]="isMaxTimeLimitLocation(projectData, i)">
                 <td class="text-center tl-index-cell">{{ i + 1 }}</td>
                 <td>
-                  <input [id]="'timeLimitScope_' + i" aria-label="Work Scope Category" type="text"
-                    class="tl-control-input" [(ngModel)]="item.scope" (ngModelChange)="updateProjectTimeLimitSummary()"
-                    placeholder="E.g. Site Up To 4 Classroom">
+                  <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                    <strong style="color: var(--text);">{{ getLocationDisplayName(loc) }}</strong>
+                    <span *ngIf="isMaxTimeLimitLocation(projectData, i)" class="tl-max-badge" title="Sets the overall project timeline">
+                      MAX
+                    </span>
+                  </div>
+                  <div style="font-size: 11px; color: var(--muted);" *ngIf="loc.block || loc.schoolId">
+                    {{ loc.block || '' }}<span *ngIf="loc.block && loc.schoolId"> • </span><span *ngIf="loc.schoolId">ID: {{ loc.schoolId }}</span>
+                  </div>
                 </td>
-                <td>
-                  <input [id]="'timeLimitDuration_' + i" aria-label="Duration" type="number"
-                    class="tl-control-input text-center" [(ngModel)]="item.duration" (ngModelChange)="updateProjectTimeLimitSummary()"
-                    min="1" placeholder="Duration">
-                </td>
-                <td>
-                  <select [id]="'timeLimitUnit_' + i" aria-label="Duration Unit"
-                    class="tl-control-select" [(ngModel)]="item.unit" (ngModelChange)="updateProjectTimeLimitSummary()">
-                    <option *ngFor="let u of timeLimitUnits" [value]="u">{{ u }}</option>
-                  </select>
-                </td>
-                <td class="text-center">
-                  <span class="tl-calc-pill">
-                    ⏱️ {{ item.duration || 0 }} {{ item.unit }}
+                <td>{{ loc.startDate ? (loc.startDate | date:'dd MMM yyyy') : 'Not Set' }}</td>
+                <td style="max-width: 320px; white-space: normal;">
+                  <span *ngIf="hasLocationTimeLimits(loc)" style="color: var(--text); font-size: 0.825rem;">
+                    {{ getLocationScopeSummary(loc) }}
                   </span>
+                  <span *ngIf="!hasLocationTimeLimits(loc)" class="tl-empty-pill">Not configured</span>
                 </td>
                 <td class="text-center">
-                  <button type="button" class="tl-btn-delete" (click)="removeTimeLimitRow(i)" title="Remove Scope Item">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="3 6 5 6 21 6"></polyline>
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                  <span *ngIf="hasLocationTimeLimits(loc)" class="tl-calc-pill">
+                    ⏱️ {{ getLocationTimeLimitBadge(loc) || 'Set' }}
+                  </span>
+                  <span *ngIf="!hasLocationTimeLimits(loc)" style="color: var(--muted);">—</span>
+                </td>
+                <td class="text-center">
+                  <span *ngIf="loc.closedDate" style="font-weight: 700; color: #16a34a;">
+                    {{ loc.closedDate | date:'dd MMM yyyy' }}
+                  </span>
+                  <span *ngIf="!loc.closedDate" style="color: var(--muted);">—</span>
+                </td>
+                <td class="text-center">
+                  <button type="button" class="btn-icon edit" title="Configure Time Limit for Sub-Site"
+                    (click)="openEditLocationModal(loc, $event, i)" style="margin: 0 auto;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                     </svg>
                   </button>
                 </td>
               </tr>
-              <tr *ngIf="timeLimitItems.length === 0">
-                <td colspan="6" class="tl-empty-state">
-                  ℹ️ No time limit scopes configured yet. Click <strong>"+ Add Time Limit Scope Row"</strong> above to begin.
+              <tr *ngIf="!projectData.locations || projectData.locations.length === 0">
+                <td colspan="7" class="tl-empty-state">
+                  ℹ️ No sub-site locations added yet. Go to <strong>Step 4: Location Sub-Sites</strong> to add schools/sites and configure their time limits.
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <!-- Target Close Date Calculation Dashboard Grid -->
+        <!-- Rollup Target Close Date Calculation Dashboard Grid -->
         <div class="tl-dashboard-grid">
-          <!-- Card 1: Formula & Duration Breakdown -->
           <div class="tl-dash-card tl-dash-formula-card">
             <div class="tl-dash-card-header">
-              <span class="tl-dash-badge">FORMULA LOGIC</span>
-              <span class="tl-formula-code">Start Date (WO Date) + Sum(Scope Time Limits)</span>
+              <span class="tl-dash-badge">MAX TIMELINE RULE</span>
+              <span class="tl-formula-code">Project Time Limit = Max(Sub-Site Time Limits)</span>
             </div>
             <div class="tl-dash-card-body">
               <div class="tl-stat-group">
-                <span class="tl-stat-label">Total Time Limit:</span>
-                <span class="tl-stat-value-gold">
-                  <ng-container *ngIf="getTotalTimeLimitYears() > 0">{{ getTotalTimeLimitYears() }} Yrs </ng-container>
-                  <ng-container *ngIf="getTotalTimeLimitMonths() > 0">{{ getTotalTimeLimitMonths() }} Mths </ng-container>
-                  <ng-container *ngIf="getTotalTimeLimitDays() > 0">{{ getTotalTimeLimitDays() }} Days</ng-container>
-                  <ng-container *ngIf="getTotalTimeLimitYears() === 0 && getTotalTimeLimitMonths() === 0 && getTotalTimeLimitDays() === 0">0 Days</ng-container>
+                <span class="tl-stat-label">Project Time Limit (Max):</span>
+                <span class="tl-stat-value-gold" *ngIf="getMaxTimeLimitLocationInfo(projectData) as maxInfo">
+                  {{ maxInfo.durationLabel }}
+                  <span style="font-size: 0.78rem; font-weight: 600; color: var(--muted); display: block;">
+                    from {{ getLocationDisplayName(maxInfo.location) }} ({{ getSubLocationCountWithTimeLimits(projectData) }}/{{ projectData.locations?.length || 0 }} sites set)
+                  </span>
+                </span>
+                <span class="tl-stat-value-gold" *ngIf="!getMaxTimeLimitLocationInfo(projectData)">
+                  Not Set ({{ getSubLocationCountWithTimeLimits(projectData) }}/{{ projectData.locations?.length || 0 }} sites set)
                 </span>
               </div>
               <div class="tl-stat-group">
-                <span class="tl-stat-label">Work Order Start Date:</span>
+                <span class="tl-stat-label">Work Order Start Date (Min):</span>
                 <span class="tl-stat-value-white">
                   📅 {{ projectData.workOrderDate ? (projectData.workOrderDate | date:'dd MMM yyyy') : 'Not Set' }}
                 </span>
@@ -1342,17 +1390,16 @@
             </div>
           </div>
 
-          <!-- Card 2: Calculated Target Close Date Display -->
           <div class="tl-dash-card tl-dash-target-card">
             <div class="tl-dash-card-header">
-              <span class="tl-dash-badge green">TARGET COMPLETION DATE</span>
+              <span class="tl-dash-badge green">OVERALL TARGET COMPLETION DATE (MAX)</span>
             </div>
             <div class="tl-dash-card-body align-center">
-              <div *ngIf="projectData.workOrderDate" class="tl-target-date-emerald">
+              <div *ngIf="getTargetCloseDate()" class="tl-target-date-emerald">
                 <span>🎯 {{ getFormattedTargetCloseDate() }}</span>
               </div>
-              <div *ngIf="!projectData.workOrderDate" class="tl-target-date-warning">
-                <span>⚠️ Select Work Order Date to calculate target date</span>
+              <div *ngIf="!getTargetCloseDate()" class="tl-target-date-warning">
+                <span>⚠️ Configure sub-site start date & time limits in Step 4</span>
               </div>
             </div>
           </div>
@@ -1361,7 +1408,7 @@
         <!-- Read-only Summary Bar for Tender Database -->
         <div class="tl-summary-container">
           <label for="projTimeLimit" class="tl-summary-label">
-            📋 Generated Time Limit Summary (Auto-saved to Tender Database)
+            📋 Project Time Limit — Max of Sub-Sites (Auto-saved to Tender Database)
           </label>
           <input id="projTimeLimit" type="text" class="tl-summary-input" [(ngModel)]="projectData.timeLimit" readonly>
         </div>
@@ -1425,6 +1472,7 @@
               <th>BTB</th>
               <th>CWSN TOILET</th>
               <th>SHED</th>
+              <th>Time Limit</th>
               <th>Start Date</th>
               <th>Closed Date</th>
               <th>Actions</th>
@@ -1444,17 +1492,42 @@
               <td>{{ loc.btb || '-' }}</td>
               <td>{{ loc.cwsnToilet || '-' }}</td>
               <td>{{ loc.shed || '-' }}</td>
+              <td>
+                <div *ngIf="hasLocationTimeLimits(loc)" style="display: inline-flex; align-items: center; gap: 4px;">
+                  <span class="tl-calc-pill tl-pill-sm" [title]="getLocationScopeSummary(loc)">
+                    ⏱️ {{ getLocationTimeLimitBadge(loc) || 'Set' }}
+                  </span>
+                  <span *ngIf="isMaxTimeLimitLocation(projectData, i)" class="tl-max-badge" title="Longest sub-site timeline (sets overall project timeline)">
+                    MAX
+                  </span>
+                </div>
+                <button *ngIf="!hasLocationTimeLimits(loc)" type="button" class="tl-set-btn" (click)="openEditLocationModal(loc, $event, i)">
+                  + Set Limit
+                </button>
+              </td>
               <td>{{ loc.startDate || '-' }}</td>
               <td>{{ loc.closedDate || '-' }}</td>
               <td>
                 <div class="actions-cell">
-                  <button type="button" class="btn-icon edit" (click)="openEditLocationModal(loc, $event)" title="Edit Location"><i class="fas fa-edit"></i></button>
-                  <button type="button" class="btn-icon del" (click)="deleteLocationSite(loc.id, i, $event)" title="Delete Location"><i class="fas fa-trash"></i></button>
+                  <button type="button" class="btn-icon edit" (click)="openEditLocationModal(loc, $event, i)" title="Edit Location & Time Limit">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                    </svg>
+                  </button>
+                  <button type="button" class="btn-icon del" (click)="deleteLocationSite(loc.id, i, $event)" title="Delete Location">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="3 6 5 6 21 6"></polyline>
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                  </button>
                 </div>
               </td>
             </tr>
             <tr *ngIf="!projectData.locations || projectData.locations.length === 0">
-              <td colspan="15" class="text-center text-muted" style="padding: 20px;">
+              <td colspan="16" class="text-center text-muted" style="padding: 20px;">
                 No location sub-sites added yet. Click "+ Add Location Sub-Site" to add school/site locations.
               </td>
             </tr>
@@ -1617,10 +1690,10 @@
         <div class="grid grid-3">
           <div class="form-group">
             <label for="locStartDate">Site Start Date</label>
-            <input id="locStartDate" type="date" [(ngModel)]="editingLocation.startDate">
+            <input id="locStartDate" type="date" [(ngModel)]="editingLocation.startDate" (ngModelChange)="updateEditingLocationTimeLimitSummary(true)">
           </div>
           <div class="form-group">
-            <label for="locClosedDate">Site Closed Date</label>
+            <label for="locClosedDate">Site Closed Date (Auto / Manual)</label>
             <input id="locClosedDate" type="date" [(ngModel)]="editingLocation.closedDate">
           </div>
           <div class="form-group">
@@ -1636,11 +1709,134 @@
         </div>
       </div>
 
+      <!-- Section 4: Sub-Location Scope-wise Time Limits -->
+      <div class="tl-section-card tl-section-card-compact">
+        <div class="tl-section-header">
+          <div class="tl-header-title-group">
+            <div class="tl-header-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polyline points="12 6 12 12 16 14"></polyline>
+              </svg>
+            </div>
+            <div>
+              <h4 class="tl-header-title">Scope-wise Time Limits (This Sub-Site)</h4>
+              <p class="tl-header-subtitle">Total duration auto-calculates this sub-site's Target Closed Date from Site Start Date (or Work Order Date).</p>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button *ngIf="canCopyLegacyTimeLimitToEditingLocation()" type="button" class="btn btn-secondary tl-copy-btn" (click)="copyLegacyTimeLimitsToEditingLocation()">
+              📋 Copy Legacy Time Limit
+            </button>
+            <button type="button" class="btn btn-primary tl-add-btn" (click)="addLocationTimeLimitRow()">
+              <span>➕</span> Add Scope Row
+            </button>
+          </div>
+        </div>
+
+        <div class="tl-table-container">
+          <table class="tl-master-table">
+            <thead>
+              <tr>
+                <th class="text-center" style="width: 44px;">#</th>
+                <th>WORK SCOPE / ITEM CATEGORY</th>
+                <th style="width: 120px;">DURATION</th>
+                <th style="width: 120px;">UNIT</th>
+                <th class="text-center" style="width: 145px;">CALCULATED TIME</th>
+                <th class="text-center" style="width: 64px;">ACTION</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let item of editingLocationTimeLimitItems; let i = index" class="tl-row">
+                <td class="text-center tl-index-cell">{{ i + 1 }}</td>
+                <td>
+                  <input [id]="'locTimeLimitScope_' + i" aria-label="Sub-site Work Scope Category" type="text"
+                    class="tl-control-input" [(ngModel)]="item.scope" (ngModelChange)="updateEditingLocationTimeLimitSummary(true)"
+                    placeholder="E.g. Site Up To 4 Classroom">
+                </td>
+                <td>
+                  <input [id]="'locTimeLimitDuration_' + i" aria-label="Sub-site Duration" type="number"
+                    class="tl-control-input text-center" [(ngModel)]="item.duration" (ngModelChange)="updateEditingLocationTimeLimitSummary(true)"
+                    min="1" placeholder="Duration">
+                </td>
+                <td>
+                  <select [id]="'locTimeLimitUnit_' + i" aria-label="Sub-site Duration Unit"
+                    class="tl-control-select" [(ngModel)]="item.unit" (ngModelChange)="updateEditingLocationTimeLimitSummary(true)">
+                    <option *ngFor="let u of timeLimitUnits" [value]="u">{{ u }}</option>
+                  </select>
+                </td>
+                <td class="text-center">
+                  <span class="tl-calc-pill">
+                    ⏱️ {{ item.duration || 0 }} {{ item.unit }}
+                  </span>
+                </td>
+                <td class="text-center">
+                  <button type="button" class="tl-btn-delete" (click)="removeLocationTimeLimitRow(i)" title="Remove Scope Item">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="3 6 5 6 21 6"></polyline>
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                  </button>
+                </td>
+              </tr>
+              <tr *ngIf="editingLocationTimeLimitItems.length === 0">
+                <td colspan="6" class="tl-empty-state">
+                  ℹ️ No time limit scopes added for this sub-site. Click <strong>"+ Add Scope Row"</strong> above to add one.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="tl-dashboard-grid">
+          <div class="tl-dash-card tl-dash-formula-card">
+            <div class="tl-dash-card-header">
+              <span class="tl-dash-badge">FORMULA LOGIC</span>
+              <span class="tl-formula-code">Site Start Date + Sum(Scope Time Limits)</span>
+            </div>
+            <div class="tl-dash-card-body">
+              <div class="tl-stat-group">
+                <span class="tl-stat-label">Sub-Site Total Time Limit:</span>
+                <span class="tl-stat-value-gold">{{ formatTimeLimitTotals(editingLocationTimeLimitItems, true) }}</span>
+              </div>
+              <div class="tl-stat-group">
+                <span class="tl-stat-label">Effective Start Date:</span>
+                <span class="tl-stat-value-white">
+                  📅 {{ getLocationEffectiveStartDate(editingLocation) ? (getLocationEffectiveStartDate(editingLocation) | date:'dd MMM yyyy') : 'Not Set' }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="tl-dash-card tl-dash-target-card">
+            <div class="tl-dash-card-header">
+              <span class="tl-dash-badge green">SITE TARGET COMPLETION DATE</span>
+            </div>
+            <div class="tl-dash-card-body align-center">
+              <div *ngIf="getEditingLocationTargetCloseDate()" class="tl-target-date-emerald">
+                <span>🎯 {{ getFormattedEditingLocationTargetCloseDate() }}</span>
+              </div>
+              <div *ngIf="!getEditingLocationTargetCloseDate()" class="tl-target-date-warning">
+                <span>⚠️ {{ getFormattedEditingLocationTargetCloseDate() }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tl-summary-container">
+          <label for="locTimeLimitSummary" class="tl-summary-label">
+            📋 Generated Sub-Site Time Limit Summary
+          </label>
+          <input id="locTimeLimitSummary" type="text" class="tl-summary-input" [(ngModel)]="editingLocation.timeLimit" readonly>
+        </div>
+      </div>
+
       <!-- Auto-Sync Info Banner -->
       <div class="modal-info-banner">
         <i class="fas fa-sync-alt" style="font-size: 1.1rem;"></i>
         <div>
-          <strong>Auto-Date Sync Enabled:</strong> Saving this sub-site location will automatically recalculate the overall Project Start Date (min start date) and Project Closed Date (max completion date).
+          <strong>Auto-Sync Enabled:</strong> Saving this sub-site will automatically recalculate the overall Project Start Date (min start date), Project Completion Date (max closed date), and Project Time Limit (maximum sub-site timeline).
         </div>
       </div>
     </div>

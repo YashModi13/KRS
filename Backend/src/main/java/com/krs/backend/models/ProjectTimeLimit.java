@@ -27,6 +27,11 @@ public class ProjectTimeLimit {
     @JsonIgnore
     private Project project;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "location_id")
+    @JsonIgnore
+    private ProjectLocation location;
+
     @Column(name = "scope", length = 2000)
     private String scope;
 

@@ -9,5 +9,7 @@ import java.util.List;
 @Repository
 public interface ProjectTimeLimitRepository extends JpaRepository<ProjectTimeLimit, Long> {
     List<ProjectTimeLimit> findByProjectIdOrderBySortOrderAsc(Long projectId);
+    List<ProjectTimeLimit> findByLocationIdOrderBySortOrderAsc(Long locationId);
     void deleteByProjectId(Long projectId);
+    void deleteByLocationId(Long locationId);
 }

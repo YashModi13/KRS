@@ -181,6 +181,8 @@ public class Project {
     private List<Approval> approvals;
 
     @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
+    @org.hibernate.annotations.SQLRestriction("location_id IS NULL")
+    @OrderBy("sortOrder ASC")
     private List<ProjectTimeLimit> timeLimitItems;
 
     @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)

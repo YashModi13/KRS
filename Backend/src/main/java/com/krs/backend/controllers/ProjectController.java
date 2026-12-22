@@ -442,6 +442,43 @@ public class ProjectController {
         }
     }
 
+    private static final java.time.format.DateTimeFormatter DISPLAY_DATE_FORMAT =
+            java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", java.util.Locale.ENGLISH);
+
+    private static final java.util.regex.Pattern TOTAL_SECTION_PATTERN =
+            java.util.regex.Pattern.compile("Total:\\s*([^|)]+)", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    private static final java.util.regex.Pattern DURATION_TOKEN_PATTERN =
+            java.util.regex.Pattern.compile("(\\d+)\\s*(years?|yrs?|months?|mths?|days?)", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    private static class DurationTotals {
+        int years;
+        int months;
+        int days;
+
+        long approxDays() {
+            return (years * 365L) + (months * 30L) + days;
+        }
+
+        boolean isEmpty() {
+            return years == 0 && months == 0 && days == 0;
+        }
+
+        String format() {
+            List<String> parts = new ArrayList<>();
+            if (years > 0) {
+                parts.add(years + (years == 1 ? " Year" : " Years"));
+            }
+            if (months > 0) {
+                parts.add(months + (months == 1 ? " Month" : " Months"));
+            }
+            if (days > 0) {
+                parts.add(days + (days == 1 ? " Day" : " Days"));
+            }
+            return parts.isEmpty() ? "" : String.join(", ", parts);
+        }
+    }
+
     public static void syncProjectDatesFromLocations(Project project) {
         if (project.getLocations() == null || project.getLocations().isEmpty()) {
             return;
@@ -449,14 +486,26 @@ public class ProjectController {
 
         java.time.LocalDate minStart = null;
         java.time.LocalDate maxClosed = null;
+        ProjectLocation maxTimeLimitLoc = null;
+        DurationTotals maxTotals = null;
+        long maxDays = -1L;
+        java.time.LocalDate maxLocClosed = null;
 
         for (ProjectLocation loc : project.getLocations()) {
             loc.setProject(project);
-            if (loc.getStartDate() != null && (minStart == null || loc.getStartDate().isBefore(minStart))) {
-                minStart = loc.getStartDate();
+            minStart = earlierDate(minStart, loc.getStartDate());
+            maxClosed = laterDate(maxClosed, loc.getClosedDate());
+
+            if (!hasLocationTimeLimit(loc)) {
+                continue;
             }
-            if (loc.getClosedDate() != null && (maxClosed == null || loc.getClosedDate().isAfter(maxClosed))) {
-                maxClosed = loc.getClosedDate();
+            DurationTotals locTotals = computeLocationDuration(loc);
+            long locDays = locTotals.approxDays();
+            if (isLongerTimeline(locDays, loc.getClosedDate(), maxDays, maxLocClosed)) {
+                maxDays = locDays;
+                maxLocClosed = loc.getClosedDate();
+                maxTimeLimitLoc = loc;
+                maxTotals = locTotals;
             }
         }
 
@@ -466,6 +515,119 @@ public class ProjectController {
         if (maxClosed != null) {
             project.setCompletionDateActual(maxClosed);
         }
+        if (maxTimeLimitLoc != null) {
+            String summary = buildMaxProjectTimeLimitSummary(maxTimeLimitLoc, maxTotals, maxClosed);
+            project.setTimeLimit(summary.length() > 2000 ? summary.substring(0, 1997) + "..." : summary);
+        }
+    }
+
+    private static java.time.LocalDate earlierDate(java.time.LocalDate current, java.time.LocalDate candidate) {
+        if (candidate == null) {
+            return current;
+        }
+        return (current == null || candidate.isBefore(current)) ? candidate : current;
+    }
+
+    private static java.time.LocalDate laterDate(java.time.LocalDate current, java.time.LocalDate candidate) {
+        if (candidate == null) {
+            return current;
+        }
+        return (current == null || candidate.isAfter(current)) ? candidate : current;
+    }
+
+    private static boolean hasLocationTimeLimit(ProjectLocation loc) {
+        if (loc.getTimeLimitItems() != null && !loc.getTimeLimitItems().isEmpty()) {
+            for (ProjectTimeLimit item : loc.getTimeLimitItems()) {
+                boolean hasScope = item.getScope() != null && !item.getScope().trim().isEmpty();
+                boolean hasDuration = item.getDuration() != null && item.getDuration() > 0;
+                if (hasScope || hasDuration) {
+                    return true;
+                }
+            }
+        }
+        return loc.getTimeLimit() != null && !loc.getTimeLimit().trim().isEmpty();
+    }
+
+    private static boolean isLongerTimeline(long locDays, java.time.LocalDate locClosed,
+                                            long currentMaxDays, java.time.LocalDate currentMaxClosed) {
+        if (currentMaxDays < 0) {
+            return true;
+        }
+        if (locDays != currentMaxDays) {
+            return locDays > currentMaxDays;
+        }
+        if (locClosed == null) {
+            return false;
+        }
+        return currentMaxClosed == null || locClosed.isAfter(currentMaxClosed);
+    }
+
+    private static DurationTotals computeLocationDuration(ProjectLocation loc) {
+        DurationTotals totals = new DurationTotals();
+        if (loc.getTimeLimitItems() != null && !loc.getTimeLimitItems().isEmpty()) {
+            for (ProjectTimeLimit item : loc.getTimeLimitItems()) {
+                addDurationToken(totals, item.getDuration(), item.getUnit());
+            }
+            if (!totals.isEmpty()) {
+                return totals;
+            }
+        }
+        parseDurationFromText(totals, loc.getTimeLimit());
+        return totals;
+    }
+
+    private static void parseDurationFromText(DurationTotals totals, String text) {
+        if (text == null || text.trim().isEmpty()) {
+            return;
+        }
+        java.util.regex.Matcher totalMatcher = TOTAL_SECTION_PATTERN.matcher(text);
+        String source = totalMatcher.find()
+                ? totalMatcher.group(1)
+                : text.replaceAll("\\(.*\\)", "");
+        java.util.regex.Matcher tokenMatcher = DURATION_TOKEN_PATTERN.matcher(source);
+        while (tokenMatcher.find()) {
+            int val = Integer.parseInt(tokenMatcher.group(1));
+            addDurationToken(totals, val, tokenMatcher.group(2));
+        }
+    }
+
+    private static void addDurationToken(DurationTotals totals, Integer value, String unitRaw) {
+        if (value == null || value <= 0) {
+            return;
+        }
+        String unit = unitRaw != null ? unitRaw.trim().toLowerCase(java.util.Locale.ENGLISH) : "months";
+        if (unit.startsWith("year") || unit.startsWith("yr")) {
+            totals.years += value;
+        } else if (unit.startsWith("day")) {
+            totals.days += value;
+        } else {
+            totals.months += value;
+        }
+    }
+
+    private static String buildMaxProjectTimeLimitSummary(ProjectLocation maxLoc, DurationTotals maxTotals,
+                                                          java.time.LocalDate maxClosed) {
+        String label = resolveLocationDisplayLabel(maxLoc);
+        String durationStr = (maxTotals != null && !maxTotals.isEmpty())
+                ? maxTotals.format()
+                : (maxLoc.getTimeLimit() != null ? maxLoc.getTimeLimit().trim() : "");
+        if (maxClosed != null) {
+            return durationStr + " (" + label + " | Target Close: " + maxClosed.format(DISPLAY_DATE_FORMAT) + ")";
+        }
+        return durationStr + " (" + label + ")";
+    }
+
+    private static String resolveLocationDisplayLabel(ProjectLocation loc) {
+        if (loc.getSchoolName() != null && !loc.getSchoolName().trim().isEmpty()) {
+            return loc.getSchoolName().trim();
+        }
+        if (loc.getVillageName() != null && !loc.getVillageName().trim().isEmpty()) {
+            return loc.getVillageName().trim();
+        }
+        if (loc.getBlock() != null && !loc.getBlock().trim().isEmpty()) {
+            return loc.getBlock().trim();
+        }
+        return "Sub-Site";
     }
 
     @GetMapping("/check-tender-id")
@@ -493,9 +655,16 @@ public class ProjectController {
             ));
         }
         syncProjectDatesFromLocations(project);
+        linkNewProjectLocations(project);
         if (project.getTimeLimitItems() != null) {
+            int order = 1;
             for (ProjectTimeLimit item : project.getTimeLimitItems()) {
                 item.setProject(project);
+                item.setLocation(null);
+                if (item.getSortOrder() == null) {
+                    item.setSortOrder(order);
+                }
+                order++;
             }
         }
         Project savedProject = projectRepository.save(project);
@@ -507,7 +676,14 @@ public class ProjectController {
     public ResponseEntity<Project> getProjectById(@PathVariable Long id) {
         return projectRepository.findById(id).map(project -> {
             // Touch lazy-loaded collections to initialize them within the transaction
-            if (project.getLocations() != null) { org.hibernate.Hibernate.initialize(project.getLocations()); }
+            if (project.getLocations() != null) {
+                org.hibernate.Hibernate.initialize(project.getLocations());
+                for (ProjectLocation loc : project.getLocations()) {
+                    if (loc.getTimeLimitItems() != null) {
+                        org.hibernate.Hibernate.initialize(loc.getTimeLimitItems());
+                    }
+                }
+            }
             if (project.getRaBills() != null) { org.hibernate.Hibernate.initialize(project.getRaBills()); }
             if (project.getApprovals() != null) { org.hibernate.Hibernate.initialize(project.getApprovals()); }
             if (project.getTimeLimitItems() != null) { org.hibernate.Hibernate.initialize(project.getTimeLimitItems()); }
@@ -572,25 +748,132 @@ public class ProjectController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    private static void updateProjectChildCollections(Project project, Project projectDetails) {
-        if (projectDetails.getLocations() != null) {
-            project.getLocations().clear();
-            for (ProjectLocation loc : projectDetails.getLocations()) {
-                loc.setProject(project);
-                project.getLocations().add(loc);
+    private static void linkNewProjectLocations(Project project) {
+        if (project.getLocations() == null) {
+            return;
+        }
+        for (ProjectLocation loc : project.getLocations()) {
+            loc.setProject(project);
+            loc.setTenderId(project.getTenderId());
+            List<ProjectTimeLimit> incoming = loc.getTimeLimitItems() != null
+                    ? new ArrayList<>(loc.getTimeLimitItems())
+                    : Collections.emptyList();
+            syncLocationTimeLimits(project, loc, incoming);
+        }
+    }
+
+    private static void syncLocationTimeLimits(Project project, ProjectLocation target, List<ProjectTimeLimit> incomingItems) {
+        if (incomingItems == null) {
+            return;
+        }
+        if (target.getTimeLimitItems() == null) {
+            target.setTimeLimitItems(new ArrayList<>());
+        } else {
+            target.getTimeLimitItems().clear();
+        }
+        int order = 1;
+        for (ProjectTimeLimit incoming : incomingItems) {
+            ProjectTimeLimit item = ProjectTimeLimit.builder()
+                    .project(project)
+                    .location(target)
+                    .scope(incoming.getScope())
+                    .duration(incoming.getDuration())
+                    .unit(incoming.getUnit())
+                    .sortOrder(incoming.getSortOrder() != null ? incoming.getSortOrder() : order)
+                    .build();
+            target.getTimeLimitItems().add(item);
+            order++;
+        }
+    }
+
+    private static void copyLocationFields(Project project, ProjectLocation target, ProjectLocation source) {
+        target.setProject(project);
+        target.setTenderId(project.getTenderId());
+        target.setVillageName(source.getVillageName());
+        target.setTaluka(source.getTaluka());
+        target.setDistrict(source.getDistrict());
+        target.setBlock(source.getBlock());
+        target.setSchoolId(source.getSchoolId());
+        target.setSchoolName(source.getSchoolName());
+        target.setHead(source.getHead());
+        target.setRepairing(source.getRepairing());
+        target.setNewAcr(source.getNewAcr());
+        target.setNewMdmSqm(source.getNewMdmSqm());
+        target.setNewCwRmt(source.getNewCwRmt());
+        target.setGtb(source.getGtb());
+        target.setBtb(source.getBtb());
+        target.setCwsnToilet(source.getCwsnToilet());
+        target.setShed(source.getShed());
+        target.setStatus(source.getStatus());
+        target.setPhysicalProgress(source.getPhysicalProgress());
+        target.setFinancialProgress(source.getFinancialProgress());
+        target.setTimeLimit(source.getTimeLimit());
+        target.setStartDate(source.getStartDate());
+        target.setClosedDate(source.getClosedDate());
+    }
+
+    private static void mergeProjectLocations(Project project, List<ProjectLocation> incomingLocations) {
+        if (project.getLocations() == null) {
+            project.setLocations(new ArrayList<>());
+        }
+        Map<Long, ProjectLocation> existingById = new HashMap<>();
+        for (ProjectLocation existing : project.getLocations()) {
+            if (existing.getId() != null) {
+                existingById.put(existing.getId(), existing);
             }
         }
 
-        if (projectDetails.getTimeLimitItems() != null) {
-            if (project.getTimeLimitItems() == null) {
-                project.setTimeLimitItems(new ArrayList<>());
+        List<ProjectLocation> merged = new ArrayList<>();
+        for (ProjectLocation incoming : incomingLocations) {
+            List<ProjectTimeLimit> incomingTimeLimits = incoming.getTimeLimitItems() != null
+                    ? new ArrayList<>(incoming.getTimeLimitItems())
+                    : null;
+            if (incoming.getId() != null && existingById.containsKey(incoming.getId())) {
+                ProjectLocation target = existingById.get(incoming.getId());
+                copyLocationFields(project, target, incoming);
+                syncLocationTimeLimits(project, target, incomingTimeLimits);
+                merged.add(target);
             } else {
-                project.getTimeLimitItems().clear();
+                incoming.setId(null);
+                copyLocationFields(project, incoming, incoming);
+                incoming.setTimeLimitItems(new ArrayList<>());
+                syncLocationTimeLimits(project, incoming, incomingTimeLimits);
+                merged.add(incoming);
             }
-            for (ProjectTimeLimit item : projectDetails.getTimeLimitItems()) {
-                item.setProject(project);
-                project.getTimeLimitItems().add(item);
-            }
+        }
+
+        project.getLocations().clear();
+        project.getLocations().addAll(merged);
+    }
+
+    private static void syncProjectTimeLimitItems(Project project, List<ProjectTimeLimit> incomingItems) {
+        if (project.getTimeLimitItems() == null) {
+            project.setTimeLimitItems(new ArrayList<>());
+        } else {
+            project.getTimeLimitItems().clear();
+        }
+        int order = 1;
+        for (ProjectTimeLimit incoming : incomingItems) {
+            ProjectTimeLimit item = ProjectTimeLimit.builder()
+                    .project(project)
+                    .location(null)
+                    .scope(incoming.getScope())
+                    .duration(incoming.getDuration())
+                    .unit(incoming.getUnit())
+                    .sortOrder(incoming.getSortOrder() != null ? incoming.getSortOrder() : order)
+                    .build();
+            project.getTimeLimitItems().add(item);
+            order++;
+        }
+    }
+
+    private static void updateProjectChildCollections(Project project, Project projectDetails) {
+        if (projectDetails.getLocations() != null) {
+            mergeProjectLocations(project, projectDetails.getLocations());
+        }
+
+        if (projectDetails.getTimeLimitItems() != null) {
+            syncProjectTimeLimitItems(project, projectDetails.getTimeLimitItems());
         }
     }
 
@@ -606,8 +889,14 @@ public class ProjectController {
     @PostMapping("/{id}/locations")
     public ResponseEntity<ProjectLocation> addLocation(@PathVariable Long id, @RequestBody ProjectLocation location) {
         return projectRepository.findById(id).map(project -> {
+            List<ProjectTimeLimit> incomingTimeLimits = location.getTimeLimitItems() != null
+                    ? new ArrayList<>(location.getTimeLimitItems())
+                    : null;
+            location.setId(null);
             location.setProject(project);
             location.setTenderId(project.getTenderId());
+            location.setTimeLimitItems(new ArrayList<>());
+            syncLocationTimeLimits(project, location, incomingTimeLimits);
             if (project.getLocations() == null) {
                 project.setLocations(new ArrayList<>());
             }
@@ -635,28 +924,8 @@ public class ProjectController {
                 }
             }
             if (target != null) {
-                target.setTenderId(project.getTenderId());
-                target.setVillageName(locationDetails.getVillageName());
-                target.setTaluka(locationDetails.getTaluka());
-                target.setDistrict(locationDetails.getDistrict());
-                target.setBlock(locationDetails.getBlock());
-                target.setSchoolId(locationDetails.getSchoolId());
-                target.setSchoolName(locationDetails.getSchoolName());
-                target.setHead(locationDetails.getHead());
-                target.setRepairing(locationDetails.getRepairing());
-                target.setNewAcr(locationDetails.getNewAcr());
-                target.setNewMdmSqm(locationDetails.getNewMdmSqm());
-                target.setNewCwRmt(locationDetails.getNewCwRmt());
-                target.setGtb(locationDetails.getGtb());
-                target.setBtb(locationDetails.getBtb());
-                target.setCwsnToilet(locationDetails.getCwsnToilet());
-                target.setShed(locationDetails.getShed());
-                target.setStatus(locationDetails.getStatus());
-                target.setPhysicalProgress(locationDetails.getPhysicalProgress());
-                target.setFinancialProgress(locationDetails.getFinancialProgress());
-                target.setTimeLimit(locationDetails.getTimeLimit());
-                target.setStartDate(locationDetails.getStartDate());
-                target.setClosedDate(locationDetails.getClosedDate());
+                copyLocationFields(project, target, locationDetails);
+                syncLocationTimeLimits(project, target, locationDetails.getTimeLimitItems());
 
                 syncProjectDatesFromLocations(project);
                 projectRepository.save(project);
