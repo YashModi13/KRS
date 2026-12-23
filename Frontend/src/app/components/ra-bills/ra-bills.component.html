@@ -1,40 +1,531 @@
-<h1 class="page-title">RA Bills Status</h1>
-<p class="page-sub">Manage and track running account bills</p>
+<div class="rab-page-header">
+  <div>
+    <h1 class="page-title">RA Bills Status</h1>
+    <p class="page-sub">All active projects ready for Pre-Audit RA Bill submission — unlimited bills per project</p>
+  </div>
+  <button type="button" class="btn btn-primary rab-primary-btn" (click)="onAddNewBillClick()">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="12" y1="5" x2="12" y2="19"></line>
+      <line x1="5" y1="12" x2="19" y2="12"></line>
+    </svg>
+    Submit New RA Bill
+  </button>
+</div>
+
+<!-- KPI Summary Strip -->
+<div class="rab-kpi-grid">
+  <div class="rab-kpi-card">
+    <span class="rab-kpi-label">Active Projects</span>
+    <span class="rab-kpi-val accent">{{ globalSummary.activeProjects }}</span>
+  </div>
+  <div class="rab-kpi-card">
+    <span class="rab-kpi-label">Projects Billed</span>
+    <span class="rab-kpi-val">{{ globalSummary.projectsBilled }}</span>
+  </div>
+  <div class="rab-kpi-card">
+    <span class="rab-kpi-label">Total RA Bills</span>
+    <span class="rab-kpi-val">{{ globalSummary.totalBills }}</span>
+  </div>
+  <div class="rab-kpi-card">
+    <span class="rab-kpi-label">Total Gross Billed</span>
+    <span class="rab-kpi-val accent">₹{{ globalSummary.totalGrossBilled | number:'1.0-0' }}</span>
+  </div>
+  <div class="rab-kpi-card">
+    <span class="rab-kpi-label">Total Net Payment</span>
+    <span class="rab-kpi-val green">₹{{ globalSummary.totalNetPayment | number:'1.0-0' }}</span>
+  </div>
+  <div class="rab-kpi-card">
+    <span class="rab-kpi-label">Withheld Balance</span>
+    <span class="rab-kpi-val amber">₹{{ globalSummary.totalWithheldBalance | number:'1.0-0' }}</span>
+  </div>
+</div>
 
 <div class="card">
-  <div class="card-hdr">RA Bills Tracking</div>
-  <div class="card-body">
-    <div class="table-wrapper">
-      <table>
+  <!-- View Toggle + Filter Toolbar -->
+  <div class="card-hdr rab-filter-bar">
+    <div class="rab-view-tabs">
+      <button type="button" class="rab-view-tab" [class.active]="viewMode === 'projects'" (click)="switchViewMode('projects')">
+        Active Projects ({{ globalSummary.activeProjects }})
+      </button>
+      <button type="button" class="rab-view-tab" [class.active]="viewMode === 'bills'" (click)="switchViewMode('bills')">
+        All Submitted Bills ({{ globalSummary.totalBills }})
+      </button>
+    </div>
+
+    <!-- Filters for Active Projects View -->
+    <div class="rab-filter-controls" *ngIf="viewMode === 'projects'">
+      <div class="rab-search-wrap">
+        <svg class="rab-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <label for="rabProjSearch" class="sr-only">Search active projects</label>
+        <input id="rabProjSearch" type="text" class="rab-input rab-search-input" [(ngModel)]="projectSearch" (ngModelChange)="onProjectSearchInput()" placeholder="Search Tender ID, Notice, Work...">
+        <button *ngIf="projectSearch" type="button" class="rab-clear-btn" (click)="clearProjectSearch()" title="Clear search">✕</button>
+      </div>
+
+      <label for="rabProjScope" class="sr-only">Project scope filter</label>
+      <select id="rabProjScope" class="rab-input" [(ngModel)]="projectScope" (ngModelChange)="onProjectScopeChange()">
+        <option value="active">Active Projects</option>
+        <option value="billed">With Submitted Bills</option>
+        <option value="unbilled">No Bills Yet</option>
+        <option value="all">All Projects</option>
+      </select>
+    </div>
+
+    <!-- Filters for All Submitted Bills View -->
+    <div class="rab-filter-controls" *ngIf="viewMode === 'bills'">
+      <div class="rab-search-wrap">
+        <svg class="rab-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <label for="rabFilterSearch" class="sr-only">Search bills</label>
+        <input id="rabFilterSearch" type="text" class="rab-input rab-search-input" [(ngModel)]="searchQuery" (keyup.enter)="loadBills()" placeholder="Search Tender ID, Agency, C/S No...">
+        <button *ngIf="searchQuery" type="button" class="rab-clear-btn" (click)="clearSearch()" title="Clear search">✕</button>
+      </div>
+
+      <label for="rabFilterProject" class="sr-only">Filter by project</label>
+      <select id="rabFilterProject" class="rab-input rab-select-proj" [(ngModel)]="selectedProjectId" (ngModelChange)="loadBills()">
+        <option [ngValue]="null">All Projects</option>
+        <option *ngFor="let p of projects" [ngValue]="p.id">
+          #{{ p.tenderId }} — {{ p.noticeNo || p.nameOfWork || ('Project ' + p.id) }}
+        </option>
+      </select>
+
+      <label for="rabFilterStatus" class="sr-only">Filter by status</label>
+      <select id="rabFilterStatus" class="rab-input" [(ngModel)]="statusFilter" (ngModelChange)="loadBills()">
+        <option value="">All Status</option>
+        <option value="Submitted">Submitted</option>
+        <option value="Pre-Audit Pending">Pre-Audit Pending</option>
+        <option value="Passed">Passed</option>
+        <option value="Paid">Paid</option>
+        <option value="Hold">Hold</option>
+      </select>
+
+      <button type="button" class="btn btn-secondary rab-btn-sm" (click)="loadBills()">Apply</button>
+    </div>
+  </div>
+
+  <!-- VIEW 1: ACTIVE PROJECTS TABLE -->
+  <div class="card-body" style="padding: 0;" *ngIf="viewMode === 'projects'">
+    <div class="table-wrapper rab-bounded-scroll">
+      <table class="rab-table">
         <thead>
           <tr>
-            <th>Project Name</th>
-            <th>Invoice Submitted</th>
-            <th>Checked By Person</th>
-            <th>Dept. RA Bill Copy</th>
-            <th>Bill Deposited (Yes/No)</th>
-            <th>Total of All RA Bills</th>
+            <th class="rab-col-project">Project / Tender</th>
+            <th class="rab-col-dept">Department</th>
+            <th class="text-right">W.O. Cost</th>
+            <th class="text-center">RA Bills</th>
+            <th class="text-right">Total Gross</th>
+            <th class="text-right">Pending Cost</th>
+            <th class="text-right">Net Paid</th>
+            <th class="text-right">Withheld Bal</th>
+            <th class="text-center">Status</th>
+            <th class="text-center rab-sticky-actions">Actions</th>
           </tr>
         </thead>
         <tbody>
-          <tr>
-            <td>Navyug Primary School</td>
-            <td><span class="badge badge-success">Submitted</span></td>
-            <td>Priya Desai</td>
-            <td><button type="button" class="btn btn-secondary">View Copy</button></td>
-            <td><span class="badge badge-success">Yes</span></td>
-            <td>₹ 4,500,000</td>
+          <tr *ngIf="isLoadingProjects">
+            <td colspan="10" class="rab-empty-cell">Loading active projects...</td>
           </tr>
+          <tr *ngIf="!isLoadingProjects && projectRows.length === 0">
+            <td colspan="10" class="rab-empty-cell">No matching projects found for the selected filter.</td>
+          </tr>
+
+          <ng-container *ngIf="!isLoadingProjects">
+            <ng-container *ngFor="let row of projectRows">
+              <tr class="rab-row"
+                [class.rab-row-expanded]="expandedProjectId === row.projectId"
+                [class.rab-row-settled]="(row.tenderedCost || row.estimatedTenderCost) && row.remainingTenderedCost <= 0.5 && row.remainingTenderedCost >= -0.5">
+                <td class="rab-col-project">
+                  <div class="rab-proj-head">
+                    <span class="rab-tender-pill">#{{ row.tenderId || row.projectId }}</span>
+                    <span class="rab-proj-title" [title]="getSummaryRowTitle(row)">{{ getSummaryRowTitle(row) }}</span>
+                  </div>
+                  <div class="rab-proj-sub" [title]="row.nameOfWork || ''" *ngIf="row.nameOfWork && row.nameOfWork !== getSummaryRowTitle(row)">
+                    {{ row.nameOfWork }}
+                  </div>
+                </td>
+                <td class="rab-col-dept">
+                  <span class="rab-dept-cell" [title]="row.departmentName || 'N/A'">{{ row.departmentName || 'N/A' }}</span>
+                </td>
+                <td class="text-right rab-num">
+                  {{ (row.tenderedCost || row.estimatedTenderCost) ? ('₹' + ((row.tenderedCost || row.estimatedTenderCost) | number:'1.0-0')) : '-' }}
+                </td>
+                <td class="text-center">
+                  <div class="rab-bill-stat">
+                    <span class="rab-bill-chip" [class.final]="row.latestBillFinal" [class.empty]="row.billCount === 0">
+                      {{ row.billCount }} {{ row.billCount === 1 ? 'Bill' : 'Bills' }}
+                    </span>
+                    <span class="rab-latest-sub" *ngIf="row.latestBillNumber">
+                      Latest: {{ row.latestBillNumber }}
+                    </span>
+                  </div>
+                </td>
+                <td class="text-right rab-num">
+                  {{ row.totalGrossBilled > 0 ? ('₹' + (row.totalGrossBilled | number:'1.0-0')) : '—' }}
+                </td>
+                <td class="text-right rab-num"
+                  [class.green]="(row.tenderedCost || row.estimatedTenderCost) && row.remainingTenderedCost <= 0.5 && row.remainingTenderedCost >= -0.5"
+                  [class.amber]="(row.tenderedCost || row.estimatedTenderCost) && row.remainingTenderedCost < -0.5">
+                  <strong *ngIf="(row.tenderedCost || row.estimatedTenderCost) && row.remainingTenderedCost <= 0.5 && row.remainingTenderedCost >= -0.5">₹0</strong>
+                  <span *ngIf="!((row.tenderedCost || row.estimatedTenderCost) && row.remainingTenderedCost <= 0.5 && row.remainingTenderedCost >= -0.5)">
+                    {{ (row.tenderedCost || row.estimatedTenderCost) ? ('₹' + (row.remainingTenderedCost | number:'1.0-0')) : '—' }}
+                  </span>
+                </td>
+                <td class="text-right rab-num green">
+                  {{ row.totalNetPaid > 0 ? ('₹' + (row.totalNetPaid | number:'1.0-0')) : '—' }}
+                </td>
+                <td class="text-right rab-num amber">
+                  {{ row.withheldBalance > 0 ? ('₹' + (row.withheldBalance | number:'1.0-0')) : '—' }}
+                </td>
+                <td class="text-center">
+                  <span class="rab-proj-status"
+                    [class.running]="row.status === 'Running' || row.status === 'In Progress'"
+                    [class.completed]="row.status === 'Work Completed' || row.status === 'Completed'">
+                    {{ row.status || row.workAwardedStatus || 'Active' }}
+                  </span>
+                </td>
+                <td class="text-center rab-sticky-actions">
+                  <div class="rab-actions">
+                    <button type="button" class="btn btn-primary rab-btn-sm" (click)="openCreateModalForProject(row.projectId)">
+                      + Submit Bill
+                    </button>
+                    <button *ngIf="row.billCount > 0" type="button" class="btn btn-secondary rab-btn-sm" (click)="toggleExpandProject(row)">
+                      {{ expandedProjectId === row.projectId ? 'Hide' : 'View Bills' }}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- Inline Expanded Bills Accordion for This Project -->
+              <tr *ngIf="expandedProjectId === row.projectId" class="rab-accordion-row">
+                <td colspan="10" class="rab-accordion-cell">
+                  <div class="rab-accordion-box">
+                    <div class="rab-accordion-hdr">
+                      <span>Submitted RA Bills for <strong>#{{ row.tenderId }}</strong> — {{ getSummaryRowTitle(row) }}</span>
+                      <button type="button" class="btn btn-primary rab-btn-sm" (click)="openCreateModalForProject(row.projectId)">
+                        + Add Next RA Bill
+                      </button>
+                    </div>
+                    <div *ngIf="isLoadingExpandedBills" class="rab-accordion-loading">Loading bills...</div>
+                    <table *ngIf="!isLoadingExpandedBills && expandedBills.length > 0" class="rab-sub-table">
+                      <thead>
+                        <tr>
+                          <th>Bill #</th>
+                          <th>C/S No.</th>
+                          <th>Bill Date</th>
+                          <th class="text-right">Gross</th>
+                          <th class="text-right">Total GST</th>
+                          <th class="text-right">Deductions</th>
+                          <th class="text-right">Net Payment</th>
+                          <th class="text-center">Copy</th>
+                          <th class="text-center">Status</th>
+                          <th class="text-center">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr *ngFor="let bill of expandedBills">
+                          <td>
+                            <span class="rab-bill-chip" [class.final]="bill.isFinalBill">
+                              {{ bill.raBillNumber || ('Bill #' + bill.billSequenceNo) }}
+                            </span>
+                          </td>
+                          <td>{{ bill.sitePossessionCsNo || '-' }}</td>
+                          <td>{{ bill.dateOfBill ? (bill.dateOfBill | date:'dd MMM yyyy') : '-' }}</td>
+                          <td class="text-right rab-num">₹{{ (bill.grossBillAmount || 0) | number:'1.0-0' }}</td>
+                          <td class="text-right rab-num">₹{{ (bill.totalGst || 0) | number:'1.0-0' }}</td>
+                          <td class="text-right rab-num muted">₹{{ getBillDeductions(bill) | number:'1.0-0' }}</td>
+                          <td class="text-right rab-num green"><strong>₹{{ (bill.netPayment || 0) | number:'1.0-0' }}</strong></td>
+                          <td class="text-center">
+                            <button *ngIf="bill.deptRaBillCopyFile" type="button" class="btn btn-secondary rab-btn-sm" (click)="viewBillCopy(bill)">View</button>
+                            <ng-container *ngIf="!bill.deptRaBillCopyFile">
+                              <input [id]="'rabExpFile_' + bill.id" type="file" accept=".pdf,.png,.jpg,.jpeg" (change)="onInlineFileUpload(bill, $event)" style="display: none;">
+                              <label [for]="'rabExpFile_' + bill.id" class="btn btn-secondary rab-btn-sm" style="cursor: pointer; margin: 0;">Upload</label>
+                            </ng-container>
+                          </td>
+                          <td class="text-center">
+                            <span class="badge" [ngClass]="bill.status === 'Paid' ? 'badge-success' : 'badge-info'">{{ bill.status || 'Submitted' }}</span>
+                          </td>
+                          <td class="text-center">
+                            <div class="rab-actions">
+                              <button type="button" class="btn btn-secondary rab-btn-sm" (click)="openBillModal(bill, 'view', row.projectId)">Checklist</button>
+                              <button type="button" class="rab-icon-btn edit" (click)="openBillModal(bill, 'edit', row.projectId)" title="Edit Bill">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                                </svg>
+                              </button>
+                              <button type="button" class="rab-icon-btn del" (click)="deleteBill(bill)" title="Delete Bill">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                  <polyline points="3 6 5 6 21 6"></polyline>
+                                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                                </svg>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      </tbody>
+                      <tfoot>
+                        <tr class="rab-total-row">
+                          <td colspan="3"><strong>Total ({{ expandedBills.length }} {{ expandedBills.length === 1 ? 'Bill' : 'Bills' }})</strong></td>
+                          <td class="text-right rab-num"><strong>₹{{ sumBillsField(expandedBills, 'grossBillAmount') | number:'1.0-0' }}</strong></td>
+                          <td class="text-right rab-num"><strong>₹{{ sumBillsField(expandedBills, 'totalGst') | number:'1.0-0' }}</strong></td>
+                          <td class="text-right rab-num"><strong>₹{{ sumBillsDeductions(expandedBills) | number:'1.0-0' }}</strong></td>
+                          <td class="text-right rab-num green"><strong>₹{{ sumBillsField(expandedBills, 'netPayment') | number:'1.0-0' }}</strong></td>
+                          <td colspan="3"></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </td>
+              </tr>
+            </ng-container>
+          </ng-container>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Pagination Bar -->
+    <div class="rab-pagination">
+      <div class="rab-page-size">
+        <label for="rabProjLimit">Rows per page:</label>
+        <select id="rabProjLimit" class="rab-input" [(ngModel)]="projectLimit" (ngModelChange)="onProjectLimitChange()">
+          <option [ngValue]="10">10</option>
+          <option [ngValue]="25">25</option>
+          <option [ngValue]="50">50</option>
+          <option [ngValue]="100">100</option>
+        </select>
+        <span class="rab-showing">{{ projectShowingText }}</span>
+      </div>
+      <div class="rab-page-controls">
+        <button type="button" class="rab-pg-btn" [disabled]="isProjectPrevDisabled" (click)="goToProjectPage(1)" title="First Page">«</button>
+        <button type="button" class="rab-pg-btn" [disabled]="isProjectPrevDisabled" (click)="prevProjectPage()">Prev</button>
+
+        <button type="button" *ngIf="visibleProjectPages[0] > 1" class="rab-pg-btn" (click)="goToProjectPage(1)">1</button>
+        <span *ngIf="visibleProjectPages[0] > 2" class="rab-pg-dots">…</span>
+
+        <button type="button"
+          *ngFor="let pg of visibleProjectPages"
+          class="rab-pg-btn"
+          [class.active]="pg === projectCurrentPage"
+          (click)="goToProjectPage(pg)">
+          {{ pg }}
+        </button>
+
+        <span *ngIf="visibleProjectPages[visibleProjectPages.length - 1] < projectTotalPages - 1" class="rab-pg-dots">…</span>
+        <button type="button" *ngIf="visibleProjectPages[visibleProjectPages.length - 1] < projectTotalPages" class="rab-pg-btn" (click)="goToProjectPage(projectTotalPages)">
+          {{ projectTotalPages }}
+        </button>
+
+        <button type="button" class="rab-pg-btn" [disabled]="isProjectNextDisabled" (click)="nextProjectPage()">Next</button>
+        <button type="button" class="rab-pg-btn" [disabled]="isProjectNextDisabled" (click)="goToProjectPage(projectTotalPages)" title="Last Page">»</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 2: ALL SUBMITTED BILLS FLAT TABLE -->
+  <div class="card-body" style="padding: 0;" *ngIf="viewMode === 'bills'">
+    <div class="table-wrapper rab-bounded-scroll">
+      <table class="rab-table">
+        <thead>
           <tr>
-            <td>Gandhi Primary School</td>
-            <td><span class="badge badge-warning">Pending</span></td>
-            <td>Amit Shah</td>
-            <td><button type="button" class="btn btn-secondary">Upload</button></td>
-            <td><span class="badge badge-danger">No</span></td>
-            <td>â‚¹ 1,200,000</td>
+            <th>Project / Tender</th>
+            <th>Bill #</th>
+            <th>Bill Date</th>
+            <th>Checked By</th>
+            <th class="text-center">Invoice</th>
+            <th class="text-center">Dept. Copy</th>
+            <th class="text-center">Deposited</th>
+            <th class="text-right">Gross Amount</th>
+            <th class="text-right">Deductions</th>
+            <th class="text-right">Net Payment</th>
+            <th class="text-center">Status</th>
+            <th class="text-center">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="isLoading">
+            <td colspan="12" class="rab-empty-cell">Loading RA bills...</td>
+          </tr>
+          <tr *ngIf="!isLoading && raBills.length === 0">
+            <td colspan="12" class="rab-empty-cell">
+              <div class="rab-empty-state">
+                <div class="rab-empty-title">No RA bills submitted yet</div>
+                <div class="rab-empty-sub">Switch to <strong>Active Projects</strong> to submit a Pre-Audit RA Bill for any project.</div>
+                <button type="button" class="btn btn-primary rab-btn-sm" (click)="switchViewMode('projects')">
+                  View Active Projects
+                </button>
+              </div>
+            </td>
+          </tr>
+          <tr *ngFor="let bill of raBills" class="rab-row" [class.hidden]="isLoading">
+            <td>
+              <div class="rab-proj-title" [title]="bill.project?.nameOfWork || getProjectLabel(bill)">
+                {{ getProjectLabel(bill) }}
+              </div>
+              <div class="rab-proj-sub">
+                Tender #{{ bill.project?.tenderId || 'N/A' }}
+                <span *ngIf="bill.sitePossessionCsNo"> • {{ bill.sitePossessionCsNo }}</span>
+              </div>
+            </td>
+            <td>
+              <span class="rab-bill-chip" [class.final]="bill.isFinalBill">
+                {{ bill.raBillNumber || ('Bill #' + (bill.billSequenceNo || bill.id)) }}
+              </span>
+            </td>
+            <td>{{ bill.dateOfBill ? (bill.dateOfBill | date:'dd MMM yyyy') : '-' }}</td>
+            <td>{{ bill.billCheckPersonName || '-' }}</td>
+            <td class="text-center">
+              <span class="badge" [ngClass]="bill.invoiceSubmitted ? 'badge-success' : 'badge-warning'">
+                {{ bill.invoiceSubmitted ? 'Submitted' : 'Pending' }}
+              </span>
+            </td>
+            <td class="text-center">
+              <button *ngIf="bill.deptRaBillCopyFile" type="button" class="btn btn-secondary rab-btn-sm" (click)="viewBillCopy(bill)">
+                View Copy
+              </button>
+              <ng-container *ngIf="!bill.deptRaBillCopyFile">
+                <input [id]="'rabInlineFile_' + bill.id" type="file" accept=".pdf,.png,.jpg,.jpeg" (change)="onInlineFileUpload(bill, $event)" style="display: none;">
+                <label [for]="'rabInlineFile_' + bill.id" class="btn btn-secondary rab-btn-sm" style="cursor: pointer; margin: 0;">
+                  Upload
+                </label>
+              </ng-container>
+            </td>
+            <td class="text-center">
+              <span class="badge" [ngClass]="bill.billDeposited ? 'badge-success' : 'badge-danger'">
+                {{ bill.billDeposited ? 'Yes' : 'No' }}
+              </span>
+            </td>
+            <td class="text-right rab-num">₹{{ (bill.grossBillAmount || 0) | number:'1.0-0' }}</td>
+            <td class="text-right rab-num muted">₹{{ getBillDeductions(bill) | number:'1.0-0' }}</td>
+            <td class="text-right rab-num green"><strong>₹{{ (bill.netPayment || 0) | number:'1.0-0' }}</strong></td>
+            <td class="text-center">
+              <span class="badge" [ngClass]="bill.status === 'Paid' ? 'badge-success' : 'badge-info'">
+                {{ bill.status || 'Submitted' }}
+              </span>
+            </td>
+            <td class="text-center">
+              <div class="rab-actions">
+                <button type="button" class="btn btn-secondary rab-btn-sm" (click)="openBillModal(bill, 'view')" title="View / Print Pre-Audit Format">
+                  Checklist
+                </button>
+                <button type="button" class="rab-icon-btn edit" (click)="openBillModal(bill, 'edit')" title="Edit Bill">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                  </svg>
+                </button>
+                <button type="button" class="rab-icon-btn del" (click)="deleteBill(bill)" title="Delete Bill">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                  </svg>
+                </button>
+              </div>
+            </td>
           </tr>
         </tbody>
+        <tfoot *ngIf="!isLoading && raBills.length > 0">
+          <tr class="rab-total-row">
+            <td colspan="7"><strong>Total ({{ raBills.length }} {{ raBills.length === 1 ? 'Bill' : 'Bills' }})</strong></td>
+            <td class="text-right rab-num"><strong>₹{{ sumBillsField(raBills, 'grossBillAmount') | number:'1.0-0' }}</strong></td>
+            <td class="text-right rab-num"><strong>₹{{ sumBillsDeductions(raBills) | number:'1.0-0' }}</strong></td>
+            <td class="text-right rab-num green"><strong>₹{{ sumBillsField(raBills, 'netPayment') | number:'1.0-0' }}</strong></td>
+            <td colspan="2"></td>
+          </tr>
+        </tfoot>
       </table>
     </div>
   </div>
 </div>
+
+<!-- Searchable Project Picker Modal -->
+<div *ngIf="showProjectPicker" class="rab-picker-overlay" (click)="closeProjectPicker()" (keydown.escape)="closeProjectPicker()">
+  <div class="rab-picker-dialog" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <div class="rab-picker-header">
+      <div>
+        <h3 class="rab-picker-title">Select Project for New RA Bill</h3>
+        <p class="rab-picker-sub">Search by Tender ID, Notice / Pkg No, Department, or Name of Work</p>
+      </div>
+      <button type="button" class="rab-picker-close" (click)="closeProjectPicker()" title="Close">✕</button>
+    </div>
+
+    <div class="rab-picker-search-bar">
+      <div class="rab-picker-search-box">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <label for="rabPickerSearchInput" class="sr-only">Search projects</label>
+        <input id="rabPickerSearchInput" type="text" [(ngModel)]="pickerSearch" (ngModelChange)="onPickerSearchChange()"
+          placeholder="Type Tender ID (e.g. 125945), notice no, department, or work name..." autocomplete="off">
+        <button *ngIf="pickerSearch" type="button" class="rab-clear-btn" (click)="pickerSearch = ''; onPickerSearchChange()" title="Clear">✕</button>
+      </div>
+      <div class="rab-picker-count" *ngIf="!isLoadingPicker">
+        Showing {{ pickerProjects.length }} of {{ pickerTotalMatches }} projects
+      </div>
+    </div>
+
+    <div class="rab-picker-list">
+      <div *ngIf="isLoadingPicker" class="rab-picker-empty">Searching projects...</div>
+      <div *ngIf="!isLoadingPicker && pickerProjects.length === 0" class="rab-picker-empty">
+        No matching projects found for "{{ pickerSearch }}". Try a Tender ID or Notice No.
+      </div>
+      <button type="button"
+        *ngFor="let p of pickerProjects"
+        class="rab-proj-card"
+        [class.selected]="pickerProjectId === p.id"
+        (click)="selectPickerProject(p)"
+        (dblclick)="chooseAndOpenProject(p)">
+        <div class="rab-proj-card-top">
+          <div class="rab-proj-card-ids">
+            <span class="rab-tender-pill">#{{ p.tenderId || p.id }}</span>
+            <span class="rab-notice-text">{{ p.noticeNo || p.packageNo || 'No Notice No.' }}</span>
+          </div>
+          <span class="rab-proj-status"
+            [class.completed]="p.status === 'Work Completed' || p.status === 'Completed'"
+            [class.running]="p.status === 'Running' || p.status === 'In Progress'">
+            {{ p.status || p.workAwardedStatus || 'Pending' }}
+          </span>
+        </div>
+        <div class="rab-proj-card-dept">
+          <span class="rab-dept-name">{{ p.departmentName || 'Department N/A' }}</span>
+          <span class="rab-cost-text" *ngIf="p.tenderedCost || p.estimatedTenderCost">
+            ₹{{ (p.tenderedCost || p.estimatedTenderCost) | number:'1.0-0' }}
+          </span>
+        </div>
+        <div class="rab-proj-card-work" *ngIf="p.nameOfWork" [title]="p.nameOfWork">
+          {{ p.nameOfWork }}
+        </div>
+      </button>
+    </div>
+
+    <div class="rab-picker-footer">
+      <div class="rab-picker-selected-hint">
+        <span *ngIf="pickerSelectedProject">
+          Selected: <strong>#{{ pickerSelectedProject.tenderId }}</strong> — {{ pickerSelectedProject.noticeNo || pickerSelectedProject.departmentName }}
+        </span>
+        <span *ngIf="!pickerSelectedProject">Click a project (or double-click to open immediately)</span>
+      </div>
+      <div class="rab-picker-footer-btns">
+        <button type="button" class="btn btn-secondary" (click)="closeProjectPicker()">Cancel</button>
+        <button type="button" class="btn btn-primary" (click)="confirmProjectPicker()" [disabled]="!pickerProjectId">
+          Open Pre-Audit Checklist →
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Reusable Pre-Audit Checklist Modal -->
+<app-ra-bill-checklist-modal
+  [visible]="showModal"
+  [mode]="modalMode"
+  [project]="modalProject"
+  [bill]="modalBill"
+  [existingBills]="modalProjectBills"
+  (closed)="onModalClosed()"
+  (saved)="onModalSaved()">
+</app-ra-bill-checklist-modal>

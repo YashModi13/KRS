@@ -23,7 +23,7 @@ public class RaBill {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "project_id")
-    @JsonIgnoreProperties({"locations", "raBills", "approvals"})
+    @JsonIgnoreProperties({"locations", "raBills", "approvals", "timeLimitItems", "documents", "hibernateLazyInitializer", "handler"})
     private Project project;
 
     @Column(name = "total_ra_bill_amount")
@@ -99,14 +99,71 @@ public class RaBill {
     @Column(name = "sgst_1_percent")
     private BigDecimal sgst1Percent;
 
+    @Column(name = "cgst_rate", precision = 6, scale = 2)
+    private BigDecimal cgstRate;
+
+    @Column(name = "sgst_rate", precision = 6, scale = 2)
+    private BigDecimal sgstRate;
+
+    @Column(name = "rm_rate", precision = 6, scale = 2)
+    private BigDecimal rmRate;
+
+    @Column(name = "tds_rate", precision = 6, scale = 2)
+    private BigDecimal tdsRate;
+
+    @Column(name = "labour_cess_rate", precision = 6, scale = 2)
+    private BigDecimal labourCessRate;
+
+    @Column(name = "cgst_tds_rate", precision = 6, scale = 2)
+    private BigDecimal cgstTdsRate;
+
+    @Column(name = "sgst_tds_rate", precision = 6, scale = 2)
+    private BigDecimal sgstTdsRate;
+
     @Column(name = "withheld_amount")
     private BigDecimal withheldAmount;
+
+    @Column(name = "withheld_release")
+    private BigDecimal withheldRelease;
 
     @Column(name = "liquidity_damage")
     private BigDecimal liquidityDamage;
 
     @Column(name = "net_payment")
     private BigDecimal netPayment;
+
+    @Column(name = "bill_sequence_no")
+    private Integer billSequenceNo;
+
+    @Column(name = "is_final_bill")
+    private Boolean isFinalBill;
+
+    @Column(name = "site_possession_cs_no", length = 500)
+    private String sitePossessionCsNo;
+
+    @Column(name = "extension_time_period", length = 500)
+    private String extensionTimePeriod;
+
+    @Column(name = "bank_name", length = 500)
+    private String bankName;
+
+    @Column(name = "bill_file_name", length = 500)
+    private String billFileName;
+
+    @Column(name = "bill_file_content_type", length = 255)
+    private String billFileContentType;
+
+    @Column(name = "name_of_work_snapshot", columnDefinition = "TEXT")
+    private String nameOfWorkSnapshot;
+
+    @Column(name = "security_deposit_amount_snapshot")
+    private BigDecimal securityDepositAmountSnapshot;
+
+    @Column(name = "fdr_no_date", length = 500)
+    private String fdrNoDate;
+
+    @Column(name = "time_period_snapshot", length = 1000)
+    private String timePeriodSnapshot;
 
     @Column(name = "pre_audit_remarks", columnDefinition = "TEXT")
     private String preAuditRemarks;

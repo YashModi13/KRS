@@ -24,6 +24,17 @@ export const RestUrl = {
   PROJECT_DOCUMENT_UPLOAD: (projectId: number | string) => `/projects/${projectId}/documents/upload`,
   PROJECT_DOCUMENT_DOWNLOAD: (documentId: number | string) => `/projects/documents/download/${documentId}`,
   PROJECT_DOCUMENT_DELETE: (documentId: number | string) => `/projects/documents/${documentId}`,
+  RA_BILLS: {
+    BASE: '/ra-bills',
+    ACTIVE_PROJECTS: '/ra-bills/active-projects',
+    DEFAULT_RATES: '/ra-bills/default-rates',
+    BY_PROJECT: (projectId: number | string) => `/ra-bills/project/${projectId}`,
+    NEXT_TEMPLATE: (projectId: number | string) => `/ra-bills/project/${projectId}/next-template`,
+    DETAIL: (id: number | string) => `/ra-bills/${id}`,
+    UPLOAD: (id: number | string) => `/ra-bills/${id}/upload`,
+    DOWNLOAD: (id: number | string) => `/ra-bills/${id}/download`,
+    FILE: (id: number | string) => `/ra-bills/${id}/file`
+  },
   PROJECTS_EXCEL: {
     UPLOAD: '/projects/upload',
     HISTORY: '/projects/upload-history',

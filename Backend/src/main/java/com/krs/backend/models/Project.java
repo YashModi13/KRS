@@ -175,6 +175,7 @@ public class Project {
     private List<ProjectLocation> locations;
 
     @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("billSequenceNo ASC, id ASC")
     private List<RaBill> raBills;
 
     @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)

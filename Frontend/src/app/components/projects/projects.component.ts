@@ -1,7 +1,9 @@
 import { Component, OnInit, inject, HostListener } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
-import { ProjectService, Project, ProjectLocation, ProjectDocument, ProjectUploadHistory, ProjectTimeLimitItem, TimeLimitUnit } from '../../services/project.service';
+import { ProjectService, Project, ProjectLocation, ProjectDocument, ProjectUploadHistory, ProjectTimeLimitItem, TimeLimitUnit, RaBill } from '../../services/project.service';
+import { RaBillService } from '../../services/ra-bill.service';
+import { RaBillChecklistModalComponent } from '../shared/ra-bill-checklist-modal/ra-bill-checklist-modal.component';
 import { MasterDataService, DepartmentMaster, RefPersonMaster, RelatedToMaster } from '../../services/master-data.service';
 import { Constants } from '../../utils/constant';
 import { Subject, Subscription } from 'rxjs';
@@ -15,12 +17,13 @@ export type TimeLimitItem = ProjectTimeLimitItem;
 @Component({
   selector: 'app-projects',
   standalone: true,
-  imports: [FormsModule, CommonModule],
+  imports: [FormsModule, CommonModule, RaBillChecklistModalComponent],
   templateUrl: './projects.component.html',
-  styleUrl: './projects.component.css'
+  styleUrls: ['./projects.component.css', './projects-time-limits.css']
 })
 export class ProjectsComponent implements OnInit {
   readonly projectService = inject(ProjectService);
+  readonly raBillService = inject(RaBillService);
   readonly masterDataService = inject(MasterDataService);
   readonly toastService = inject(ToastService);
   readonly Constants = Constants;
@@ -845,6 +848,100 @@ export class ProjectsComponent implements OnInit {
     return project?.raBills?.reduce((acc, b) => acc + (b.netPayment || 0), 0) ?? 0;
   }
 
+  getTotalRaWithheldBalance(project: Project | null): number {
+    return project?.raBills?.reduce((acc, b) => acc + (Number(b.withheldAmount) || 0) - (Number(b.withheldRelease) || 0), 0) ?? 0;
+  }
+
+  getRaBillTotalDeductions(bill: RaBill): number {
+    return (Number(bill.rm5Percent) || 0)
+      + (Number(bill.tds2Percent) || 0)
+      + (Number(bill.labourCess1Percent) || 0)
+      + (Number(bill.cgst1Percent) || 0)
+      + (Number(bill.sgst1Percent) || 0)
+      + (Number(bill.withheldAmount) || 0)
+      + (Number(bill.liquidityDamage) || 0);
+  }
+
+  // --- Pre-Audit RA Bill Checklist Modal State ---
+  showRaBillModal = false;
+  raBillModalMode: 'create' | 'edit' | 'view' = 'create';
+  editingRaBill: RaBill | null = null;
+
+  openAddRaBillModal(): void {
+    if (!this.selectedProject?.id) return;
+    this.raBillService.getNextTemplate(this.selectedProject.id).subscribe({
+      next: (template) => {
+        this.editingRaBill = template;
+        this.raBillModalMode = 'create';
+        this.showRaBillModal = true;
+      },
+      error: () => this.toastService.error('Failed to prepare new RA bill checklist')
+    });
+  }
+
+  openRaBillChecklistModal(bill: RaBill, mode: 'view' | 'edit'): void {
+    this.editingRaBill = bill;
+    this.raBillModalMode = mode;
+    this.showRaBillModal = true;
+  }
+
+  closeRaBillModal(): void {
+    this.showRaBillModal = false;
+    this.editingRaBill = null;
+  }
+
+  onRaBillSaved(): void {
+    this.showRaBillModal = false;
+    this.editingRaBill = null;
+    if (this.selectedProject?.id) {
+      this.reloadSelectedProjectRaBills(this.selectedProject.id);
+    }
+  }
+
+  deleteRaBillRecord(bill: RaBill): void {
+    if (!bill.id) return;
+    if (!confirm(`Delete ${bill.raBillNumber || 'this RA Bill'}? Cumulative totals for subsequent bills will recalculate automatically.`)) {
+      return;
+    }
+    this.raBillService.deleteBill(bill.id).subscribe({
+      next: () => {
+        if (this.selectedProject?.id) {
+          this.reloadSelectedProjectRaBills(this.selectedProject.id);
+        }
+      },
+      error: () => this.toastService.error('Failed to delete RA bill')
+    });
+  }
+
+  viewRaBillCopy(bill: RaBill): void {
+    if (!bill.id) return;
+    window.open(this.raBillService.getDownloadUrl(bill.id, true), '_blank');
+  }
+
+  onProjectRaBillFileUpload(bill: RaBill, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file || !bill.id) return;
+    this.raBillService.uploadBillCopy(bill.id, file).subscribe({
+      next: () => {
+        if (this.selectedProject?.id) {
+          this.reloadSelectedProjectRaBills(this.selectedProject.id);
+        }
+      },
+      error: () => this.toastService.error('Failed to upload RA bill copy')
+    });
+  }
+
+  private reloadSelectedProjectRaBills(projectId: number): void {
+    this.raBillService.getByProject(projectId).subscribe({
+      next: (bills) => {
+        if (this.selectedProject && this.selectedProject.id === projectId) {
+          this.selectedProject = { ...this.selectedProject, raBills: bills || [] };
+        }
+      }
+    });
+  }
+
   openCreateMode() {
     this.loadMasterData();
     this.formStep = 1;
@@ -1250,17 +1347,25 @@ export class ProjectsComponent implements OnInit {
     return project.locations.some(loc => this.hasLocationTimeLimits(loc));
   }
 
+  private isPlaceholderTimeLimit(value: string | null | undefined): boolean {
+    if (!value) return true;
+    const normalized = value.trim().toLowerCase();
+    return normalized === '' || normalized === '-' || normalized === 'pending' ||
+      normalized === 'na' || normalized === 'n/a' || normalized === 'none' ||
+      normalized === 'null' || normalized === 'tbd';
+  }
+
   hasLegacyProjectTimeLimit(project: Project | null | undefined): boolean {
     if (!project) return false;
     if (this.hasAnySubLocationTimeLimits(project)) return false;
     if (project.timeLimitItems && project.timeLimitItems.length > 0) return true;
-    return !!(project.timeLimit && project.timeLimit.trim().length > 0);
+    return !this.isPlaceholderTimeLimit(project.timeLimit);
   }
 
   canCopyLegacyTimeLimitToEditingLocation(): boolean {
     const project = this.getActiveProject();
     if (!project) return false;
-    const hasLegacy = (project.timeLimitItems && project.timeLimitItems.length > 0) || !!(project.timeLimit && project.timeLimit.trim());
+    const hasLegacy = (project.timeLimitItems && project.timeLimitItems.length > 0) || !this.isPlaceholderTimeLimit(project.timeLimit);
     const currentHasValues = this.filterValidTimeLimitItems(this.editingLocationTimeLimitItems).length > 0;
     return Boolean(hasLegacy && !currentHasValues);
   }

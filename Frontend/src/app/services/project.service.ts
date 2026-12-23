@@ -41,12 +41,39 @@ export interface ProjectLocation {
   closedDate?: string;
 }
 
+export interface RaBillRateSettings {
+  id?: number;
+  cgstRate: number;
+  sgstRate: number;
+  rmRate: number;
+  tdsRate: number;
+  labourCessRate: number;
+  cgstTdsRate: number;
+  sgstTdsRate: number;
+  updatedAt?: string;
+}
+
 export interface RaBill {
   id?: number;
+  project?: Project;
+  billSequenceNo?: number;
+  isFinalBill?: boolean;
   raBillNumber?: string;
   dateOfBill?: string;
   nameOfAgency?: string;
+  nameOfWorkSnapshot?: string;
   panNumber?: string;
+  bankName?: string;
+  sitePossessionCsNo?: string;
+  timePeriodSnapshot?: string;
+  extensionTimePeriod?: string;
+  securityDepositAmountSnapshot?: number;
+  fdrNoDate?: string;
+  lastBillPaidAmount?: number;
+  dateOfLastPayment?: string;
+  amountPaidUptoPreviousBills?: number;
+  totalAmountOfCurrentRaBill?: number;
+  totalAmountUptoThisBill?: number;
   grossBillAmount?: number;
   totalRaBillAmount?: number;
   totalGst?: number;
@@ -58,17 +85,30 @@ export interface RaBill {
   labourCess1Percent?: number;
   cgst1Percent?: number;
   sgst1Percent?: number;
+  cgstRate?: number;
+  sgstRate?: number;
+  rmRate?: number;
+  tdsRate?: number;
+  labourCessRate?: number;
+  cgstTdsRate?: number;
+  sgstTdsRate?: number;
   withheldAmount?: number;
+  withheldRelease?: number;
   liquidityDamage?: number;
   netPayment?: number;
   invoiceSubmitted?: boolean;
   billCheckPersonName?: string;
   deptRaBillCopyFile?: string;
+  billFileName?: string;
+  billFileContentType?: string;
   billDeposited?: boolean;
+  preAuditRemarks?: string;
   status?: string;
   passedDate?: string;
   paidDate?: string;
   remarks?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Approval {

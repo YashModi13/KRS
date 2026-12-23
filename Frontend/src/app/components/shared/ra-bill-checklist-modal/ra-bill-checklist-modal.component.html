@@ -1,0 +1,486 @@
+<div *ngIf="visible" class="rab-modal-overlay" (click)="close()" (keydown.escape)="close()">
+  <div class="rab-modal-dialog" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+
+    <!-- Modal Top Bar -->
+    <div class="rab-modal-header">
+      <div>
+        <h3 class="rab-modal-title">{{ modalHeading }}</h3>
+        <p class="rab-modal-sub">
+          Tender #{{ effectiveProject?.tenderId || 'N/A' }}
+          <span *ngIf="effectiveProject?.departmentName"> • {{ effectiveProject?.departmentName }}</span>
+        </p>
+      </div>
+      <div class="rab-header-actions">
+        <button *ngIf="!isReadOnly" type="button" class="btn btn-secondary rab-btn-sm" (click)="recalculateFromGross()">
+          Auto-Calculate GST &amp; Deductions
+        </button>
+        <button *ngIf="isReadOnly" type="button" class="btn btn-primary rab-btn-sm" (click)="switchToEditMode()">
+          Edit Bill
+        </button>
+        <button type="button" class="btn btn-secondary rab-btn-sm" (click)="printChecklist()">
+          Print / Save PDF
+        </button>
+        <button type="button" class="rab-close-btn" (click)="close()" title="Close">✕</button>
+      </div>
+    </div>
+
+    <!-- Scrollable Pre-Audit Checklist Sheet -->
+    <div class="rab-modal-body">
+
+      <!-- Sequence / Final / Status Quick Strip (hidden on print) -->
+      <div class="rab-meta-strip">
+        <div class="rab-meta-item">
+          <label for="rabSeqNo">Bill # (Unlimited)</label>
+          <input id="rabSeqNo" type="number" min="1" [(ngModel)]="form.billSequenceNo" (ngModelChange)="onSequenceChange()" [disabled]="isReadOnly">
+        </div>
+        <div class="rab-meta-item" style="flex: 1.5;">
+          <label for="rabBillLabel">Bill Heading Label</label>
+          <input id="rabBillLabel" type="text" [(ngModel)]="form.raBillNumber" [disabled]="isReadOnly" placeholder="e.g. 1st RA Bill">
+        </div>
+        <div class="rab-meta-item rab-checkbox-wrap">
+          <label for="rabIsFinal">
+            <input id="rabIsFinal" type="checkbox" [(ngModel)]="form.isFinalBill" (ngModelChange)="onFinalBillToggle()" [disabled]="isReadOnly">
+            Mark as Final Bill
+          </label>
+        </div>
+        <div class="rab-meta-item">
+          <label for="rabStatus">Status</label>
+          <select id="rabStatus" [(ngModel)]="form.status" [disabled]="isReadOnly">
+            <option *ngFor="let st of statusOptions" [value]="st">{{ st }}</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Exact PDF Format Table -->
+      <div class="rab-sheet">
+        <div class="rab-sheet-title">{{ modalHeading }}</div>
+
+        <table class="rab-checklist-table">
+          <tbody>
+            <tr>
+              <td class="col-sr">1</td>
+              <td class="col-lbl"><label for="rabNameOfWork">Name of work</label></td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <input id="rabNameOfWork" type="text" class="rab-cell-input strong" [(ngModel)]="form.nameOfWorkSnapshot" [disabled]="isReadOnly" placeholder="e.g. SS/SOE/VAD/4925">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr">2</td>
+              <td class="col-lbl">Tender ID No.</td>
+              <td class="col-colon">:</td>
+              <td class="col-val rab-readonly-val">{{ effectiveProject?.tenderId || '-' }}</td>
+            </tr>
+            <tr>
+              <td class="col-sr">3</td>
+              <td class="col-lbl"><label for="rabAgency">Name of Agency</label></td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <input id="rabAgency" type="text" class="rab-cell-input strong" [(ngModel)]="form.nameOfAgency" [disabled]="isReadOnly">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr">4</td>
+              <td class="col-lbl">Date of W.O.</td>
+              <td class="col-colon">:</td>
+              <td class="col-val rab-readonly-val">{{ effectiveProject?.workOrderDate ? (effectiveProject?.workOrderDate | date:'dd-MM-yyyy') : '-' }}</td>
+            </tr>
+            <tr>
+              <td class="col-sr">5</td>
+              <td class="col-lbl">Cost of W.O.</td>
+              <td class="col-colon">:</td>
+              <td class="col-val rab-num strong">{{ (effectiveProject?.tenderedCost || effectiveProject?.estimatedTenderCost || 0) | number:'1.2-2' }}</td>
+            </tr>
+            <tr>
+              <td class="col-sr">6</td>
+              <td class="col-lbl"><label for="rabCsNo">Date of Site Possession / C/S No.</label></td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <input id="rabCsNo" type="text" class="rab-cell-input strong" [(ngModel)]="form.sitePossessionCsNo" [disabled]="isReadOnly" placeholder="e.g. C/S NO.229 (SR.NO.7)">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr">7</td>
+              <td class="col-lbl"><label for="rabTimePeriod">Time Period (Months)/(Date)</label></td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <input id="rabTimePeriod" type="text" class="rab-cell-input strong" [(ngModel)]="form.timePeriodSnapshot" [disabled]="isReadOnly" placeholder="e.g. 6+6 MONTHS">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl"><label for="rabExtPeriod">Extension Time Period</label></td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <input id="rabExtPeriod" type="text" class="rab-cell-input" [(ngModel)]="form.extensionTimePeriod" [disabled]="isReadOnly" placeholder="e.g. N/S-93">
+              </td>
+            </tr>
+
+            <tr class="rab-section-row">
+              <td class="col-sr">8</td>
+              <td colspan="3">Work Site</td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl"><label for="rabSdAmt">Security Deposit Amount</label></td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <input id="rabSdAmt" type="number" min="0" max="9999999999999999" class="rab-cell-input rab-num strong"
+                  [class.rab-input-invalid]="isSecurityDepositInvalid"
+                  [(ngModel)]="form.securityDepositAmountSnapshot" [disabled]="isReadOnly" placeholder="0.00">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl"><label for="rabFdr">FDR. No./ Date</label></td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <input id="rabFdr" type="text" class="rab-cell-input" [(ngModel)]="form.fdrNoDate" [disabled]="isReadOnly" placeholder="FDR No. / Date">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl"><label for="rabBank">Name of Bank</label></td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <input id="rabBank" type="text" class="rab-cell-input" [(ngModel)]="form.bankName" [disabled]="isReadOnly" placeholder="Bank name">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl"><label for="rabPan"><strong>PAN NUMBER</strong></label></td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <input id="rabPan" type="text" class="rab-cell-input strong" style="text-transform: uppercase;" [(ngModel)]="form.panNumber" [disabled]="isReadOnly" placeholder="e.g. AAHFM3445L">
+              </td>
+            </tr>
+
+            <tr class="rab-section-row">
+              <td class="col-sr">9</td>
+              <td colspan="3">R.A. Bill Details</td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl">Last Bill Paid</td>
+              <td class="col-colon">:</td>
+              <td class="col-val rab-num">{{ (form.lastBillPaidAmount || 0) | number:'1.2-2' }}</td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl">Date of Last Payment</td>
+              <td class="col-colon">:</td>
+              <td class="col-val rab-readonly-val"><strong>{{ form.dateOfLastPayment ? (form.dateOfLastPayment | date:'dd-MM-yyyy') : '00/00/0000' }}</strong></td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl">Amount paid up to previous bills</td>
+              <td class="col-colon">:</td>
+              <td class="col-val rab-num">{{ (form.amountPaidUptoPreviousBills || 0) | number:'1.2-2' }}</td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl">Total Amount of {{ form.raBillNumber || 'Current RA Bill' }}</td>
+              <td class="col-colon">:</td>
+              <td class="col-val rab-num">{{ (form.grossBillAmount || 0) | number:'1.2-2' }}</td>
+            </tr>
+            <tr class="rab-highlight-row">
+              <td class="col-sr"></td>
+              <td class="col-lbl"><strong>Total Amount up to this bill</strong></td>
+              <td class="col-colon">:</td>
+              <td class="col-val rab-num strong">{{ calculatedUptoThisBill | number:'1.2-2' }}</td>
+            </tr>
+            <tr *ngIf="projectContractCost > 0">
+              <td class="col-sr"></td>
+              <td class="col-lbl">Remaining Balance (Before This Bill)</td>
+              <td class="col-colon">:</td>
+              <td class="col-val rab-num">{{ balanceBeforeThisBill | number:'1.2-2' }}</td>
+            </tr>
+            <tr *ngIf="projectContractCost > 0"
+              [ngClass]="balanceAfterThisBill < -0.5 ? 'rab-over-budget-row' : (balanceAfterThisBill <= 0.5 ? 'rab-net-payment-row' : 'rab-balance-row')">
+              <td class="col-sr"></td>
+              <td class="col-lbl">
+                <strong>Balance Pending Cost (Tendered Cost − Total Billed)</strong>
+                <div class="rab-progress-track">
+                  <div class="rab-progress-fill" [class.over]="balanceAfterThisBill < 0" [style.width.%]="billedPercentage"></div>
+                </div>
+                <span class="rab-hint">{{ billedPercentage }}% of Cost of W.O. billed</span>
+              </td>
+              <td class="col-colon">:</td>
+              <td class="col-val rab-num strong">
+                ₹{{ balanceAfterThisBill | number:'1.2-2' }}
+                <span class="rab-hint" *ngIf="balanceAfterThisBill < 0" style="display: block; color: #f87171;">Exceeds Tendered Cost</span>
+              </td>
+            </tr>
+
+            <tr class="rab-section-row">
+              <td class="col-sr"></td>
+              <td colspan="3">
+                <div class="rab-deduction-hdr">
+                  <span>Details of Deduction from current bill</span>
+                  <div *ngIf="!isReadOnly" class="rab-rate-toolbar">
+                    <button type="button" class="rab-rate-btn" (click)="resetRatesToDefault()" title="Reset all % inputs to saved global default rates">
+                      Reset to Default %
+                    </button>
+                    <button type="button" class="rab-rate-btn primary" (click)="saveCurrentRatesAsDefault()" [disabled]="isSavingDefaults" title="Save current % rates as default for all future RA bills">
+                      {{ isSavingDefaults ? 'Saving...' : 'Save as Default %' }}
+                    </button>
+                  </div>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl"><label for="rabDate">Date</label></td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <input id="rabDate" type="date" class="rab-cell-input strong" [(ngModel)]="form.dateOfBill" [disabled]="isReadOnly">
+              </td>
+            </tr>
+            <tr class="rab-gross-row">
+              <td class="col-sr"></td>
+              <td class="col-lbl"><label for="rabGross"><strong>Gross Bill Amount Rs.</strong></label></td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <input id="rabGross" type="number" min="0" max="9999999999999999" class="rab-cell-input rab-num strong"
+                  [class.rab-input-invalid]="isGrossAmountInvalid || (isOverProjectCost && (form.grossBillAmount || 0) > 0)"
+                  [(ngModel)]="form.grossBillAmount" (ngModelChange)="recalculateFromGross()" [disabled]="isReadOnly" placeholder="Enter gross amount">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl">
+                <div class="rab-rate-label">
+                  <input *ngIf="!isReadOnly" id="rabCgstRate" aria-label="CGST Percentage" type="number" step="0.1" min="0" class="rab-pct-input" [(ngModel)]="form.cgstRate" (ngModelChange)="recalculateFromGross()">
+                  <span *ngIf="isReadOnly" class="rab-pct-static">{{ form.cgstRate ?? 9 }}</span>
+                  <span class="rab-pct-sign">%</span>
+                  <label for="rabCgst9">CGST Rs.</label>
+                </div>
+              </td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <input id="rabCgst9" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.cgst9Percent" [disabled]="isReadOnly">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl">
+                <div class="rab-rate-label">
+                  <input *ngIf="!isReadOnly" id="rabSgstRate" aria-label="SGST Percentage" type="number" step="0.1" min="0" class="rab-pct-input" [(ngModel)]="form.sgstRate" (ngModelChange)="recalculateFromGross()">
+                  <span *ngIf="isReadOnly" class="rab-pct-static">{{ form.sgstRate ?? 9 }}</span>
+                  <span class="rab-pct-sign">%</span>
+                  <label for="rabSgst9">SGST Rs.</label>
+                </div>
+              </td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <input id="rabSgst9" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.sgst9Percent" [disabled]="isReadOnly">
+              </td>
+            </tr>
+            <tr class="rab-highlight-row">
+              <td class="col-sr"></td>
+              <td class="col-lbl rab-right-lbl"><strong>TOTAL GST ({{ totalGstRate }}%)</strong></td>
+              <td class="col-colon"></td>
+              <td class="col-val rab-num strong">{{ (form.totalGst || 0) | number:'1.0-2' }}</td>
+            </tr>
+            <tr class="rab-highlight-row">
+              <td class="col-sr"></td>
+              <td class="col-lbl"><strong>Net Bill Rs.</strong></td>
+              <td class="col-colon"></td>
+              <td class="col-val rab-num strong">{{ (form.netBillAmount || 0) | number:'1.0-2' }}</td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl">
+                <div class="rab-rate-label">
+                  <input *ngIf="!isReadOnly" id="rabRmRate" aria-label="RM Percentage" type="number" step="0.1" min="0" class="rab-pct-input" [(ngModel)]="form.rmRate" (ngModelChange)="recalculateFromGross()">
+                  <span *ngIf="isReadOnly" class="rab-pct-static">{{ form.rmRate ?? 5 }}</span>
+                  <span class="rab-pct-sign">%</span>
+                  <label for="rabRm5">RM Rs.</label>
+                </div>
+              </td>
+              <td class="col-colon"></td>
+              <td class="col-val">
+                <input id="rabRm5" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.rm5Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl">
+                <div class="rab-rate-label">
+                  <input *ngIf="!isReadOnly" id="rabTdsRate" aria-label="TDS Percentage" type="number" step="0.1" min="0" class="rab-pct-input" [(ngModel)]="form.tdsRate" (ngModelChange)="recalculateFromGross()">
+                  <span *ngIf="isReadOnly" class="rab-pct-static">{{ form.tdsRate ?? 2 }}</span>
+                  <span class="rab-pct-sign">%</span>
+                  <label for="rabTds2">TDS Rs.</label>
+                </div>
+              </td>
+              <td class="col-colon"></td>
+              <td class="col-val">
+                <input id="rabTds2" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.tds2Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl">
+                <div class="rab-rate-label">
+                  <input *ngIf="!isReadOnly" id="rabCessRate" aria-label="Labour Cess Percentage" type="number" step="0.1" min="0" class="rab-pct-input" [(ngModel)]="form.labourCessRate" (ngModelChange)="recalculateFromGross()">
+                  <span *ngIf="isReadOnly" class="rab-pct-static">{{ form.labourCessRate ?? 1 }}</span>
+                  <span class="rab-pct-sign">%</span>
+                  <label for="rabCess1">LABOUR CESS</label>
+                </div>
+              </td>
+              <td class="col-colon"></td>
+              <td class="col-val">
+                <input id="rabCess1" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.labourCess1Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl">
+                <div class="rab-rate-label">
+                  <input *ngIf="!isReadOnly" id="rabCgstTdsRate" aria-label="CGST TDS Percentage" type="number" step="0.1" min="0" class="rab-pct-input" [(ngModel)]="form.cgstTdsRate" (ngModelChange)="recalculateFromGross()">
+                  <span *ngIf="isReadOnly" class="rab-pct-static">{{ form.cgstTdsRate ?? 1 }}</span>
+                  <span class="rab-pct-sign">%</span>
+                  <label for="rabCgst1">CGST</label>
+                </div>
+              </td>
+              <td class="col-colon"></td>
+              <td class="col-val">
+                <input id="rabCgst1" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.cgst1Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl">
+                <div class="rab-rate-label">
+                  <input *ngIf="!isReadOnly" id="rabSgstTdsRate" aria-label="SGST TDS Percentage" type="number" step="0.1" min="0" class="rab-pct-input" [(ngModel)]="form.sgstTdsRate" (ngModelChange)="recalculateFromGross()">
+                  <span *ngIf="isReadOnly" class="rab-pct-static">{{ form.sgstTdsRate ?? 1 }}</span>
+                  <span class="rab-pct-sign">%</span>
+                  <label for="rabSgst1">SGST</label>
+                </div>
+              </td>
+              <td class="col-colon"></td>
+              <td class="col-val">
+                <input id="rabSgst1" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.sgst1Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl"><label for="rabWithheld">Withheld</label></td>
+              <td class="col-colon"></td>
+              <td class="col-val">
+                <input id="rabWithheld" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.withheldAmount" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl"><label for="rabLd">Liquidity Damage</label></td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <input id="rabLd" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.liquidityDamage" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
+              </td>
+            </tr>
+            <tr class="rab-net-payment-row">
+              <td class="col-sr"></td>
+              <td class="col-lbl"><strong>Net payment</strong></td>
+              <td class="col-colon"></td>
+              <td class="col-val rab-num strong">₹{{ (form.netPayment || 0) | number:'1.0-2' }}</td>
+            </tr>
+            <tr *ngIf="form.isFinalBill || (form.withheldRelease || 0) > 0" class="rab-highlight-row">
+              <td class="col-sr"></td>
+              <td class="col-lbl">
+                <label for="rabWithheldRelease"><strong>WITHHELD RELEASE</strong></label>
+                <span class="rab-hint" *ngIf="!isReadOnly && previousWithheldBalance > 0"> (Available: ₹{{ previousWithheldBalance | number:'1.0-0' }})</span>
+              </td>
+              <td class="col-colon"></td>
+              <td class="col-val">
+                <input id="rabWithheldRelease" type="number" class="rab-cell-input rab-num strong" [(ngModel)]="form.withheldRelease" [disabled]="isReadOnly">
+              </td>
+            </tr>
+            <tr>
+              <td class="col-sr"></td>
+              <td class="col-lbl"><label for="rabRemarks">Pre Audit remarks</label></td>
+              <td class="col-colon"></td>
+              <td class="col-val">
+                <textarea id="rabRemarks" rows="2" class="rab-cell-input" [(ngModel)]="form.preAuditRemarks" [disabled]="isReadOnly" placeholder="Pre-audit observations or remarks"></textarea>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="rab-signature-row">
+          <span>DIST. ACCOUNT OFFICER</span>
+          <span>AUDIT OFFICER</span>
+        </div>
+      </div>
+
+      <!-- Tracking & Dept Copy Upload Section -->
+      <div class="rab-tracking-card">
+        <div class="rab-tracking-grid">
+          <div class="rab-meta-item">
+            <label for="rabCheckedBy">Checked By Person</label>
+            <input id="rabCheckedBy" type="text" [(ngModel)]="form.billCheckPersonName" [disabled]="isReadOnly" placeholder="e.g. Priya Desai">
+          </div>
+          <div class="rab-meta-item">
+            <label for="rabPaidDate">Payment / Passed Date</label>
+            <input id="rabPaidDate" type="date" [(ngModel)]="form.paidDate" [disabled]="isReadOnly">
+          </div>
+          <div class="rab-meta-item rab-checkbox-wrap">
+            <label for="rabInvSub">
+              <input id="rabInvSub" type="checkbox" [(ngModel)]="form.invoiceSubmitted" [disabled]="isReadOnly">
+              Invoice Submitted
+            </label>
+          </div>
+          <div class="rab-meta-item rab-checkbox-wrap">
+            <label for="rabDeposited">
+              <input id="rabDeposited" type="checkbox" [(ngModel)]="form.billDeposited" [disabled]="isReadOnly">
+              Bill Deposited (Yes/No)
+            </label>
+          </div>
+        </div>
+
+        <div class="rab-upload-row">
+          <div class="rab-upload-info">
+            <span class="rab-upload-title">Dept. RA Bill Copy (PDF / Image)</span>
+            <span class="rab-upload-sub" *ngIf="form.billFileName">Attached: <strong>{{ form.billFileName }}</strong></span>
+            <span class="rab-upload-sub" *ngIf="!form.billFileName && pendingFile">Ready to upload: <strong>{{ pendingFile.name }}</strong></span>
+            <span class="rab-upload-sub" *ngIf="!form.billFileName && !pendingFile">No scanned copy attached yet.</span>
+          </div>
+
+          <div class="rab-upload-actions">
+            <input *ngIf="!isReadOnly" id="rabCopyFile" type="file" accept=".pdf,.png,.jpg,.jpeg" (change)="onFileSelected($event)" style="display: none;">
+            <label *ngIf="!isReadOnly" for="rabCopyFile" class="btn btn-secondary rab-btn-sm" style="cursor: pointer; margin: 0;">
+              {{ form.billFileName ? 'Replace File' : 'Choose PDF / Image' }}
+            </label>
+            <button *ngIf="!isReadOnly && form.id && pendingFile" type="button" class="btn btn-primary rab-btn-sm" (click)="uploadFileImmediately()" [disabled]="isUploadingFile">
+              {{ isUploadingFile ? 'Uploading...' : 'Upload Now' }}
+            </button>
+            <button *ngIf="form.id && form.deptRaBillCopyFile" type="button" class="btn btn-secondary rab-btn-sm" (click)="openUploadedFile(true)">
+              View Copy
+            </button>
+            <button *ngIf="form.id && form.deptRaBillCopyFile" type="button" class="btn btn-secondary rab-btn-sm" (click)="openUploadedFile(false)">
+              Download
+            </button>
+            <button *ngIf="!isReadOnly && form.id && form.deptRaBillCopyFile" type="button" class="btn btn-secondary rab-btn-sm rab-btn-danger" (click)="removeUploadedFile()">
+              Remove
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Inline Validation Error Banner -->
+    <div *ngIf="!isReadOnly && validationErrorMessage" class="rab-error-banner">
+      <strong>Validation Error:</strong> {{ validationErrorMessage }}
+    </div>
+
+    <!-- Footer Actions -->
+    <div class="rab-modal-footer">
+      <button type="button" class="btn btn-secondary" (click)="close()">{{ isReadOnly ? 'Close' : 'Cancel' }}</button>
+      <button *ngIf="!isReadOnly" type="button" class="btn btn-primary" (click)="saveBill()" [disabled]="isSaving || !!validationErrorMessage">
+        {{ isSaving ? 'Saving...' : (mode === 'edit' ? 'Update RA Bill' : 'Submit RA Bill') }}
+      </button>
+    </div>
+
+  </div>
+</div>

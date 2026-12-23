@@ -1,7 +1,7 @@
-<h1 class="page-title">⚙️ System Settings & Preferences</h1>
+<h1 class="page-title">⚙️ System Settings &amp; Preferences</h1>
 <p class="page-sub">Configure application preferences, email alerts, and default department rules</p>
 
-<div class="card">
+<div class="card" style="margin-bottom: 20px;">
   <div class="card-hdr">General Preferences</div>
   <div class="card-body">
     <div class="grid grid-2">
@@ -18,5 +18,57 @@
       </div>
     </div>
     <button type="button" class="btn btn-primary" style="margin-top: 10px;">Save Settings</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-hdr" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+    <span>Default RA Bill Deduction &amp; GST Rates (%)</span>
+    <span class="badge badge-info">Total GST: {{ totalGstRate }}%</span>
+  </div>
+  <div class="card-body">
+    <p style="margin: 0 0 14px 0; font-size: 0.84rem; color: var(--muted);">
+      These default percentages auto-populate every new Pre-Audit RA Bill checklist. You can still override them on any individual bill.
+    </p>
+
+    <div class="grid grid-3">
+      <div class="form-group">
+        <label for="defCgst">CGST Rate (%)</label>
+        <input id="defCgst" type="number" step="0.1" min="0" [(ngModel)]="rates.cgstRate">
+      </div>
+      <div class="form-group">
+        <label for="defSgst">SGST Rate (%)</label>
+        <input id="defSgst" type="number" step="0.1" min="0" [(ngModel)]="rates.sgstRate">
+      </div>
+      <div class="form-group">
+        <label for="defRm">RM Rate (% of Gross)</label>
+        <input id="defRm" type="number" step="0.1" min="0" [(ngModel)]="rates.rmRate">
+      </div>
+      <div class="form-group">
+        <label for="defTds">TDS Rate (% of Net Bill)</label>
+        <input id="defTds" type="number" step="0.1" min="0" [(ngModel)]="rates.tdsRate">
+      </div>
+      <div class="form-group">
+        <label for="defCess">Labour Cess (% of Gross)</label>
+        <input id="defCess" type="number" step="0.1" min="0" [(ngModel)]="rates.labourCessRate">
+      </div>
+      <div class="form-group">
+        <label for="defCgstTds">CGST TDS (% of Net Bill)</label>
+        <input id="defCgstTds" type="number" step="0.1" min="0" [(ngModel)]="rates.cgstTdsRate">
+      </div>
+      <div class="form-group">
+        <label for="defSgstTds">SGST TDS (% of Net Bill)</label>
+        <input id="defSgstTds" type="number" step="0.1" min="0" [(ngModel)]="rates.sgstTdsRate">
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap;">
+      <button type="button" class="btn btn-primary" (click)="saveDefaultRates()" [disabled]="isSavingRates || isLoadingRates">
+        {{ isSavingRates ? 'Saving...' : 'Save Default Rates' }}
+      </button>
+      <button type="button" class="btn btn-secondary" (click)="resetStandardRates()">
+        Reset to 9/9/5/2/1/1/1
+      </button>
+    </div>
   </div>
 </div>

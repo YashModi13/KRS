@@ -35,5 +35,7 @@
     <include file="db/changelog/changes/v28_increase_column_lengths_to_text.sql" />
     <include file="db/changelog/changes/v29_create_project_time_limits.sql" />
     <include file="db/changelog/changes/v30_add_location_id_to_project_time_limits.sql" />
+    <include file="db/changelog/changes/v31_extend_ra_bills_checklist_columns.sql" />
+    <include file="db/changelog/changes/v32_ra_bill_configurable_rates.sql" />
 
 </databaseChangeLog>
