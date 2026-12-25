@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 @Getter
 @Setter
@@ -23,6 +24,7 @@ public class RaBill {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "project_id")
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @JsonIgnoreProperties({"locations", "raBills", "approvals", "timeLimitItems", "documents", "hibernateLazyInitializer", "handler"})
     private Project project;
 

@@ -1,0 +1,279 @@
+# KRS Construction Management System — Architecture & Codebase Documentation
+
+> **Maintenance Rule:** Update this file whenever any backend endpoint, entity, service, Liquibase migration, configuration property, frontend route, component, service, constant, or business rule is added, changed, or removed. (Enforced via [GEMINI.md](./GEMINI.md).)
+
+---
+
+## 1. System Overview
+
+KRS Construction Management is a full-stack web application for managing government/PWD construction tenders, sub-site locations, time limits, RA (Running Account) bills, documents, approvals, daily tasks, master data, role-based access control (RBAC), and system error logs.
+
+| Layer | Technology | Hosting / Runtime |
+| --- | --- | --- |
+| **Frontend** | Angular 17 (standalone components), TypeScript 5.4, RxJS 7.8 | Vercel (`krs-construction.vercel.app`) |
+| **Backend** | Spring Boot `4.2.0-M1` (Java 21, Maven, Jackson `3.1.5`, Lombok) | Render Docker (`krs-backend-uv4l.onrender.com`, port `8080` prod / `8081` local) |
+| **Database** | PostgreSQL (`krs_schema`) managed by Liquibase | Local PostgreSQL or Neon Cloud PostgreSQL (switched via `islocaldbconnect`) |
+| **Object Storage** | AWS SDK v2 S3 client + local filesystem fallback | Neon Object Storage (S3-compatible) |
+| **Security** | Spring Security + Stateless JWT (`jjwt` 0.11.5) + BCrypt + RBAC | Bearer token via `AuthInterceptor` |
+| **Excel Processing** | Apache POI `5.2.5` (`poi`, `poi-ooxml`) | Streaming bulk upload/export & templates |
+
+---
+
+## 2. Repository Structure
+
+```text
+c:\Projects\KRS\
+├── Backend/
+│   ├── Dockerfile
+│   ├── pom.xml
+│   ├── render.yaml
+│   └── src/main/
+│       ├── java/com/krs/backend/
+│       │   ├── BackendApplication.java
+│       │   ├── LiquibaseConfig.java
+│       │   ├── config/          (DataSourceConfig)
+│       │   ├── controllers/     (16 REST controllers)
+│       │   ├── dto/             (PermissionDTO)
+│       │   ├── enums/           (ProjectExcelColumn)
+│       │   ├── exceptions/      (GlobalExceptionHandler)
+│       │   ├── models/          (29 JPA entities & converters/enums)
+│       │   ├── repositories/    (25 Spring Data JPA repositories)
+│       │   ├── scheduler/       (KeepAliveScheduler)
+│       │   ├── security/        (AuthTokenFilter, JwtUtils, UserDetailsServiceImpl, WebSecurityConfig)
+│       │   └── services/        (9 service classes)
+│       └── resources/
+│           ├── application.properties
+│           └── db/changelog/
+│               ├── db.changelog-master.xml
+│               └── changes/     (v1 through v32 SQL migrations)
+├── Frontend/
+│   ├── package.json
+│   └── src/
+│       ├── index.html
+│       ├── main.ts
+│       ├── styles.css
+│       └── app/
+│           ├── app.component.{ts,html,css}
+│           ├── app.config.ts
+│           ├── app.routes.ts
+│           ├── auth.guard.ts
+│           ├── components/      (feature views + shared RA Bill modal)
+│           ├── services/        (HTTP, auth, theme, toast, permissions, etc.)
+│           └── utils/
+│               ├── constant.ts  (frontend constants & environment toggle)
+│               └── rest-url.ts  (centralized REST endpoint paths)
+├── SQL/                         (seed/reference SQL scripts)
+├── GEMINI.md                    (mandatory agent & SonarQube guidelines)
+├── SYSTEM_ARCHITECTURE.md       (this file)
+├── DEPLOYMENT_GUIDE.md
+└── README.md
+```
+
+---
+
+## 3. Backend Architecture
+
+### 3.1 Configuration & Environment Properties
+
+All backend runtime and configurable values are defined in `Backend/src/main/resources/application.properties` (overridable by environment variables). Key properties:
+
+| Property Key | Env Override | Purpose |
+| --- | --- | --- |
+| `islocaldbconnect` | `IS_LOCAL_DB_CONNECT` | `true` → Local PostgreSQL, `false` → Neon Cloud PostgreSQL |
+| `db.local.url` / `username` / `password` | `LOCAL_DB_*` | Local PostgreSQL connection settings |
+| `db.neon.url` / `username` / `password` | `NEON_DB_*` | Neon PostgreSQL connection settings |
+| `spring.datasource.driver-class-name` | — | `org.postgresql.Driver` |
+| `spring.datasource.hikari.*` | — | HikariCP pool sizing, timeouts, keepalive, validation |
+| `spring.jpa.hibernate.ddl-auto` | — | `none` (schema managed strictly by Liquibase) |
+| `spring.jpa.open-in-view` | — | `false` (all lazy associations must be loaded inside `@Transactional`) |
+| `spring.liquibase.*` | `DB_SCHEMA` | Changelog `db/changelog/db.changelog-master.xml`, schema `krs_schema` |
+| `app.cors.origins` | `CORS_ORIGINS` | Allowed CORS origins (comma-separated patterns) |
+| `jwt.secret` / `jwt.expiration` | `JWT_SECRET` / `JWT_EXPIRATION` | JWT signing key and TTL (default 24h) |
+| `server.port` / `server.address` | `PORT` | `8081` local / `8080` Render Docker |
+| `app.messages.error.unauthorized` | — | JSON message returned on HTTP `401` |
+| `file.upload-dir` | `FILE_UPLOAD_DIR` | Local project document upload directory (`uploads/documents`) |
+| `file.ra-bill-upload-dir` | — | Local RA bill copy upload directory (`uploads/ra-bills`, default in `RaBillService`) |
+| `aws.s3.enabled` / `endpoint` / `access-key` / `secret-key` / `region` / `bucket` | `AWS_S3_*`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Neon S3-compatible object storage |
+| `app.dashboard.max-time-limit-days` | — | Threshold exposed via `/api/projects/config` (default `120`) |
+| `app.keepalive.enabled` / `url` / `fixed-rate-ms` / `initial-delay-ms` | `KEEPALIVE_*` | Periodic self-ping to keep Render free instance warm |
+
+> **Security Note:** Do not commit real credentials into docs. In production, override DB, JWT, and S3 properties strictly through environment variables (`render.yaml` / platform secrets).
+
+### 3.2 REST Controllers & Endpoints
+
+#### Public Routes (no JWT required)
+Configured in `WebSecurityConfig`: `/api/auth/**`, `/api/test/**`, `/api/public/**`, `/healthz` (plus `DispatcherType.ASYNC` and `DispatcherType.ERROR`).
+
+| Controller | Base Path | Methods & Paths |
+| --- | --- | --- |
+| `AuthController` | `/api/auth` | `POST /login` |
+| `TestController` | `/api/test` | `GET /`, `GET /status`, `GET /s3` |
+
+#### Authenticated Routes (JWT Bearer required)
+
+| Controller | Base Path | Methods & Paths |
+| --- | --- | --- |
+| `ProjectController` | `/api/projects` | `GET /`, `GET /config`, `GET /check-tender-id`, `GET /{id}`, `POST /`, `PUT /{id}`, `DELETE /{id}`, `POST /{id}/locations`, `PUT /{id}/locations/{locationId}`, `DELETE /{id}/locations/{locationId}`, `POST /upload`, `GET /upload-history`, `GET /upload-history/{id}/export`, `GET /template`, `GET /export/excel` |
+| `ProjectDocumentController` | `/api/projects` | `GET /{projectId}/documents`, `POST /{projectId}/documents/upload`, `GET /documents/download/{documentId}`, `DELETE /documents/{documentId}` |
+| `RaBillController` | `/api/ra-bills` | `GET /`, `GET /active-projects`, `GET /default-rates`, `PUT /default-rates`, `GET /project/{projectId}`, `GET /project/{projectId}/next-template`, `GET /{id}`, `POST /project/{projectId}`, `PUT /{id}`, `DELETE /{id}`, `POST /{id}/upload`, `GET /{id}/download`, `DELETE /{id}/file` |
+| `DashboardController` | `/api/tasks` | `GET /`, `POST /`, `PUT /{id}/status` |
+| `TodoGoalController` | `/api/todos` | `GET /`, `POST /`, `PUT /{id}`, `PUT /{id}/toggle-done`, `DELETE /{id}` |
+| `NotificationController` | `/api/notifications` | `GET /unread-count`, `GET /`, `PUT /{id}/read`, `PUT /{id}/unread`, `PUT /read-all` |
+| `UserController` | `/api/users` | `GET /`, `GET /check-username`, `GET /check-email`, `POST /`, `PUT /{id}`, `PUT /theme` |
+| `RoleController` | `/api/roles` | `GET /`, `GET /check-name`, `POST /`, `PUT /{id}` |
+| `PermissionController` | `/api/permissions` | `GET /user/{userId}` |
+| `DepartmentMasterController` | `/api/department-masters` | `GET /`, `GET /page`, `POST /`, `PUT /{id}` |
+| `RefPersonMasterController` | `/api/ref-person-masters` | `GET /`, `GET /page`, `POST /`, `PUT /{id}` |
+| `RelatedToMasterController` | `/api/related-to-masters` | `GET /`, `GET /page`, `POST /`, `PUT /{id}` |
+| `SystemErrorLogController` | `/api/admin/error-logs` | `GET /`, `DELETE /` |
+| `TenderController` | `/api/tenders` | `GET /`, `POST /` |
+
+### 3.3 Core Services
+
+- **`RaBillService`**: Project bill summaries, global KPIs, configurable default % rates (`RaBillRateSettings` singleton), sequential next-bill template generation, server-side bill validation (Gross > 0, Tender Cost > 0, SD ≤ contract cost, total billed ≤ contract cost), and bill file upload/download/delete.
+- **`ProjectExcelService`**: Streaming Apache POI Excel template download, bulk upload with row-level success/failure tracking (`ProjectUploadHistory` & `BulkUploadProjectsData`), master-data auto-resolution, and full/filtered Excel export.
+- **`ProjectDocumentService`**: Project document upload/download/soft-delete stored in `file.upload-dir` with user/timestamp naming and collision suffixing.
+- **`S3StorageService`**: AWS SDK v2 S3 client & presigner configured for path-style Neon Object Storage.
+- **`DepartmentMasterService` / `RefPersonMasterService` / `RelatedToMasterService`**: CRUD, pagination, and lookup/get-or-create helpers resolving master IDs stored on `Project` (`department_name_id`, `ref_person_id`, `related_to_id`).
+- **`PermissionService`**: Resolves effective user permissions (`PermissionDTO`) from role and user-level page/action mappings.
+- **`SystemErrorLogService`**: Persists HTTP `401`, `403`, `400`, and `500` errors with URI, exception type, message, and stack trace into `system_error_logs`.
+
+### 3.4 Key Entities & Relationships
+
+All tables live in schema `krs_schema`.
+
+| Entity | Table | Key Relationships / Notes |
+| --- | --- | --- |
+| `Project` | `projects` | Master tender entity. Has `@OneToMany` to `ProjectLocation`, `RaBill` (ordered by `billSequenceNo, id`), `Approval`, `ProjectTimeLimit` (`location_id IS NULL`), and `@JsonIgnore ProjectDocument`. Includes computed `@Formula variancePct`. Uses explicit `@JsonCreator public Project() {}` for Jackson 3 compatibility. |
+| `ProjectLocation` | `project_locations` | Sub-site/school under `Project` (`@JsonIgnore project`), with `startDate`, `closedDate`, `timeLimit`, and `@OneToMany timeLimitItems`. |
+| `ProjectTimeLimit` | `project_time_limits` | Scope-wise duration items (`scope`, `duration`, `unit`, `sortOrder`) linked to either `Project` (overall) or `ProjectLocation` (sub-site). |
+| `RaBill` | `ra_bills` | Checklist-extended RA bill linked to `Project` (`@JsonProperty(access = READ_ONLY)` + `@JsonIgnoreProperties` on `project`). Stores calculated amounts, per-bill rates, snapshots, withheld/release amounts, status, and attachment metadata. |
+| `RaBillRateSettings` | `ra_bill_rate_settings` | Singleton row (`SINGLETON_ID`) storing default GST, RM, TDS, Labour Cess, CGST TDS, SGST TDS rates. |
+| `Approval` | `approvals` | Project approval records (`@JsonProperty(access = READ_ONLY)` + `@JsonIgnoreProperties` on `project`). |
+| `ProjectDocument` | `project_documents` | Soft-deletable (`isActive`) documents attached to a `Project`. |
+| `ProjectUploadHistory` / `BulkUploadProjectsData` | upload tables | Tracks Excel import runs and per-row staging/error status. |
+| `DepartmentMaster` / `RefPersonMaster` / `RelatedToMaster` | master tables | Normalized lookup tables referenced by ID from `projects`. |
+| `DailyTask` / `TodoGoal` / `Tender` / `Construction` | operational tables | Daily tasks, personal/team todo goals, legacy tender/construction records. |
+| `User` / `Role` / `PageMaster` / `ActionMaster` / `PageActionMapping` / `RolePageActionMapping` / `UserPageActionMapping` | RBAC & auth | Users (with `ThemeMode` via `ThemeModeConverter`), roles, and granular page/action permissions. |
+| `Notification` / `UserNotificationRead` | notification tables | Shared/public notifications with per-user read tracking. |
+| `SystemErrorLog` | `system_error_logs` | Centralized server error audit log. |
+
+### 3.5 Security, Exception Handling & Scheduler
+
+- **`WebSecurityConfig`**: Stateless sessions, CSRF disabled, CORS via `app.cors.origins`, BCrypt password encoding, custom JSON `401`/`403` responses logged via `SystemErrorLogService`, and `AuthTokenFilter` added before `UsernamePasswordAuthenticationFilter`.
+- **`GlobalExceptionHandler`** (`@RestControllerAdvice`): Handles `IllegalArgumentException` (`400`), `AccessDeniedException` (`403`), and general `Exception` (`500`, ignoring client-abort exceptions), logging each to `system_error_logs`.
+- **`KeepAliveScheduler`**: Scheduled HTTP GET ping to `app.keepalive.url` every `app.keepalive.fixed-rate-ms` (default 10 min) after `initial-delay-ms` (default 1 min).
+
+---
+
+## 4. Database Schema Migrations (Liquibase)
+
+Liquibase runs automatically on backend startup from `Backend/src/main/resources/db/changelog/db.changelog-master.xml` in `krs_schema`:
+
+- `v1`–`v3`: Initial schema & admin password setup/fixes.
+- `v4`–`v7`: Domain schema, extended tender fields, `project_locations`, admin credentials update.
+- `v8`–`v10`: Notifications, audit columns, public notifications.
+- `v11`–`v12`: Permission/RBAC system, `todo_goals`.
+- `v13`–`v14`: Tender detail columns & domain table normalization.
+- `v15`–`v17`: User theme preference, location start/closed dates, `project_documents`.
+- `v18`–`v20`: Reordered `projects` columns, bulk upload history, `system_error_logs`.
+- `v21`–`v25`: Master tables (`related_to`, `department`, `ref_person`), master ID column renames in `projects`, removed `sr_no`, added city/village/state to `department_master`.
+- `v26`–`v28`: `NOT NULL` constraints on tender/dept, `tender_id` on `project_locations`, widened text columns.
+- `v29`–`v30`: `project_time_limits` table and `location_id` column.
+- `v31`–`v32`: Extended RA bill checklist columns and configurable RA bill rate settings.
+
+---
+
+## 5. Frontend Architecture (Angular 17)
+
+### 5.1 Environment, Constants & URL Configuration
+
+- **`Frontend/src/app/utils/constant.ts`**:
+  - `IS_LOCAL_ENVIRONMENT` toggles `API_BASE_URL` between `BACKEND_URLS.LOCAL` (`http://localhost:8081/api`) and `BACKEND_URLS.PRODUCTION` (`https://krs-backend-uv4l.onrender.com/api`).
+  - `Constants` holds pagination defaults, theme values, app branding, project status/type options, time-limit units, master-data defaults/tabs, official contacts, credential share template, and HTTP/success messages.
+- **`Frontend/src/app/utils/rest-url.ts`**:
+  - `RestUrl` centralizes every backend endpoint path (`AUTH`, `USERS`, `ROLES`, `PERMISSIONS`, `PROJECTS`, `PROJECT_LOCATIONS`, `PROJECT_DOCUMENTS`, `PROJECTS_EXCEL`, `RA_BILLS`, `NOTIFICATIONS`, `TODOS`, `SYSTEM_ERROR_LOGS`, `DEPARTMENT_MASTERS`, `REF_PERSON_MASTERS`, `RELATED_TO_MASTERS`).
+
+### 5.2 Routing & Navigation
+
+All authenticated routes use `authGuard`.
+
+| Route | Component | Sidebar Section |
+| --- | --- | --- |
+| `/login` | `LoginComponent` | (Public) |
+| `/dashboard` | `DashboardComponent` | Overview |
+| `/projects` | `ProjectsComponent` | Projects |
+| `/ra-bills` | `RaBillsComponent` | Projects |
+| `/approvals` | `ApprovalsComponent` | Projects |
+| `/eot` | `EotComponent` | Projects |
+| `/daily-tasks` | `DailyTasksComponent` | Field |
+| `/payments` | `PaymentsComponent` | Finance |
+| `/completion` | `CompletionComponent` | Finance |
+| `/admin/users` | `UserManagementComponent` | Admin & Audit |
+| `/admin/roles` | `RoleManagementComponent` | Admin & Audit |
+| `/admin/master-data` | `MasterDataComponent` | Admin & Audit |
+| `/admin/error-logs` | `SystemErrorLogsComponent` | Admin & Audit |
+| `/settings` | `SettingsComponent` | Admin & Audit |
+
+Default route `""` and wildcard `**` redirect to `/dashboard`.
+
+*(Removed modules: `Site Visits` (`/visits`), `Hindrance` (`/hindrance`), and `Material & Quality` (`/materials`) were removed from the sidebar, routes, and component folders.)*
+
+### 5.3 Services & Interceptors
+
+- `AuthInterceptor` (`app.config.ts` DI interceptor): Attaches JWT Bearer token to outgoing requests.
+- `KrsService`: Unified HTTP wrapper (`get`, `post`, `put`, `delete`) prefixing `RestUrl.API_BASE_URL`, handling success toasts, `401` logout/redirect, and error extraction/toasts.
+- Domain services: `AuthService`, `ProjectService`, `RaBillService`, `MasterDataService`, `UserService`, `PermissionService`, `NotificationService`, `TodoService`, `SystemErrorLogService`, `ThemeService`, `ToastService`.
+
+### 5.4 Shared Components
+
+- **`RaBillChecklistModalComponent`** (`components/shared/ra-bill-checklist-modal/`): Pre-audit checklist modal supporting `create`, `edit`, and `view` modes, configurable default rates, GST/deduction auto-calculation, bill copy upload/download/remove, print/save PDF, and validation against project contract cost. Strips nested `project` before calling `createBill`/`updateBill`.
+
+---
+
+## 6. Key Business Rules & Workflows
+
+1. **Tender Cost & `+/-` Above/Below % Calculation (`ProjectsComponent`)**:
+   - **Tendered Cost (After Negotiation)** is allowed to be **above**, **below**, or **equal to** **Estimated Tender Cost (EST. COST)** — saving is **not** blocked when negotiated cost exceeds estimate or when estimated cost is `₹0`.
+   - Changing **Rate / Above Below % (`+/-`)** recalculates `tenderedCost = estimatedTenderCost * (1 + pct / 100)` (empty/NaN guards prevent unintended overwrites).
+   - Changing **Estimated Tender Cost** or **Tendered Cost** recalculates `aboveBelowPercentage = ((tenderedCost - estimatedTenderCost) / estimatedTenderCost) * 100` (rounded to 2 decimals).
+   - Status pills/banners display **Above Estimate** (amber, non-blocking), **Below Estimate** (green), **At Par** (green/blue), or **Estimated Cost Not Set** (amber info).
+   - In `saveProject()`, read-only `raBills` and `approvals` collections are stripped from the payload; backend error messages surface via `KrsService`'s toast.
+2. **Sub-Location Time Limits & MAX Rule**:
+   - Each `ProjectLocation` can define multiple `ProjectTimeLimit` items (`scope`, `duration`, `unit`), start date, and auto-calculated closed date.
+   - Overall project time limit and target completion date roll up using the maximum sub-site timeline.
+3. **RA Bill Pre-Audit Checklist**:
+   - Uses `tenderedCost` (falling back to `estimatedTenderCost`) as the base contract cost (`Cost of W.O.`).
+   - Enforces Gross Bill Amount > 0, valid base contract cost > 0, Security Deposit ≤ contract cost, and cumulative billed amount ≤ contract cost.
+   - Default percentage rates (`CGST`, `SGST`, `RM`, `TDS`, `Labour Cess`, `CGST TDS`, `SGST TDS`) persist in `ra_bill_rate_settings`.
+4. **Master Data Normalization**:
+   - Projects store IDs for Department, Ref Person, and Related To; display names are resolved on the backend (`resolveMasterDisplayNames`).
+5. **Theme Preference**:
+   - Light/Dark mode persisted per user via `PUT /api/users/theme` and applied via `data-theme="dark"`.
+
+---
+
+## 7. Known Technical Notes & Gotchas
+
+- **Spring Boot `4.2.0-M1` / Jackson `3.1.5` Nested Deserialization:**
+  When `Project` is cached in `ObjectMapper`, deserializing nested `@JsonIgnoreProperties`-annotated `Project` fields (`RaBill.project`, `Approval.project`) fails with `Cannot construct instance of 'com.krs.backend.models.Project'`. Prevented by:
+  1. Explicit `@JsonCreator public Project() {}` in `Project.java`.
+  2. `@JsonProperty(access = JsonProperty.Access.READ_ONLY)` on `RaBill.project` and `Approval.project`.
+  3. Stripping nested read-only objects (`raBills`/`approvals` on project save; `project` on RA bill save) in the frontend.
+- **`spring.jpa.open-in-view=false`:**
+  Controller write/read endpoints returning entities with lazy collections must be annotated with `@Transactional` and initialize required associations (e.g., `ProjectController.initializeProjectAssociations`).
+- **Offline Frontend Production Build:**
+  `npm run build` (`ng build`) attempts to inline Google Fonts from `fonts.googleapis.com`; in offline environments, verify compilation using `npx ng build --configuration development`.
+
+---
+
+## 8. Recent Updates Log
+
+- **2026-12-26:**
+  - Fixed Jackson `3.1.5` deserialization failure on RA Bill save and Project Tender save (`Project.java`, `RaBill.java`, `Approval.java`, payload cleanup in `projects.component.ts` & `ra-bill-checklist-modal.component.ts`).
+  - Added `@Transactional` and lazy association initialization on `ProjectController.createProject` and `updateProject` to prevent `LazyInitializationException` under `open-in-view=false`.
+  - Removed **Site Visits** (`/visits`), **Hindrance** (`/hindrance`), and **Material & Quality** (`/materials`) from sidebar, routes, and stub component folders.
+  - Created `SYSTEM_ARCHITECTURE.md` and updated `GEMINI.md` agent rules.
+- **2026-12-25:**
+  - Allowed saving projects when **Tendered Cost (After Negotiation)** exceeds **Estimated Tender Cost (EST. COST)**.
+  - Updated `Rate / Above Below % (+/-)` bidirectional calculation and replaced blocking error banner with non-blocking Above/Below/At Par indicators.

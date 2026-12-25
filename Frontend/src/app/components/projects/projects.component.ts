@@ -1654,8 +1654,10 @@ export class ProjectsComponent implements OnInit {
     if (this.projectData.noticeNo) {
       this.projectData.noticeNo = this.projectData.noticeNo.toUpperCase();
     }
+    // Exclude read-only child collections (backend never modifies raBills/approvals on project save)
+    const { raBills: _raBills, approvals: _approvals, ...payload } = this.projectData;
     if (this.mode === 'edit' && this.projectData.id) {
-      this.projectService.updateProject(this.projectData.id, this.projectData).subscribe({
+      this.projectService.updateProject(this.projectData.id, payload).subscribe({
         next: (res) => {
           this.saveSuccess = true;
           this.loadProjects();
@@ -1664,10 +1666,12 @@ export class ProjectsComponent implements OnInit {
             this.mode = 'list';
           }, 1200);
         },
-        error: (err) => alert('Failed to update project')
+        error: () => {
+          // Error toast is already displayed by KrsService with the server message
+        }
       });
     } else {
-      this.projectService.createProject(this.projectData).subscribe({
+      this.projectService.createProject(payload).subscribe({
         next: (res) => {
           this.saveSuccess = true;
           this.loadProjects();
@@ -1676,7 +1680,9 @@ export class ProjectsComponent implements OnInit {
             this.mode = 'list';
           }, 1200);
         },
-        error: (err) => alert('Failed to save project')
+        error: () => {
+          // Error toast is already displayed by KrsService with the server message
+        }
       });
     }
   }

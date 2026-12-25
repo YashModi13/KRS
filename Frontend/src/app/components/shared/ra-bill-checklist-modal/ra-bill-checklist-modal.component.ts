@@ -445,9 +445,11 @@ export class RaBillChecklistModalComponent implements OnChanges {
     this.recalculateNetPaymentOnly();
     this.isSaving = true;
 
+    // Exclude nested project object; backend associates via path parameter / existing bill
+    const { project: _ignoredProject, ...payload } = this.form;
     const request$ = (this.mode === 'edit' && this.form.id)
-      ? this.raBillService.updateBill(this.form.id, this.form)
-      : this.raBillService.createBill(projectId, this.form);
+      ? this.raBillService.updateBill(this.form.id, payload)
+      : this.raBillService.createBill(projectId, payload);
 
     request$.subscribe({
       next: (savedBill) => {

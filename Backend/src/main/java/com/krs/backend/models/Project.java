@@ -8,16 +8,21 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Getter
 @Setter
-@NoArgsConstructor
 @AllArgsConstructor
 @Builder
 @Entity
 @Table(name = "projects", schema = "krs_schema")
 public class Project {
+
+    @JsonCreator
+    public Project() {
+        // Explicit no-arg creator ensures Jackson 3 uses default instantiation for nested references
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

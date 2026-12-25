@@ -645,6 +645,7 @@ public class ProjectController {
         return ResponseEntity.ok(Collections.singletonMap("exists", exists));
     }
 
+    @Transactional
     @PostMapping
     public ResponseEntity<Object> createProject(@RequestBody Project project) {
         if (project.getTenderId() != null && !project.getTenderId().trim().isEmpty() &&
@@ -668,7 +669,28 @@ public class ProjectController {
             }
         }
         Project savedProject = projectRepository.save(project);
+        initializeProjectAssociations(savedProject);
         return ResponseEntity.ok(savedProject);
+    }
+
+    private void initializeProjectAssociations(Project project) {
+        if (project.getLocations() != null) {
+            org.hibernate.Hibernate.initialize(project.getLocations());
+            for (ProjectLocation loc : project.getLocations()) {
+                if (loc.getTimeLimitItems() != null) {
+                    org.hibernate.Hibernate.initialize(loc.getTimeLimitItems());
+                }
+            }
+        }
+        if (project.getRaBills() != null) {
+            org.hibernate.Hibernate.initialize(project.getRaBills());
+        }
+        if (project.getApprovals() != null) {
+            org.hibernate.Hibernate.initialize(project.getApprovals());
+        }
+        if (project.getTimeLimitItems() != null) {
+            org.hibernate.Hibernate.initialize(project.getTimeLimitItems());
+        }
     }
 
     @Transactional(readOnly = true)
@@ -676,22 +698,13 @@ public class ProjectController {
     public ResponseEntity<Project> getProjectById(@PathVariable Long id) {
         return projectRepository.findById(id).map(project -> {
             // Touch lazy-loaded collections to initialize them within the transaction
-            if (project.getLocations() != null) {
-                org.hibernate.Hibernate.initialize(project.getLocations());
-                for (ProjectLocation loc : project.getLocations()) {
-                    if (loc.getTimeLimitItems() != null) {
-                        org.hibernate.Hibernate.initialize(loc.getTimeLimitItems());
-                    }
-                }
-            }
-            if (project.getRaBills() != null) { org.hibernate.Hibernate.initialize(project.getRaBills()); }
-            if (project.getApprovals() != null) { org.hibernate.Hibernate.initialize(project.getApprovals()); }
-            if (project.getTimeLimitItems() != null) { org.hibernate.Hibernate.initialize(project.getTimeLimitItems()); }
+            initializeProjectAssociations(project);
             resolveMasterDisplayNames(Collections.singletonList(project));
             return ResponseEntity.ok(project);
         }).orElse(ResponseEntity.notFound().build());
     }
 
+    @Transactional
     @PutMapping("/{id}")
     public ResponseEntity<Object> updateProject(@PathVariable Long id, @RequestBody Project projectDetails) {
         if (projectDetails.getTenderId() != null && !projectDetails.getTenderId().trim().isEmpty() &&
@@ -744,6 +757,7 @@ public class ProjectController {
             updateProjectChildCollections(project, projectDetails);
             syncProjectDatesFromLocations(project);
             Project updated = projectRepository.save(project);
+            initializeProjectAssociations(updated);
             return ResponseEntity.ok((Object) updated);
         }).orElse(ResponseEntity.notFound().build());
     }

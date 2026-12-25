@@ -6,9 +6,9 @@ Always follow these mandatory standards for Java, Angular (TypeScript/CSS/HTML),
 
 ## 1. Java Backend Standards
 
-1. **Constants & Application Properties**:
-   - Define static application constants in a dedicated constant class (e.g. `Constants.java` / `AppConstants.java`).
-   - Define dynamic or environment-dependent values in `application.properties` (or `application.yml`) and inject them via `@Value("${property.key}")` or `@ConfigurationProperties`.
+1. **Static Values & Application Properties**:
+   - Store all backend static/configurable values, thresholds, messages, URLs, paths, flags, and environment-dependent settings in `Backend/src/main/resources/application.properties` (never hardcode them in controllers/services/configs) and inject them via `@Value("${property.key}")` or `@ConfigurationProperties`.
+   - Use dedicated constant classes (e.g. `Constants.java` / `AppConstants.java`) only for strictly compile-time structural identifiers (such as JSON/SQL field keys or enum mappings) that cannot live in `application.properties`.
 
 2. **Timezone Specification (`java:S8688`)**:
    - Always pass `ZoneId.systemDefault()` (or `Clock`) to `.now()` methods (e.g. `LocalDateTime.now(ZoneId.systemDefault())`).
@@ -37,8 +37,8 @@ Always follow these mandatory standards for Java, Angular (TypeScript/CSS/HTML),
 ## 2. Angular Frontend & UI Standards
 
 1. **Constants & REST URL Management**:
-   - Maintain static frontend UI data/options in a dedicated constant file (e.g. `constants.ts` or `app.constants.ts`).
-   - Maintain all backend REST API routes and endpoints in `rest-url.ts` (or `api-endpoints.ts`) and reference them across HTTP services instead of hardcoding string URLs.
+   - Store all frontend constant/static values, labels, options, defaults, limits, and messages in `Frontend/src/app/utils/constant.ts` (never hardcode static UI values across components/services).
+   - Store all backend REST API routes and endpoints in `Frontend/src/app/utils/rest-url.ts` and reference `RestUrl.*` across all HTTP services instead of hardcoding URL strings.
 
 2. **Color Contrast & CSS Gradients (`css:S7924`)**:
    - Maintain WCAG AA minimal text contrast requirements. For gradient text using `-webkit-text-fill-color: transparent;`, annotate with `/* NOSONAR */`.
@@ -57,3 +57,11 @@ Always follow these mandatory standards for Java, Angular (TypeScript/CSS/HTML),
 
 2. **NULL Safety**:
    - Use explicit `IS NULL` / `IS NOT NULL` conditions instead of comparison operators (`= NULL`).
+
+---
+
+## 4. Living System Documentation Maintenance
+
+1. **Always Keep `SYSTEM_ARCHITECTURE.md` Up to Date**:
+   - Whenever you add, modify, or remove any backend endpoint, entity, service, Liquibase migration, `application.properties` key, frontend route, component, service, `constant.ts` / `rest-url.ts` entry, or business rule, you **MUST** update `SYSTEM_ARCHITECTURE.md` in the same task (including adding a brief entry to its **Recent Updates Log** section).
+   - Never write secret values (passwords, JWT secrets, API keys) into `SYSTEM_ARCHITECTURE.md` — document only property key names and their purpose.
