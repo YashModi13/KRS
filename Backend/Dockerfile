@@ -2,12 +2,27 @@
 FROM maven:3.9.6-eclipse-temurin-21 AS build
 WORKDIR /app
 
-# Copy pom.xml and src from Backend directory
-COPY Backend/pom.xml ./pom.xml
-COPY Backend/src ./src
+# Use Google's Maven Central mirror to avoid HTTP 429 rate limits on shared CI/Render IPs
+# (mirrors only 'central'; spring-milestones remains untouched)
+RUN mkdir -p /root/.m2 && printf '%s\n' \
+  '<settings>' \
+  '  <mirrors>' \
+  '    <mirror>' \
+  '      <id>google-maven-central</id>' \
+  '      <name>GCS Maven Central mirror</name>' \
+  '      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>' \
+  '      <mirrorOf>central</mirrorOf>' \
+  '    </mirror>' \
+  '  </mirrors>' \
+  '</settings>' > /root/.m2/settings.xml
 
-# Build production JAR skipping tests
-RUN mvn clean package -DskipTests
+# Copy pom.xml first so dependencies stay cached across source-only changes
+COPY Backend/pom.xml ./pom.xml
+RUN mvn -B -ntp dependency:go-offline || true
+
+# Copy source and build production JAR skipping tests
+COPY Backend/src ./src
+RUN mvn -B -ntp package -DskipTests
 
 # Runtime Stage
 FROM eclipse-temurin:21-jre-alpine

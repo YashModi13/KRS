@@ -264,12 +264,15 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
   Controller write/read endpoints returning entities with lazy collections must be annotated with `@Transactional` and initialize required associations (e.g., `ProjectController.initializeProjectAssociations`).
 - **Offline Frontend Production Build:**
   `npm run build` (`ng build`) attempts to inline Google Fonts from `fonts.googleapis.com`; in offline environments, verify compilation using `npx ng build --configuration development`.
+- **Render Docker Build & Maven Central Rate Limits (`429`):**
+  Shared Render builder IPs can get rate-limited by `repo.maven.apache.org`. `Backend/Dockerfile` configures Google's GCS Maven Central mirror (`https://maven-central.storage-download.googleapis.com/maven2/`) for `central` only (leaving `spring-milestones` untouched) and caches Maven dependencies in a separate `COPY Backend/pom.xml` + `mvn dependency:go-offline` Docker layer before copying `Backend/src`.
 
 ---
 
 ## 8. Recent Updates Log
 
 - **2026-12-26:**
+  - Updated `Backend/Dockerfile` to use Google's GCS Maven Central mirror (avoiding HTTP `429 Too Many Requests` on Render) and added a separate `pom.xml` dependency-caching layer before copying `Backend/src`.
   - Fixed Jackson `3.1.5` deserialization failure on RA Bill save and Project Tender save (`Project.java`, `RaBill.java`, `Approval.java`, payload cleanup in `projects.component.ts` & `ra-bill-checklist-modal.component.ts`).
   - Added `@Transactional` and lazy association initialization on `ProjectController.createProject` and `updateProject` to prevent `LazyInitializationException` under `open-in-view=false`.
   - Removed **Site Visits** (`/visits`), **Hindrance** (`/hindrance`), and **Material & Quality** (`/materials`) from sidebar, routes, and stub component folders.
