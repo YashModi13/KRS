@@ -1236,60 +1236,80 @@
       <div class="grid grid-3" style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
         <div class="form-group">
           <label for="projEstCost">Estimated Tender Cost (EST. COST)</label>
-          <input id="projEstCost" type="number" [(ngModel)]="projectData.estimatedTenderCost" (ngModelChange)="onCostChange()" placeholder="27980700.00">
+          <input id="projEstCost" type="number" step="0.01" [(ngModel)]="projectData.estimatedTenderCost" (ngModelChange)="onCostChange()" placeholder="27980700.00">
         </div>
         <div class="form-group">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
             <label for="projTedCost" style="margin-bottom: 0;">Tendered Cost (After Negotiation)</label>
-            <span *ngIf="isCostExceeded()" class="field-error-pill"><i class="fas fa-exclamation-triangle"></i> Exceeds Limit</span>
-            <span *ngIf="!isCostExceeded() && (projectData.estimatedTenderCost || 0) > 0 && (projectData.tenderedCost || 0) > 0" class="field-success-pill"><i class="fas fa-check-circle"></i> Within Budget</span>
+            <span *ngIf="isCostAboveEstimate()" class="field-warning-pill"><i class="fas fa-arrow-up"></i> Above Estimate</span>
+            <span *ngIf="!isCostAboveEstimate() && !isCostMissingEstimate() && (projectData.estimatedTenderCost || 0) > 0 && (projectData.tenderedCost || 0) > 0" class="field-success-pill"><i class="fas fa-check-circle"></i> {{ (projectData.tenderedCost || 0) < (projectData.estimatedTenderCost || 0) ? 'Below Estimate' : 'At Par' }}</span>
           </div>
-          <input id="projTedCost" type="number" [(ngModel)]="projectData.tenderedCost" (ngModelChange)="onCostChange()" [class.input-invalid]="isCostExceeded()" placeholder="28960024.50">
+          <input id="projTedCost" type="number" step="0.01" [(ngModel)]="projectData.tenderedCost" (ngModelChange)="onCostChange()" placeholder="28960024.50">
         </div>
         <div class="form-group">
-          <label for="projAboveBelow">Rate / Above Below %</label>
-          <input id="projAboveBelow" type="number" [(ngModel)]="projectData.aboveBelowPercentage" (ngModelChange)="onAboveBelowChange()" placeholder="E.g. 3.50 or -5.2">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <label for="projAboveBelow" style="margin-bottom: 0;">Rate / Above Below % (+/-)</label>
+            <span *ngIf="(projectData.estimatedTenderCost || 0) > 0 && (projectData.tenderedCost || 0) > 0 && (projectData.aboveBelowPercentage || 0) > 0" class="field-warning-pill">+{{ projectData.aboveBelowPercentage | number:'1.2-2' }}% Above</span>
+            <span *ngIf="(projectData.estimatedTenderCost || 0) > 0 && (projectData.tenderedCost || 0) > 0 && (projectData.aboveBelowPercentage || 0) < 0" class="field-success-pill">{{ projectData.aboveBelowPercentage | number:'1.2-2' }}% Below</span>
+            <span *ngIf="(projectData.estimatedTenderCost || 0) > 0 && (projectData.tenderedCost || 0) > 0 && (projectData.aboveBelowPercentage || 0) === 0" class="field-info-pill">0.00% At Par</span>
+          </div>
+          <input id="projAboveBelow" type="number" step="0.01" [(ngModel)]="projectData.aboveBelowPercentage" (ngModelChange)="onAboveBelowChange()" placeholder="E.g. 3.50 or -5.20">
         </div>
       </div>
 
-      <!-- Real-time Premium Cost Validation Banner Card -->
+      <!-- Real-time Cost Summary Banner Card -->
       <div *ngIf="hasCostInput()" class="cost-validation-banner" style="margin-top: 16px;">
-        <!-- DANGER / COST EXCEEDED -->
-        <div *ngIf="isCostExceeded()" class="cost-alert cost-alert-danger">
+        <!-- INFO / ESTIMATED COST MISSING -->
+        <div *ngIf="isCostMissingEstimate()" class="cost-alert cost-alert-warning">
           <div class="cost-alert-icon">
-            <i class="fas fa-exclamation-triangle"></i>
+            <i class="fas fa-info-circle"></i>
           </div>
           <div class="cost-alert-content">
             <div class="cost-alert-title">
-              <span *ngIf="(projectData.estimatedTenderCost || 0) <= 0">⚠️ Validation Error: Estimated Tender Cost Missing (₹0.00)</span>
-              <span *ngIf="(projectData.estimatedTenderCost || 0) > 0">⚠️ Validation Error: Maximum Cost Limit Exceeded</span>
+              Estimated Tender Cost Not Set (₹0.00)
             </div>
             <div class="cost-alert-body">
-              <ng-container *ngIf="(projectData.estimatedTenderCost || 0) <= 0">
-                Tendered Cost <strong>(₹{{ (projectData.tenderedCost || 0) | number:'1.2-2' }})</strong> was entered, but Estimated Tender Cost is set to <strong>₹0.00</strong>. Excess Amount: <strong>+₹{{ getCostDifferenceAmount() | number:'1.2-2' }}</strong>.
-              </ng-container>
-              <ng-container *ngIf="(projectData.estimatedTenderCost || 0) > 0">
-                Tendered Cost <strong>(₹{{ (projectData.tenderedCost || 0) | number:'1.2-2' }})</strong> exceeds Estimated Cost <strong>(₹{{ (projectData.estimatedTenderCost || 0) | number:'1.2-2' }})</strong> by <strong>+{{ getCostDifferencePercentage() }}</strong> (+₹{{ getCostDifferenceAmount() | number:'1.2-2' }}).
-              </ng-container>
-            </div>
-            <div class="cost-alert-hint-badge">
-              <i class="fas fa-lock"></i> Estimated Tender Cost must be greater than or equal to Tendered Cost (After Negotiation). Project saving is blocked until corrected.
+              Tendered Cost <strong>(₹{{ (projectData.tenderedCost || 0) | number:'1.2-2' }})</strong> is entered without an Estimated Tender Cost. Enter Estimated Tender Cost to auto-calculate Above/Below %.
             </div>
           </div>
         </div>
 
-        <!-- SUCCESS / VALID BUDGET -->
-        <div *ngIf="!isCostExceeded() && (projectData.estimatedTenderCost || 0) > 0" class="cost-alert cost-alert-success">
+        <!-- WARNING / ABOVE ESTIMATE (ALLOWED) -->
+        <div *ngIf="isCostAboveEstimate()" class="cost-alert cost-alert-warning">
+          <div class="cost-alert-icon">
+            <i class="fas fa-arrow-circle-up"></i>
+          </div>
+          <div class="cost-alert-content">
+            <div class="cost-alert-title">
+              Above Estimated Tender Cost (+{{ getCostDifferencePercentage() }})
+            </div>
+            <div class="cost-alert-body">
+              Tendered Cost <strong>(₹{{ (projectData.tenderedCost || 0) | number:'1.2-2' }})</strong> is <strong>+{{ getCostDifferencePercentage() }}</strong> (+₹{{ getCostDifferenceAmount() | number:'1.2-2' }}) above Estimated Cost <strong>(₹{{ (projectData.estimatedTenderCost || 0) | number:'1.2-2' }})</strong>. You can save this project.
+            </div>
+          </div>
+        </div>
+
+        <!-- SUCCESS / BELOW OR AT PAR -->
+        <div *ngIf="!isCostAboveEstimate() && !isCostMissingEstimate() && (projectData.estimatedTenderCost || 0) > 0" class="cost-alert cost-alert-success">
           <div class="cost-alert-icon">
             <i class="fas fa-check-circle"></i>
           </div>
           <div class="cost-alert-content">
             <div class="cost-alert-title">
-              ✓ Cost Validation Passed
+              <span *ngIf="(projectData.tenderedCost || 0) > 0 && (projectData.tenderedCost || 0) < (projectData.estimatedTenderCost || 0)">✓ Below Estimated Cost (-{{ getCostDifferencePercentage() }})</span>
+              <span *ngIf="(projectData.tenderedCost || 0) === (projectData.estimatedTenderCost || 0)">✓ At Par With Estimated Cost (0.00%)</span>
+              <span *ngIf="(projectData.tenderedCost || 0) <= 0">✓ Estimated Tender Cost Entered</span>
             </div>
             <div class="cost-alert-body">
-              Tendered Cost <strong>(₹{{ (projectData.tenderedCost || 0) | number:'1.2-2' }})</strong> is within Estimated Cost budget <strong>(₹{{ (projectData.estimatedTenderCost || 0) | number:'1.2-2' }})</strong>
-              <span *ngIf="getCostDifferencePercentage()"> ({{ (projectData.aboveBelowPercentage || 0) <= 0 ? (getCostDifferencePercentage() + ' below estimate') : (getCostDifferencePercentage() + ' above estimate') }})</span>.
+              <ng-container *ngIf="(projectData.tenderedCost || 0) > 0 && (projectData.tenderedCost || 0) < (projectData.estimatedTenderCost || 0)">
+                Tendered Cost <strong>(₹{{ (projectData.tenderedCost || 0) | number:'1.2-2' }})</strong> is <strong>-{{ getCostDifferencePercentage() }}</strong> (-₹{{ getCostDifferenceAmount() | number:'1.2-2' }}) below Estimated Cost <strong>(₹{{ (projectData.estimatedTenderCost || 0) | number:'1.2-2' }})</strong>.
+              </ng-container>
+              <ng-container *ngIf="(projectData.tenderedCost || 0) === (projectData.estimatedTenderCost || 0)">
+                Tendered Cost <strong>(₹{{ (projectData.tenderedCost || 0) | number:'1.2-2' }})</strong> equals Estimated Cost <strong>(₹{{ (projectData.estimatedTenderCost || 0) | number:'1.2-2' }})</strong> (0.00% At Par).
+              </ng-container>
+              <ng-container *ngIf="(projectData.tenderedCost || 0) <= 0">
+                Estimated Cost is <strong>₹{{ (projectData.estimatedTenderCost || 0) | number:'1.2-2' }}</strong>. Enter Tendered Cost or Rate / Above Below % (+/-) to calculate automatically.
+              </ng-container>
             </div>
           </div>
         </div>

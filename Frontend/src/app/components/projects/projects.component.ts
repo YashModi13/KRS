@@ -1123,7 +1123,7 @@ export class ProjectsComponent implements OnInit {
     }
   }
 
-  // Cost Validation & Auto-calculation Handlers
+  // Cost Auto-calculation Handlers (+/- Above/Below % basis; above-estimate costs are allowed)
   onCostChange() {
     const est = Number(this.projectData.estimatedTenderCost) || 0;
     const ted = Number(this.projectData.tenderedCost) || 0;
@@ -1135,11 +1135,16 @@ export class ProjectsComponent implements OnInit {
 
   onAboveBelowChange() {
     const est = Number(this.projectData.estimatedTenderCost) || 0;
-    const pct = Number(this.projectData.aboveBelowPercentage) || 0;
-    if (est > 0) {
-      const ted = est * (1 + (pct / 100));
-      this.projectData.tenderedCost = Number(ted.toFixed(2));
+    const rawPct = this.projectData.aboveBelowPercentage;
+    if (est <= 0 || rawPct === null || rawPct === undefined || String(rawPct).trim() === '') {
+      return;
     }
+    const pct = Number(rawPct);
+    if (Number.isNaN(pct)) {
+      return;
+    }
+    const ted = est * (1 + (pct / 100));
+    this.projectData.tenderedCost = Number(ted.toFixed(2));
   }
 
   hasCostInput(): boolean {
@@ -1148,13 +1153,16 @@ export class ProjectsComponent implements OnInit {
     return est > 0 || ted > 0;
   }
 
-  isCostExceeded(): boolean {
+  isCostAboveEstimate(): boolean {
     const est = Number(this.projectData?.estimatedTenderCost) || 0;
     const ted = Number(this.projectData?.tenderedCost) || 0;
-    if (ted > 0 && (est <= 0 || ted > est)) {
-      return true;
-    }
-    return false;
+    return est > 0 && ted > est;
+  }
+
+  isCostMissingEstimate(): boolean {
+    const est = Number(this.projectData?.estimatedTenderCost) || 0;
+    const ted = Number(this.projectData?.tenderedCost) || 0;
+    return ted > 0 && est <= 0;
   }
 
   getCostDifferencePercentage(): string {
@@ -1638,15 +1646,6 @@ export class ProjectsComponent implements OnInit {
     this.updateProjectTimeLimitSummary();
     if (this.tenderIdExists) {
       this.toastService.error(this.tenderIdErrorMsg || 'Tender ID already exists. Please enter a unique Tender ID.');
-      return;
-    }
-    if (this.isCostExceeded()) {
-      const est = Number(this.projectData.estimatedTenderCost) || 0;
-      const ted = Number(this.projectData.tenderedCost) || 0;
-      this.toastService.error(
-        Constants.MESSAGES.VALIDATION?.TENDER_COST_EXCEEDED ||
-        `Validation Error: Tendered Cost (₹${ted.toLocaleString('en-IN')}) cannot exceed Estimated Tender Cost (₹${est.toLocaleString('en-IN')}).`
-      );
       return;
     }
     if (this.projectData.tenderId) {
