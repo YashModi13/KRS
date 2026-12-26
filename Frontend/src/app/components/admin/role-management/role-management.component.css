@@ -444,7 +444,7 @@
 
 /* ===== TAB 2: GROUPED PERMISSION MATRIX ===== */
 .rm-matrix-card {
-  padding: 20px;
+  padding: 20px 20px 88px 20px;
   border-radius: 14px;
   border: 1px solid var(--border);
   background-color: var(--white);
@@ -963,10 +963,12 @@
 
 /* ===== STICKY SAVE BAR ===== */
 .rm-sticky-save-bar {
-  position: sticky;
-  bottom: 16px;
-  z-index: 40;
-  margin-top: 16px;
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(760px, calc(100vw - 48px));
+  z-index: 900;
   display: flex;
   justify-content: space-between;
   align-items: center;

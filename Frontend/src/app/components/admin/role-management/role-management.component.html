@@ -238,12 +238,13 @@
           class="col-filter rm-search-input"
           placeholder="Search module or action (e.g. Projects, Delete)..."
           [(ngModel)]="compareSearch"
+          (ngModelChange)="onCompareFilterChange()"
           aria-label="Search module or action"
         >
-        <button *ngIf="compareSearch" type="button" class="rm-clear-search" (click)="compareSearch = ''" title="Clear search">✕</button>
+        <button *ngIf="compareSearch" type="button" class="rm-clear-search" (click)="clearCompareSearch()" title="Clear search">✕</button>
       </div>
 
-      <select class="col-filter rm-action-select" [(ngModel)]="compareActionFilter" aria-label="Filter by action">
+      <select class="col-filter rm-action-select" [(ngModel)]="compareActionFilter" (ngModelChange)="onCompareFilterChange()" aria-label="Filter by action">
         <option value="ALL">All Actions</option>
         <option *ngFor="let act of actionOrder" [value]="act">{{ act }}</option>
       </select>
@@ -286,7 +287,7 @@
     <!-- Sticky Role Column Header -->
     <div class="rm-grouped-grid rm-grouped-header" [style.--role-count]="compareRoles.length">
       <div class="rm-gh-module">Module / Page</div>
-      <div *ngFor="let r of compareRoles" class="rm-gh-role" [class.protected]="r.isProtected">
+      <div *ngFor="let r of compareRoles; trackBy: trackByRole" class="rm-gh-role" [class.protected]="r.isProtected">
         <div class="rm-gh-role-top">
           <span class="rm-gh-role-name">
             {{ r.isProtected ? '👑' : (r.roleName === 'ADMIN' ? '🛡️' : '👤') }} {{ r.roleName }}
@@ -307,7 +308,7 @@
     </div>
 
     <!-- Collapsible Sections -->
-    <div *ngFor="let sec of filteredCompareSections" class="rm-section-block">
+    <div *ngFor="let sec of filteredCompareSections; trackBy: trackBySection" class="rm-section-block">
       <button
         type="button"
         class="rm-section-header"
@@ -321,7 +322,7 @@
 
       <div class="rm-section-body" *ngIf="!isSectionCollapsed(sec.key)">
         <div
-          *ngFor="let mod of sec.modules"
+          *ngFor="let mod of sec.modules; trackBy: trackByModule"
           class="rm-grouped-grid rm-module-row"
           [style.--role-count]="compareRoles.length"
         >
@@ -335,9 +336,9 @@
           </div>
 
           <!-- Per-Role Action Toggle Pills -->
-          <div *ngFor="let r of compareRoles" class="rm-role-pills-cell" [class.protected]="r.isProtected">
+          <div *ngFor="let r of compareRoles; trackBy: trackByRole" class="rm-role-pills-cell" [class.protected]="r.isProtected">
             <div class="rm-pills-wrap">
-              <ng-container *ngFor="let row of mod.rows">
+              <ng-container *ngFor="let row of mod.rows; trackBy: trackByMatrixRow">
                 <button
                   *ngIf="!r.isProtected"
                   type="button"
@@ -420,11 +421,11 @@
           </tr>
         </thead>
         <tbody>
-          <ng-container *ngFor="let sec of filteredCompareSections">
+          <ng-container *ngFor="let sec of filteredCompareSections; trackBy: trackBySection">
             <tr class="rm-focus-section-row">
               <td colspan="8">{{ sec.label }}</td>
             </tr>
-            <tr *ngFor="let mod of sec.modules">
+            <tr *ngFor="let mod of sec.modules; trackBy: trackByModule">
               <td class="rbac-page-cell">
                 <div class="rm-mod-info">
                   <span class="rm-mod-icon sm">{{ mod.icon }}</span>

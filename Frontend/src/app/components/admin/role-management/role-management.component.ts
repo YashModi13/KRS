@@ -89,6 +89,7 @@ export class RoleManagementComponent implements OnInit {
   compareRoles: AllRolesHeaderItem[] = [];
   compareRows: AllRolesMatrixRow[] = [];
   compareSections: CompareSectionGroup[] = [];
+  filteredCompareSections: CompareSectionGroup[] = [];
   compareOriginalMap = new Map<string, boolean>();
   compareSearch = '';
   compareActionFilter = 'ALL';
@@ -317,13 +318,23 @@ export class RoleManagementComponent implements OnInit {
     }
 
     this.compareSections = sections;
+    this.updateFilteredCompareSections();
   }
 
-  get filteredCompareSections(): CompareSectionGroup[] {
+  onCompareFilterChange() {
+    this.updateFilteredCompareSections();
+  }
+
+  clearCompareSearch() {
+    this.compareSearch = '';
+    this.updateFilteredCompareSections();
+  }
+
+  private updateFilteredCompareSections() {
     const q = this.compareSearch.trim().toLowerCase();
     const action = this.compareActionFilter;
 
-    return this.compareSections
+    this.filteredCompareSections = this.compareSections
       .map(sec => {
         const modules = sec.modules
           .map(mod => {
@@ -347,6 +358,22 @@ export class RoleManagementComponent implements OnInit {
         return { ...sec, modules };
       })
       .filter((s): s is CompareSectionGroup => s !== null);
+  }
+
+  trackBySection(_index: number, sec: CompareSectionGroup): string {
+    return sec.key;
+  }
+
+  trackByModule(_index: number, mod: CompareModuleGroup): string {
+    return mod.pageName;
+  }
+
+  trackByRole(_index: number, role: AllRolesHeaderItem): number {
+    return role.roleId;
+  }
+
+  trackByMatrixRow(_index: number, row: AllRolesMatrixRow): number {
+    return row.pageActionId;
   }
 
   toggleSection(key: string) {
