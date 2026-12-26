@@ -654,7 +654,7 @@ public class RaBillService {
         target.setCgstTdsRate(sanitizeRate(incoming.getCgstTdsRate(), defaults.getCgstTdsRate()));
         target.setSgstTdsRate(sanitizeRate(incoming.getSgstTdsRate(), defaults.getSgstTdsRate()));
 
-        target.setWithheldAmount(safeAmount(incoming.getWithheldAmount()));
+        target.setWithheldAmount(isFinal ? BigDecimal.ZERO : safeAmount(incoming.getWithheldAmount()));
         target.setWithheldRelease(safeAmount(incoming.getWithheldRelease()));
         target.setLiquidityDamage(safeAmount(incoming.getLiquidityDamage()));
         target.setNetPayment(incoming.getNetPayment());

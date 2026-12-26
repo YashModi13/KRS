@@ -233,13 +233,13 @@ export class DashboardComponent implements OnInit {
       if (p.daysLeft < 0) {
         alerts.push({
           msg: `OVERDUE by ${Math.abs(p.daysLeft)} days`,
-          project: p.nameOfWork || p.departmentName || `WO: ${p.workOrderNumber || 'N/A'}`,
+          project: p.packageNo || p.noticeNo || p.nameOfWork || p.departmentName || `WO: ${p.workOrderNumber || 'N/A'}`,
           pid: p.id
         });
       } else if (p.daysLeft <= 60) {
         alerts.push({
           msg: `Site ${p.workOrderNumber ? 'WO: ' + p.workOrderNumber : 'WO-' + p.id}: ${p.daysLeft}d to deadline`,
-          project: p.nameOfWork || p.departmentName || 'Project',
+          project: p.packageNo || p.noticeNo || p.nameOfWork || p.departmentName || 'Project',
           pid: p.id
         });
       }

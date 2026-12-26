@@ -80,6 +80,24 @@ public class ProjectController {
     @org.springframework.beans.factory.annotation.Value("${app.dashboard.max-time-limit-days:90}")
     private int maxTimeLimitDays;
 
+    @org.springframework.beans.factory.annotation.Value("${app.messages.validation.department-required:Department Name is required to save the project.}")
+    private String departmentRequiredMsg;
+
+    @org.springframework.beans.factory.annotation.Value("${app.messages.validation.tender-id-required:Tender ID is required to save the project.}")
+    private String tenderIdRequiredMsg;
+
+    @org.springframework.beans.factory.annotation.Value("${app.messages.validation.tender-id-duplicate:Tender ID '%s' already exists. Tender ID must be unique.}")
+    private String tenderIdDuplicateMsg;
+
+    @org.springframework.beans.factory.annotation.Value("${app.messages.validation.location-block-required:Block / Taluka is required.}")
+    private String locationBlockRequiredMsg;
+
+    @org.springframework.beans.factory.annotation.Value("${app.messages.validation.location-school-id-required:School ID is required.}")
+    private String locationSchoolIdRequiredMsg;
+
+    @org.springframework.beans.factory.annotation.Value("${app.messages.validation.location-school-name-required:School Name is required.}")
+    private String locationSchoolNameRequiredMsg;
+
     public ProjectController(ProjectRepository projectRepository,
                              EntityManager entityManager,
                              ProjectExcelService projectExcelService,
@@ -645,14 +663,36 @@ public class ProjectController {
         return ResponseEntity.ok(Collections.singletonMap("exists", exists));
     }
 
+    private ResponseEntity<Object> validateProjectHeader(Project project) {
+        if (project.getDepartmentName() == null || project.getDepartmentName().trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of(
+                "error", "DepartmentNameRequired",
+                "message", departmentRequiredMsg
+            ));
+        }
+        if (project.getTenderId() == null || project.getTenderId().trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of(
+                "error", "TenderIdRequired",
+                "message", tenderIdRequiredMsg
+            ));
+        }
+        return null;
+    }
+
     @Transactional
     @PostMapping
     public ResponseEntity<Object> createProject(@RequestBody Project project) {
-        if (project.getTenderId() != null && !project.getTenderId().trim().isEmpty() &&
-                projectRepository.existsByTenderId(project.getTenderId().trim())) {
+        ResponseEntity<Object> validationError = validateProjectHeader(project);
+        if (validationError != null) {
+            return validationError;
+        }
+        String trimmedTenderId = project.getTenderId().trim();
+        project.setTenderId(trimmedTenderId);
+        project.setDepartmentName(project.getDepartmentName().trim());
+        if (projectRepository.existsByTenderId(trimmedTenderId)) {
             return ResponseEntity.badRequest().body(Map.of(
                 "error", "DuplicateTenderId",
-                "message", "Tender ID '" + project.getTenderId() + "' already exists. Tender ID must be unique."
+                "message", String.format(tenderIdDuplicateMsg, trimmedTenderId)
             ));
         }
         syncProjectDatesFromLocations(project);
@@ -707,11 +747,17 @@ public class ProjectController {
     @Transactional
     @PutMapping("/{id}")
     public ResponseEntity<Object> updateProject(@PathVariable Long id, @RequestBody Project projectDetails) {
-        if (projectDetails.getTenderId() != null && !projectDetails.getTenderId().trim().isEmpty() &&
-                projectRepository.existsByTenderIdAndIdNot(projectDetails.getTenderId().trim(), id)) {
+        ResponseEntity<Object> validationError = validateProjectHeader(projectDetails);
+        if (validationError != null) {
+            return validationError;
+        }
+        String trimmedTenderId = projectDetails.getTenderId().trim();
+        projectDetails.setTenderId(trimmedTenderId);
+        projectDetails.setDepartmentName(projectDetails.getDepartmentName().trim());
+        if (projectRepository.existsByTenderIdAndIdNot(trimmedTenderId, id)) {
             return ResponseEntity.badRequest().body(Map.of(
                 "error", "DuplicateTenderId",
-                "message", "Tender ID '" + projectDetails.getTenderId() + "' already exists. Tender ID must be unique."
+                "message", String.format(tenderIdDuplicateMsg, trimmedTenderId)
             ));
         }
         return projectRepository.findById(id).map(project -> {
@@ -899,9 +945,38 @@ public class ProjectController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
+    private ResponseEntity<Object> validateLocationFields(ProjectLocation location) {
+        if (location.getBlock() == null || location.getBlock().trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of(
+                "error", "LocationBlockRequired",
+                "message", locationBlockRequiredMsg
+            ));
+        }
+        if (location.getSchoolId() == null || location.getSchoolId().trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of(
+                "error", "LocationSchoolIdRequired",
+                "message", locationSchoolIdRequiredMsg
+            ));
+        }
+        if (location.getSchoolName() == null || location.getSchoolName().trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of(
+                "error", "LocationSchoolNameRequired",
+                "message", locationSchoolNameRequiredMsg
+            ));
+        }
+        location.setBlock(location.getBlock().trim());
+        location.setSchoolId(location.getSchoolId().trim());
+        location.setSchoolName(location.getSchoolName().trim());
+        return null;
+    }
+
     @Transactional
     @PostMapping("/{id}/locations")
-    public ResponseEntity<ProjectLocation> addLocation(@PathVariable Long id, @RequestBody ProjectLocation location) {
+    public ResponseEntity<Object> addLocation(@PathVariable Long id, @RequestBody ProjectLocation location) {
+        ResponseEntity<Object> validationError = validateLocationFields(location);
+        if (validationError != null) {
+            return validationError;
+        }
         return projectRepository.findById(id).map(project -> {
             List<ProjectTimeLimit> incomingTimeLimits = location.getTimeLimitItems() != null
                     ? new ArrayList<>(location.getTimeLimitItems())
@@ -917,16 +992,20 @@ public class ProjectController {
             project.getLocations().add(location);
             syncProjectDatesFromLocations(project);
             projectRepository.save(project);
-            return ResponseEntity.ok(location);
+            return ResponseEntity.ok((Object) location);
         }).orElse(ResponseEntity.notFound().build());
     }
 
     @Transactional
     @PutMapping("/{id}/locations/{locationId}")
-    public ResponseEntity<ProjectLocation> updateLocation(
+    public ResponseEntity<Object> updateLocation(
             @PathVariable Long id, 
             @PathVariable Long locationId, 
             @RequestBody ProjectLocation locationDetails) {
+        ResponseEntity<Object> validationError = validateLocationFields(locationDetails);
+        if (validationError != null) {
+            return validationError;
+        }
         return projectRepository.findById(id).map(project -> {
             ProjectLocation target = null;
             if (project.getLocations() != null) {
@@ -943,9 +1022,9 @@ public class ProjectController {
 
                 syncProjectDatesFromLocations(project);
                 projectRepository.save(project);
-                return ResponseEntity.ok(target);
+                return ResponseEntity.ok((Object) target);
             }
-            return ResponseEntity.notFound().<ProjectLocation>build();
+            return ResponseEntity.notFound().build();
         }).orElse(ResponseEntity.notFound().build());
     }
 

@@ -4,11 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { Project, RaBill, RaBillRateSettings } from '../../../services/project.service';
 import { RaBillService } from '../../../services/ra-bill.service';
 import { ToastService } from '../../../services/toast.service';
+import { IndianNumberDirective } from '../../../directives/indian-number.directive';
 
 @Component({
   selector: 'app-ra-bill-checklist-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, IndianNumberDirective],
   templateUrl: './ra-bill-checklist-modal.component.html',
   styleUrl: './ra-bill-checklist-modal.component.css'
 })
@@ -65,7 +66,7 @@ export class RaBillChecklistModalComponent implements OnChanges {
             sgstTdsRate: Number(rates.sgstTdsRate ?? 1)
           };
           if (this.mode === 'create' && !this.hasExplicitRates(this.bill)) {
-            this.applyRatesToForm(this.defaultRates, false);
+            this.applyRatesToForm(this.defaultRates, (Number(this.form.grossBillAmount) || 0) > 0);
           }
         }
       },
@@ -129,8 +130,20 @@ export class RaBillChecklistModalComponent implements OnChanges {
       };
     }
 
+    this.ensureDefaultRateValues();
+    if (this.form.isFinalBill) {
+      this.form.withheldAmount = 0;
+    }
     if (this.mode === 'create' && (!this.form.grossBillAmount || Number(this.form.grossBillAmount) === 0)) {
-      this.form.grossBillAmount = undefined;
+      const workCompleted = Number(this.effectiveProject?.workCompletedAmount) || 0;
+      const prevPaid = Number(this.form.amountPaidUptoPreviousBills) || 0;
+      const pendingWorkCompleted = prevPaid > 0 ? workCompleted - prevPaid : workCompleted;
+      if (pendingWorkCompleted > 0) {
+        this.form.grossBillAmount = pendingWorkCompleted;
+        this.recalculateFromGross();
+      } else {
+        this.form.grossBillAmount = undefined;
+      }
     }
     if (this.mode === 'create' && !this.form.dateOfBill) {
       this.form.dateOfBill = this.getTodayIsoDate();
@@ -138,7 +151,6 @@ export class RaBillChecklistModalComponent implements OnChanges {
     if (this.mode === 'create' && !this.form.paidDate) {
       this.form.paidDate = this.getTodayIsoDate();
     }
-    this.ensureDefaultRateValues();
     this.ensureSnapshotFallbacks();
   }
 
@@ -208,12 +220,13 @@ export class RaBillChecklistModalComponent implements OnChanges {
   }
 
   get totalDeductions(): number {
+    const withheld = this.form.isFinalBill ? 0 : (Number(this.form.withheldAmount) || 0);
     return (Number(this.form.rm5Percent) || 0)
       + (Number(this.form.tds2Percent) || 0)
       + (Number(this.form.labourCess1Percent) || 0)
       + (Number(this.form.cgst1Percent) || 0)
       + (Number(this.form.sgst1Percent) || 0)
-      + (Number(this.form.withheldAmount) || 0)
+      + withheld
       + (Number(this.form.liquidityDamage) || 0);
   }
 
@@ -291,8 +304,12 @@ export class RaBillChecklistModalComponent implements OnChanges {
   onFinalBillToggle(): void {
     const seq = this.form.billSequenceNo || 1;
     this.form.raBillNumber = this.formatOrdinalLabel(seq, !!this.form.isFinalBill);
-    if (this.form.isFinalBill && (!this.form.withheldRelease || Number(this.form.withheldRelease) === 0)) {
-      this.form.withheldRelease = this.previousWithheldBalance;
+    if (this.form.isFinalBill) {
+      this.form.withheldAmount = 0;
+      if (!this.form.withheldRelease || Number(this.form.withheldRelease) === 0) {
+        this.form.withheldRelease = this.previousWithheldBalance;
+      }
+      this.recalculateNetPaymentOnly();
     }
   }
 
@@ -497,8 +514,11 @@ export class RaBillChecklistModalComponent implements OnChanges {
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
     const title = this.modalHeading;
+    const withheldRow = f.isFinalBill
+      ? ''
+      : `<tr><td></td><td>Withheld</td><td class="colon"></td><td class="num">${fmt(f.withheldAmount)}</td></tr>`;
     const withheldReleaseRow = (f.isFinalBill || (Number(f.withheldRelease) || 0) > 0)
-      ? `<tr class="bold-row"><td></td><td>WITHELD RELEASE</td><td class="colon"></td><td class="num">${fmt(f.withheldRelease)}</td></tr>`
+      ? `<tr class="bold-row"><td></td><td>WITHHELD RELEASE</td><td class="colon"></td><td class="num">${fmt(f.withheldRelease)}</td></tr>`
       : '';
 
     const html = `<!doctype html>
@@ -551,11 +571,11 @@ export class RaBillChecklistModalComponent implements OnChanges {
   <tr><td></td><td>${f.labourCessRate ?? 1} % LABOUR CESS</td><td class="colon"></td><td class="num">${fmt(f.labourCess1Percent)}</td></tr>
   <tr><td></td><td>${f.cgstTdsRate ?? 1} % CGST</td><td class="colon"></td><td class="num">${fmt(f.cgst1Percent)}</td></tr>
   <tr><td></td><td>${f.sgstTdsRate ?? 1} % SGST</td><td class="colon"></td><td class="num">${fmt(f.sgst1Percent)}</td></tr>
-  <tr><td></td><td>Witheld</td><td class="colon"></td><td class="num">${fmt(f.withheldAmount)}</td></tr>
+  ${withheldRow}
   <tr><td></td><td>Liquidity Damage</td><td class="colon">:</td><td class="num">${fmt(f.liquidityDamage)}</td></tr>
   <tr class="bold-row"><td></td><td>Net payment</td><td class="colon"></td><td class="num">${fmt(f.netPayment)}</td></tr>
   ${withheldReleaseRow}
-  <tr><td></td><td>Pre Audit remarks</td><td class="colon"></td><td>${esc(f.preAuditRemarks)}</td></tr>
+  <tr><td></td><td>Remarks</td><td class="colon"></td><td>${esc(f.preAuditRemarks)}</td></tr>
 </table>
 <div class="sigs">
   <span>DIST. ACCOUNT OFFICER</span>

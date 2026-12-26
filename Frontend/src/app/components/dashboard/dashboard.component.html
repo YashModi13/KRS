@@ -50,7 +50,7 @@
       <div *ngFor="let p of timeLimitProjects" class="sitepro-project-row">
         <div class="sitepro-project-icon">🏫</div>
         <div class="sitepro-project-info">
-          <div class="sitepro-project-name">{{ p.nameOfWork || p.name || 'Construction Work' }}</div>
+          <div class="sitepro-project-name">{{ p.packageNo || p.noticeNo || p.nameOfWork || p.name || ('Package #' + p.id) }}</div>
           <div class="sitepro-progress-bar">
             <div class="sitepro-progress-fill" [style.width.%]="p.progressPct" [style.background]="p.daysColor"></div>
           </div>
@@ -100,7 +100,7 @@
         <table>
           <thead>
             <tr>
-              <th>Project Name & Details</th>
+              <th>Package No. &amp; Details</th>
               <th>Department</th>
               <th>Assigned Engineer</th>
               <th>Contract Amount</th>
@@ -111,7 +111,7 @@
           <tbody>
             <tr *ngFor="let p of dashboardProjects">
               <td>
-                <strong style="color: var(--text); font-size: 12.5px;">{{ p.nameOfWork || 'Construction Work' }}</strong>
+                <strong style="color: var(--text); font-size: 12.5px;">{{ p.packageNo || p.noticeNo || p.nameOfWork || ('Package #' + p.id) }}</strong>
                 <div style="font-size: 10.5px; color: var(--muted); margin-top: 2px; font-weight: 500;">
                   WO: {{ p.workOrderNumber || 'WO-2026-' + p.id }} · {{ (p.locations && p.locations.length > 0 ? p.locations[0].villageName : 'Site Location') }}
                 </div>
@@ -124,7 +124,7 @@
               </td>
               <td>
                 <span style="font-size: 12px; font-weight: 700; color: #10b981; font-family: 'Space Grotesk', sans-serif;">
-                  {{ (p.tenderedCost || p.estimatedTenderCost) ? ('₹' + (p.tenderedCost || p.estimatedTenderCost).toLocaleString('en-IN')) : '₹35,000,000' }}
+                  {{ (p.tenderedCost || p.estimatedTenderCost) ? ('₹' + (p.tenderedCost || p.estimatedTenderCost).toLocaleString('en-IN')) : '₹3,50,00,000' }}
                 </span>
               </td>
               <td>

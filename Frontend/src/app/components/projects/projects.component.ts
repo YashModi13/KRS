@@ -10,6 +10,7 @@ import { Subject, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 
 import { ToastService } from '../../services/toast.service';
+import { IndianNumberDirective } from '../../directives/indian-number.directive';
 
 export type { TimeLimitUnit };
 export type TimeLimitItem = ProjectTimeLimitItem;
@@ -17,7 +18,7 @@ export type TimeLimitItem = ProjectTimeLimitItem;
 @Component({
   selector: 'app-projects',
   standalone: true,
-  imports: [FormsModule, CommonModule, RaBillChecklistModalComponent],
+  imports: [FormsModule, CommonModule, RaBillChecklistModalComponent, IndianNumberDirective],
   templateUrl: './projects.component.html',
   styleUrls: ['./projects.component.css', './projects-time-limits.css']
 })
@@ -36,6 +37,7 @@ export class ProjectsComponent implements OnInit {
   projects: Project[] = [];
   selectedProject: Project | null = null;
   saveSuccess = false;
+  saveAttempted = false;
 
   // Project Documents State
   projectDocuments: ProjectDocument[] = [];
@@ -945,6 +947,7 @@ export class ProjectsComponent implements OnInit {
   openCreateMode() {
     this.loadMasterData();
     this.formStep = 1;
+    this.saveAttempted = false;
     this.tenderIdExists = false;
     this.tenderIdChecking = false;
     this.tenderIdErrorMsg = '';
@@ -961,6 +964,7 @@ export class ProjectsComponent implements OnInit {
     event.stopPropagation();
     this.loadMasterData();
     this.formStep = 1;
+    this.saveAttempted = false;
     this.tenderIdExists = false;
     this.tenderIdChecking = false;
     this.tenderIdErrorMsg = '';
@@ -993,12 +997,14 @@ export class ProjectsComponent implements OnInit {
   // Location sub-sites management
   showLocationModal = false;
   locationModalMode: 'add' | 'edit' = 'add';
+  locationSaveAttempted = false;
   editingLocation: ProjectLocation = {};
   editingLocationIndex: number | null = null;
   editingLocationTimeLimitItems: ProjectTimeLimitItem[] = [];
 
   openAddLocationModal() {
     this.editingLocationIndex = null;
+    this.locationSaveAttempted = false;
     this.editingLocation = {
       villageName: '', block: '', schoolId: '', schoolName: '', head: '', repairing: '',
       newAcr: '', newMdmSqm: '', newCwRmt: '', gtb: '', btb: '', cwsnToilet: '', shed: '',
@@ -1014,6 +1020,7 @@ export class ProjectsComponent implements OnInit {
   openEditLocationModal(loc: ProjectLocation, event: Event, index?: number) {
     event.stopPropagation();
     this.editingLocationIndex = index ?? null;
+    this.locationSaveAttempted = false;
     this.editingLocation = {
       ...loc,
       timeLimitItems: loc.timeLimitItems ? loc.timeLimitItems.map(item => ({ ...item })) : []
@@ -1025,7 +1032,48 @@ export class ProjectsComponent implements OnInit {
 
   closeLocationModal() {
     this.showLocationModal = false;
+    this.locationSaveAttempted = false;
     this.editingLocationIndex = null;
+  }
+
+  isLocationBlockMissing(): boolean {
+    return !this.editingLocation?.block || this.editingLocation.block.trim().length === 0;
+  }
+
+  isLocationSchoolIdMissing(): boolean {
+    return !this.editingLocation?.schoolId || this.editingLocation.schoolId.trim().length === 0;
+  }
+
+  isLocationSchoolNameMissing(): boolean {
+    return !this.editingLocation?.schoolName || this.editingLocation.schoolName.trim().length === 0;
+  }
+
+  private validateLocationBeforeSave(): boolean {
+    this.locationSaveAttempted = true;
+    const blockMissing = this.isLocationBlockMissing();
+    const schoolIdMissing = this.isLocationSchoolIdMissing();
+    const schoolNameMissing = this.isLocationSchoolNameMissing();
+    const missingCount = [blockMissing, schoolIdMissing, schoolNameMissing].filter(Boolean).length;
+    if (missingCount > 1) {
+      this.toastService.error(Constants.MESSAGES.VALIDATION.LOCATION_REQUIRED_FIELDS);
+      return false;
+    }
+    if (blockMissing) {
+      this.toastService.error(Constants.MESSAGES.VALIDATION.LOCATION_BLOCK_REQUIRED);
+      return false;
+    }
+    if (schoolIdMissing) {
+      this.toastService.error(Constants.MESSAGES.VALIDATION.LOCATION_SCHOOL_ID_REQUIRED);
+      return false;
+    }
+    if (schoolNameMissing) {
+      this.toastService.error(Constants.MESSAGES.VALIDATION.LOCATION_SCHOOL_NAME_REQUIRED);
+      return false;
+    }
+    this.editingLocation.block = this.editingLocation.block!.trim();
+    this.editingLocation.schoolId = this.editingLocation.schoolId!.trim();
+    this.editingLocation.schoolName = this.editingLocation.schoolName!.trim();
+    return true;
   }
 
   recalculateProjectDatesLocally(project: Project) {
@@ -1052,6 +1100,9 @@ export class ProjectsComponent implements OnInit {
   }
 
   saveLocationModal() {
+    if (!this.validateLocationBeforeSave()) {
+      return;
+    }
     this.updateEditingLocationTimeLimitSummary(false);
 
     if (this.mode === 'detail' && this.selectedProject?.id) {
@@ -1179,6 +1230,13 @@ export class ProjectsComponent implements OnInit {
     const est = Number(this.projectData?.estimatedTenderCost) || 0;
     const ted = Number(this.projectData?.tenderedCost) || 0;
     return Math.abs(ted - est);
+  }
+
+  formatIndianAmount(value: number | string | null | undefined): string {
+    if (value === null || value === undefined || value === '') return '';
+    const num = Number(value);
+    if (!Number.isFinite(num)) return '';
+    return new Intl.NumberFormat(Constants.APP.LOCALE, { maximumFractionDigits: 2 }).format(num);
   }
 
   // --- Sub-Location-wise Time Limit & Target Close Date Calculation ---
@@ -1641,16 +1699,54 @@ export class ProjectsComponent implements OnInit {
     this.updateProjectTimeLimitSummary();
   }
 
+  isDepartmentNameMissing(): boolean {
+    return !this.projectData?.departmentName || this.projectData.departmentName.toString().trim().length === 0;
+  }
+
+  isTenderIdMissing(): boolean {
+    const cleaned = (this.projectData?.tenderId ?? '').toString().replace(/\D/g, '').trim();
+    return cleaned.length === 0;
+  }
+
+  hasHeaderValidationError(): boolean {
+    return this.isDepartmentNameMissing() || this.isTenderIdMissing() || this.tenderIdExists;
+  }
+
+  private validateTenderHeaderBeforeSave(): boolean {
+    this.saveAttempted = true;
+    const deptMissing = this.isDepartmentNameMissing();
+    const tenderMissing = this.isTenderIdMissing();
+    if (deptMissing && tenderMissing) {
+      this.formStep = 1;
+      this.toastService.error(Constants.MESSAGES.VALIDATION.HEADER_REQUIRED_FIELDS);
+      return false;
+    }
+    if (deptMissing) {
+      this.formStep = 1;
+      this.toastService.error(Constants.MESSAGES.VALIDATION.DEPARTMENT_NAME_REQUIRED);
+      return false;
+    }
+    if (tenderMissing) {
+      this.formStep = 1;
+      this.toastService.error(Constants.MESSAGES.VALIDATION.TENDER_ID_REQUIRED);
+      return false;
+    }
+    if (this.tenderIdExists) {
+      this.formStep = 1;
+      this.toastService.error(this.tenderIdErrorMsg || Constants.MESSAGES.VALIDATION.DUPLICATE_TENDER_ID);
+      return false;
+    }
+    return true;
+  }
+
   saveProject() {
     this.recalculateProjectDatesLocally(this.projectData);
     this.updateProjectTimeLimitSummary();
-    if (this.tenderIdExists) {
-      this.toastService.error(this.tenderIdErrorMsg || 'Tender ID already exists. Please enter a unique Tender ID.');
+    if (!this.validateTenderHeaderBeforeSave()) {
       return;
     }
-    if (this.projectData.tenderId) {
-      this.projectData.tenderId = this.projectData.tenderId.toString().replace(/\D/g, '');
-    }
+    this.projectData.departmentName = this.projectData.departmentName!.toString().trim();
+    this.projectData.tenderId = this.projectData.tenderId!.toString().replace(/\D/g, '');
     if (this.projectData.noticeNo) {
       this.projectData.noticeNo = this.projectData.noticeNo.toUpperCase();
     }
@@ -1660,6 +1756,7 @@ export class ProjectsComponent implements OnInit {
       this.projectService.updateProject(this.projectData.id, payload).subscribe({
         next: (res) => {
           this.saveSuccess = true;
+          this.saveAttempted = false;
           this.loadProjects();
           setTimeout(() => {
             this.saveSuccess = false;
@@ -1674,6 +1771,7 @@ export class ProjectsComponent implements OnInit {
       this.projectService.createProject(payload).subscribe({
         next: (res) => {
           this.saveSuccess = true;
+          this.saveAttempted = false;
           this.loadProjects();
           setTimeout(() => {
             this.saveSuccess = false;

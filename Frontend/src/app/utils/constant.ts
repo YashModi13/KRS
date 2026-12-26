@@ -25,7 +25,8 @@ export const Constants = {
     NAME: "KRS Construction",
     SUBTITLE: "Gujarat PWD",
     VERSION: "1.0.0",
-    DEFAULT_LANGUAGE: "en"
+    DEFAULT_LANGUAGE: "en",
+    LOCALE: "en-IN"
   },
   PROJECTS: {
     PAGE_TITLE: "Projects Repository",
@@ -79,6 +80,16 @@ export const Constants = {
       PROFILE_CHANGED_SELF: "Your profile was updated successfully. Please login again to apply the changes.",
       LOGIN_SUCCESS: "Login successful for {{USERNAME}} [{{ROLE}}]",
       LOGOUT_SUCCESS: "Sign out complete for {{USERNAME}}"
+    },
+    VALIDATION: {
+      DEPARTMENT_NAME_REQUIRED: "Department Name is required to save the project.",
+      TENDER_ID_REQUIRED: "Tender ID is required to save the project.",
+      HEADER_REQUIRED_FIELDS: "Please fill the required Tender Header fields: Department Name and Tender ID.",
+      DUPLICATE_TENDER_ID: "Tender ID already exists. Please enter a unique Tender ID.",
+      LOCATION_BLOCK_REQUIRED: "Block / Taluka is required.",
+      LOCATION_SCHOOL_ID_REQUIRED: "School ID is required.",
+      LOCATION_SCHOOL_NAME_REQUIRED: "School Name is required.",
+      LOCATION_REQUIRED_FIELDS: "Please fill the required sub-site fields: Block, School ID, and School Name."
     }
   }
 };

@@ -167,19 +167,19 @@
             <input id="filterTenderAmtRange" type="text" class="col-filter" readonly
               style="cursor: pointer; text-align: center;" placeholder="Est. Range"
               (click)="toggleFilter('tenderAmtPicker', $event)"
-              [value]="(filters['tenderAmtMin'] ? '≥'+filters['tenderAmtMin'] : '') + (filters['tenderAmtMin'] && filters['tenderAmtMax'] ? ' - ' : '') + (filters['tenderAmtMax'] ? '≤'+filters['tenderAmtMax'] : '')">
+              [value]="(filters['tenderAmtMin'] ? '≥'+formatIndianAmount(filters['tenderAmtMin']) : '') + (filters['tenderAmtMin'] && filters['tenderAmtMax'] ? ' - ' : '') + (filters['tenderAmtMax'] ? '≤'+formatIndianAmount(filters['tenderAmtMax']) : '')">
 
             <div class="filter-popup" *ngIf="activeFilterMenu === 'tenderAmtPicker'" (click)="$event.stopPropagation()"
               (keydown)="$event.stopPropagation()">
               <label for="filterTenderAmtMin"
                 style="font-size: 11px; font-weight: 600; color: #475569; display: block; margin-bottom: 4px;">Min Est.
                 Cost</label>
-              <input id="filterTenderAmtMin" type="number" [(ngModel)]="filters['tenderAmtMin']" class="col-filter"
+              <input id="filterTenderAmtMin" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="filters['tenderAmtMin']" class="col-filter"
                 style="margin-bottom: 8px;">
               <label for="filterTenderAmtMax"
                 style="font-size: 11px; font-weight: 600; color: #475569; display: block; margin-bottom: 4px;">Max Est.
                 Cost</label>
-              <input id="filterTenderAmtMax" type="number" [(ngModel)]="filters['tenderAmtMax']" class="col-filter"
+              <input id="filterTenderAmtMax" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="filters['tenderAmtMax']" class="col-filter"
                 style="margin-bottom: 12px;">
               <div class="filter-popup-actions">
                 <button class="btn-filter-clear" (click)="clearFilter('tenderAmt')">Clear</button>
@@ -194,19 +194,19 @@
             <input id="agreementCostRange" type="text" class="col-filter" readonly
               style="cursor: pointer; text-align: center;" placeholder="Cost Range"
               (click)="toggleFilter('agreementAmtPicker', $event)"
-              [value]="(filters['agreementAmtMin'] ? '≥'+filters['agreementAmtMin'] : '') + (filters['agreementAmtMin'] && filters['agreementAmtMax'] ? ' - ' : '') + (filters['agreementAmtMax'] ? '≤'+filters['agreementAmtMax'] : '')">
+              [value]="(filters['agreementAmtMin'] ? '≥'+formatIndianAmount(filters['agreementAmtMin']) : '') + (filters['agreementAmtMin'] && filters['agreementAmtMax'] ? ' - ' : '') + (filters['agreementAmtMax'] ? '≤'+formatIndianAmount(filters['agreementAmtMax']) : '')">
 
             <div class="filter-popup" *ngIf="activeFilterMenu === 'agreementAmtPicker'"
               (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
               <label for="filterAgreementAmtMin"
                 style="font-size: 11px; font-weight: 600; color: #475569; display: block; margin-bottom: 4px;">Min
                 Tender Cost</label>
-              <input id="filterAgreementAmtMin" type="number" [(ngModel)]="filters['agreementAmtMin']"
+              <input id="filterAgreementAmtMin" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="filters['agreementAmtMin']"
                 class="col-filter" style="margin-bottom: 8px;">
               <label for="filterAgreementAmtMax"
                 style="font-size: 11px; font-weight: 600; color: #475569; display: block; margin-bottom: 4px;">Max
                 Tender Cost</label>
-              <input id="filterAgreementAmtMax" type="number" [(ngModel)]="filters['agreementAmtMax']"
+              <input id="filterAgreementAmtMax" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="filters['agreementAmtMax']"
                 class="col-filter" style="margin-bottom: 12px;">
               <div class="filter-popup-actions">
                 <button class="btn-filter-clear" (click)="clearFilter('agreementAmt')">Clear</button>
@@ -630,7 +630,6 @@
             <tr>
               <th style="padding: 12px 16px;">Village / Taluka</th>
               <th>Block & School Info</th>
-              <th>Head</th>
               <th>Time Limit</th>
               <th>Site Start Date (Min Date)</th>
               <th>Site Closed Date (Max Date)</th>
@@ -649,7 +648,6 @@
                 <div style="font-weight: 600; color: var(--text);">{{loc.schoolName || '-'}}</div>
                 <div style="font-size: 11px; color: var(--muted);">School ID: {{loc.schoolId || '-'}}</div>
               </td>
-              <td>{{loc.head || '-'}}</td>
               <td>
                 <div *ngIf="hasLocationTimeLimits(loc)" style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;">
                   <span class="tl-calc-pill tl-pill-sm" [title]="getLocationScopeSummary(loc)">
@@ -691,7 +689,7 @@
               </td>
             </tr>
             <tr *ngIf="!selectedProject.locations || selectedProject.locations.length === 0">
-              <td colspan="9" style="text-align: center; color: var(--muted); padding: 30px;">No sub-site locations
+              <td colspan="8" style="text-align: center; color: var(--muted); padding: 30px;">No sub-site locations
                 registered for this project. Click "+ Add Sub-site Location" to configure site dates and progress.</td>
             </tr>
           </tbody>
@@ -1055,11 +1053,11 @@
 
     <!-- Interactive Stepped Progress Tabs -->
     <div class="wizard-stepper">
-      <button type="button" class="step-pill" [class.active]="formViewMode === 'wizard' && formStep === 1" [class.full-mode]="formViewMode === 'full'" (click)="setFormStep(1)">
+      <button type="button" class="step-pill" [class.active]="formViewMode === 'wizard' && formStep === 1" [class.full-mode]="formViewMode === 'full'" [class.has-error]="saveAttempted && hasHeaderValidationError()" (click)="setFormStep(1)">
         <span class="step-num">1</span>
         <div class="step-info">
           <span class="step-title">Tender Header</span>
-          <span class="step-desc">Department & Info</span>
+          <span class="step-desc">Department & Info *</span>
         </div>
       </button>
       
@@ -1098,18 +1096,25 @@
     
     <!-- STEP 1: Tender Details Header -->
     <div class="form-section step-card" *ngIf="formStep === 1 || formViewMode === 'full'">
-      <div class="section-title section-heading">
-        <span class="section-step-badge">1</span>
-        <span>Step 1: Tender Details Header</span>
+      <div class="section-title section-heading" style="justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span class="section-step-badge">1</span>
+          <span>Step 1: Tender Details Header</span>
+        </div>
+        <span class="required-header-hint"><span class="req-star">*</span> Department Name &amp; Tender ID are required to save</span>
       </div>
       <div class="grid grid-3">
 
         <div class="form-group autocomplete-container" style="grid-column: span 2;">
           <label for="projDepartmentName">Department Name <span class="req-star">*</span></label>
           <input id="projDepartmentName" type="text" [(ngModel)]="projectData.departmentName"
+            [class.input-invalid]="saveAttempted && isDepartmentNameMissing()"
             (focus)="showDeptDropdown = true; showRelatedToDropdown = false; showRefPersonDropdown = false;"
             (input)="showDeptDropdown = true"
             placeholder="E.g. Gujarat Council of School Education Samagra Shiksha" autocomplete="off">
+          <div *ngIf="saveAttempted && isDepartmentNameMissing()" class="field-inline-error">
+            <span>⚠️</span> {{ Constants.MESSAGES.VALIDATION.DEPARTMENT_NAME_REQUIRED }}
+          </div>
 
           <div class="autocomplete-dropdown" *ngIf="showDeptDropdown" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
             <button type="button" class="dropdown-item create-new-item" (click)="createDepartment(projectData.departmentName)">
@@ -1144,10 +1149,12 @@
           <input id="projTenderId" type="text" inputmode="numeric" pattern="[0-9]*"
                  (keypress)="onlyNumeric($event)"
                  (input)="onTenderIdInput($event)"
-                 [style.border-color]="tenderIdExists ? '#ef4444' : ''"
-                 [style.box-shadow]="tenderIdExists ? '0 0 0 3px rgba(239, 68, 68, 0.2)' : ''"
+                 [class.input-invalid]="tenderIdExists || (saveAttempted && isTenderIdMissing())"
                  [(ngModel)]="projectData.tenderId" placeholder="E.g. 125497">
-          <div *ngIf="tenderIdExists" style="color: #f87171; font-size: 12px; font-weight: 600; margin-top: 4px; display: flex; align-items: center; gap: 4px;">
+          <div *ngIf="saveAttempted && isTenderIdMissing()" class="field-inline-error">
+            <span>⚠️</span> {{ Constants.MESSAGES.VALIDATION.TENDER_ID_REQUIRED }}
+          </div>
+          <div *ngIf="tenderIdExists" class="field-inline-error">
             <span>⚠️</span> {{ tenderIdErrorMsg }}
           </div>
           <div *ngIf="tenderIdChecking" style="color: #60a5fa; font-size: 12px; margin-top: 4px;">
@@ -1218,7 +1225,7 @@
           </div>
           <div class="form-group">
             <label for="projTenderFee">Tender Fee Amt (in Rs.)</label>
-            <input id="projTenderFee" type="number" [(ngModel)]="projectData.tenderFee" placeholder="E.g. 3600.00">
+            <input id="projTenderFee" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.tenderFee" placeholder="E.g. 3,600.00">
           </div>
         </div>
         <div class="grid grid-2">
@@ -1228,7 +1235,7 @@
           </div>
           <div class="form-group">
             <label for="projEmdAmt">EMD Amt (in Rs.)</label>
-            <input id="projEmdAmt" type="number" [(ngModel)]="projectData.emdAmt" placeholder="EMD Amount">
+            <input id="projEmdAmt" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.emdAmt" placeholder="E.g. 1,00,000.00">
           </div>
         </div>
       </div>
@@ -1236,21 +1243,22 @@
       <div class="grid grid-3" style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
         <div class="form-group">
           <label for="projEstCost">Estimated Tender Cost (EST. COST)</label>
-          <input id="projEstCost" type="number" step="0.01" [(ngModel)]="projectData.estimatedTenderCost" (ngModelChange)="onCostChange()" placeholder="27980700.00">
+          <input id="projEstCost" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.estimatedTenderCost" (ngModelChange)="onCostChange()" placeholder="2,79,80,700.00">
         </div>
         <div class="form-group">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
             <label for="projTedCost" style="margin-bottom: 0;">Tendered Cost (After Negotiation)</label>
-            <span *ngIf="isCostAboveEstimate()" class="field-warning-pill"><i class="fas fa-arrow-up"></i> Above Estimate</span>
-            <span *ngIf="!isCostAboveEstimate() && !isCostMissingEstimate() && (projectData.estimatedTenderCost || 0) > 0 && (projectData.tenderedCost || 0) > 0" class="field-success-pill"><i class="fas fa-check-circle"></i> {{ (projectData.tenderedCost || 0) < (projectData.estimatedTenderCost || 0) ? 'Below Estimate' : 'At Par' }}</span>
+            <span *ngIf="isCostAboveEstimate()" class="field-success-pill"><i class="fas fa-arrow-up"></i> Above Estimate</span>
+            <span *ngIf="!isCostAboveEstimate() && !isCostMissingEstimate() && (projectData.estimatedTenderCost || 0) > 0 && (projectData.tenderedCost || 0) > 0 && (projectData.tenderedCost || 0) < (projectData.estimatedTenderCost || 0)" class="field-warning-pill"><i class="fas fa-arrow-down"></i> Below Estimate</span>
+            <span *ngIf="!isCostAboveEstimate() && !isCostMissingEstimate() && (projectData.estimatedTenderCost || 0) > 0 && (projectData.tenderedCost || 0) === (projectData.estimatedTenderCost || 0)" class="field-info-pill"><i class="fas fa-check-circle"></i> At Par</span>
           </div>
-          <input id="projTedCost" type="number" step="0.01" [(ngModel)]="projectData.tenderedCost" (ngModelChange)="onCostChange()" placeholder="28960024.50">
+          <input id="projTedCost" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.tenderedCost" (ngModelChange)="onCostChange()" placeholder="2,89,60,024.50">
         </div>
         <div class="form-group">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
             <label for="projAboveBelow" style="margin-bottom: 0;">Rate / Above Below % (+/-)</label>
-            <span *ngIf="(projectData.estimatedTenderCost || 0) > 0 && (projectData.tenderedCost || 0) > 0 && (projectData.aboveBelowPercentage || 0) > 0" class="field-warning-pill">+{{ projectData.aboveBelowPercentage | number:'1.2-2' }}% Above</span>
-            <span *ngIf="(projectData.estimatedTenderCost || 0) > 0 && (projectData.tenderedCost || 0) > 0 && (projectData.aboveBelowPercentage || 0) < 0" class="field-success-pill">{{ projectData.aboveBelowPercentage | number:'1.2-2' }}% Below</span>
+            <span *ngIf="(projectData.estimatedTenderCost || 0) > 0 && (projectData.tenderedCost || 0) > 0 && (projectData.aboveBelowPercentage || 0) > 0" class="field-success-pill">+{{ projectData.aboveBelowPercentage | number:'1.2-2' }}% Above</span>
+            <span *ngIf="(projectData.estimatedTenderCost || 0) > 0 && (projectData.tenderedCost || 0) > 0 && (projectData.aboveBelowPercentage || 0) < 0" class="field-warning-pill">{{ projectData.aboveBelowPercentage | number:'1.2-2' }}% Below</span>
             <span *ngIf="(projectData.estimatedTenderCost || 0) > 0 && (projectData.tenderedCost || 0) > 0 && (projectData.aboveBelowPercentage || 0) === 0" class="field-info-pill">0.00% At Par</span>
           </div>
           <input id="projAboveBelow" type="number" step="0.01" [(ngModel)]="projectData.aboveBelowPercentage" (ngModelChange)="onAboveBelowChange()" placeholder="E.g. 3.50 or -5.20">
@@ -1274,8 +1282,8 @@
           </div>
         </div>
 
-        <!-- WARNING / ABOVE ESTIMATE (ALLOWED) -->
-        <div *ngIf="isCostAboveEstimate()" class="cost-alert cost-alert-warning">
+        <!-- ABOVE ESTIMATE (GREEN) -->
+        <div *ngIf="isCostAboveEstimate()" class="cost-alert cost-alert-success">
           <div class="cost-alert-icon">
             <i class="fas fa-arrow-circle-up"></i>
           </div>
@@ -1289,21 +1297,32 @@
           </div>
         </div>
 
-        <!-- SUCCESS / BELOW OR AT PAR -->
-        <div *ngIf="!isCostAboveEstimate() && !isCostMissingEstimate() && (projectData.estimatedTenderCost || 0) > 0" class="cost-alert cost-alert-success">
+        <!-- BELOW ESTIMATE (YELLOW/AMBER) -->
+        <div *ngIf="!isCostAboveEstimate() && !isCostMissingEstimate() && (projectData.estimatedTenderCost || 0) > 0 && (projectData.tenderedCost || 0) > 0 && (projectData.tenderedCost || 0) < (projectData.estimatedTenderCost || 0)" class="cost-alert cost-alert-warning">
+          <div class="cost-alert-icon">
+            <i class="fas fa-arrow-circle-down"></i>
+          </div>
+          <div class="cost-alert-content">
+            <div class="cost-alert-title">
+              Below Estimated Cost (-{{ getCostDifferencePercentage() }})
+            </div>
+            <div class="cost-alert-body">
+              Tendered Cost <strong>(₹{{ (projectData.tenderedCost || 0) | number:'1.2-2' }})</strong> is <strong>-{{ getCostDifferencePercentage() }}</strong> (-₹{{ getCostDifferenceAmount() | number:'1.2-2' }}) below Estimated Cost <strong>(₹{{ (projectData.estimatedTenderCost || 0) | number:'1.2-2' }})</strong>.
+            </div>
+          </div>
+        </div>
+
+        <!-- AT PAR OR ESTIMATED ONLY -->
+        <div *ngIf="!isCostAboveEstimate() && !isCostMissingEstimate() && (projectData.estimatedTenderCost || 0) > 0 && ((projectData.tenderedCost || 0) === (projectData.estimatedTenderCost || 0) || (projectData.tenderedCost || 0) <= 0)" class="cost-alert cost-alert-success">
           <div class="cost-alert-icon">
             <i class="fas fa-check-circle"></i>
           </div>
           <div class="cost-alert-content">
             <div class="cost-alert-title">
-              <span *ngIf="(projectData.tenderedCost || 0) > 0 && (projectData.tenderedCost || 0) < (projectData.estimatedTenderCost || 0)">✓ Below Estimated Cost (-{{ getCostDifferencePercentage() }})</span>
               <span *ngIf="(projectData.tenderedCost || 0) === (projectData.estimatedTenderCost || 0)">✓ At Par With Estimated Cost (0.00%)</span>
               <span *ngIf="(projectData.tenderedCost || 0) <= 0">✓ Estimated Tender Cost Entered</span>
             </div>
             <div class="cost-alert-body">
-              <ng-container *ngIf="(projectData.tenderedCost || 0) > 0 && (projectData.tenderedCost || 0) < (projectData.estimatedTenderCost || 0)">
-                Tendered Cost <strong>(₹{{ (projectData.tenderedCost || 0) | number:'1.2-2' }})</strong> is <strong>-{{ getCostDifferencePercentage() }}</strong> (-₹{{ getCostDifferenceAmount() | number:'1.2-2' }}) below Estimated Cost <strong>(₹{{ (projectData.estimatedTenderCost || 0) | number:'1.2-2' }})</strong>.
-              </ng-container>
               <ng-container *ngIf="(projectData.tenderedCost || 0) === (projectData.estimatedTenderCost || 0)">
                 Tendered Cost <strong>(₹{{ (projectData.tenderedCost || 0) | number:'1.2-2' }})</strong> equals Estimated Cost <strong>(₹{{ (projectData.estimatedTenderCost || 0) | number:'1.2-2' }})</strong> (0.00% At Par).
               </ng-container>
@@ -1520,28 +1539,14 @@
 
       <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
         <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--text); margin-bottom: 12px;">🛡️ Security Deposit Details</h4>
-        <div class="grid grid-3">
+        <div class="grid grid-2">
           <div class="form-group">
             <label for="projSdFdrNo">FDR No.</label>
             <input id="projSdFdrNo" type="text" [(ngModel)]="projectData.sdFdrNo" placeholder="45970300031803">
           </div>
           <div class="form-group">
             <label for="projSecurityDepositAmount">SD Amt in Rs.</label>
-            <input id="projSecurityDepositAmount" type="number" [(ngModel)]="projectData.securityDepositAmount" placeholder="1449000.00">
-          </div>
-          <div class="form-group">
-            <label for="projSdRabDeduction">SD RAB Deduction</label>
-            <input id="projSdRabDeduction" type="number" [(ngModel)]="projectData.sdRabDeduction" placeholder="SD RAB Deduction">
-          </div>
-        </div>
-        <div class="grid grid-2" style="margin-top: 12px;">
-          <div class="form-group">
-            <label for="projSdRabReturnAmount">SD RAB Return Amount</label>
-            <input id="projSdRabReturnAmount" type="number" [(ngModel)]="projectData.sdRabReturnAmount" placeholder="SD RAB Return">
-          </div>
-          <div class="form-group">
-            <label for="projAdditionalDeduction">Additional Deduction</label>
-            <input id="projAdditionalDeduction" type="text" [(ngModel)]="projectData.additionalDeduction" placeholder="Additional Deduction">
+            <input id="projSecurityDepositAmount" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.securityDepositAmount" placeholder="14,49,000.00">
           </div>
         </div>
       </div>
@@ -1562,17 +1567,7 @@
           <thead>
             <tr>
               <th>Block</th>
-              <th>School ID</th>
               <th>School Name</th>
-              <th class="text-center">Head</th>
-              <th class="text-center">Repair</th>
-              <th class="text-center">ACR</th>
-              <th class="text-center">MDM</th>
-              <th class="text-center">CW</th>
-              <th class="text-center">GTB</th>
-              <th class="text-center">BTB</th>
-              <th class="text-center">CWSN</th>
-              <th class="text-center">Shed</th>
               <th>Time Limit</th>
               <th>Start Date</th>
               <th>Closed Date</th>
@@ -1582,17 +1577,7 @@
           <tbody>
             <tr *ngFor="let loc of projectData.locations; let i = index">
               <td><span class="subsite-truncate" [title]="loc.block || loc.villageName || '-'">{{ loc.block || loc.villageName || '-' }}</span></td>
-              <td>{{ loc.schoolId || '-' }}</td>
               <td><strong class="subsite-truncate" [title]="loc.schoolName || loc.villageName || '-'">{{ loc.schoolName || loc.villageName || '-' }}</strong></td>
-              <td class="text-center">{{ loc.head || '-' }}</td>
-              <td class="text-center">{{ loc.repairing || '-' }}</td>
-              <td class="text-center">{{ loc.newAcr || '-' }}</td>
-              <td class="text-center">{{ loc.newMdmSqm || '-' }}</td>
-              <td class="text-center">{{ loc.newCwRmt || '-' }}</td>
-              <td class="text-center">{{ loc.gtb || '-' }}</td>
-              <td class="text-center">{{ loc.btb || '-' }}</td>
-              <td class="text-center">{{ loc.cwsnToilet || '-' }}</td>
-              <td class="text-center">{{ loc.shed || '-' }}</td>
               <td>
                 <div *ngIf="hasLocationTimeLimits(loc)" style="display: inline-flex; align-items: center; gap: 4px;">
                   <span class="tl-calc-pill tl-pill-sm" [title]="getLocationScopeSummary(loc)">
@@ -1628,7 +1613,7 @@
               </td>
             </tr>
             <tr *ngIf="!projectData.locations || projectData.locations.length === 0">
-              <td colspan="16" class="text-center text-muted" style="padding: 20px;">
+              <td colspan="6" class="text-center text-muted" style="padding: 20px;">
                 No location sub-sites added yet. Click "+ Add Location Sub-Site" to add school/site locations.
               </td>
             </tr>
@@ -1647,11 +1632,11 @@
       <div class="grid grid-3">
         <div class="form-group">
           <label for="projWorkCompletedAmount">Work Completed Amount</label>
-          <input id="projWorkCompletedAmount" type="number" [(ngModel)]="projectData.workCompletedAmount" placeholder="Completed Amount">
+          <input id="projWorkCompletedAmount" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.workCompletedAmount" placeholder="Completed Amount">
         </div>
         <div class="form-group">
           <label for="projPendingWorkAmount">Pending Work Amount</label>
-          <input id="projPendingWorkAmount" type="number" [(ngModel)]="projectData.pendingWorkAmount" placeholder="Pending Amount">
+          <input id="projPendingWorkAmount" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.pendingWorkAmount" placeholder="Pending Amount">
         </div>
         <div class="form-group">
           <label for="projCompletionDateActual">Date of Work Completion</label>
@@ -1727,66 +1712,30 @@
         </div>
         <div class="grid grid-3">
           <div class="form-group">
-            <label for="locBlock">Block / Taluka</label>
-            <input id="locBlock" type="text" [(ngModel)]="editingLocation.block" placeholder="E.g. DWARKA">
+            <label for="locBlock">Block / Taluka <span class="req-star">*</span></label>
+            <input id="locBlock" type="text" [(ngModel)]="editingLocation.block" [class.input-invalid]="locationSaveAttempted && isLocationBlockMissing()" placeholder="E.g. DWARKA">
+            <div *ngIf="locationSaveAttempted && isLocationBlockMissing()" class="field-inline-error">
+              <span>⚠️</span> {{ Constants.MESSAGES.VALIDATION.LOCATION_BLOCK_REQUIRED }}
+            </div>
           </div>
           <div class="form-group">
-            <label for="locSchoolId">School ID</label>
-            <input id="locSchoolId" type="text" [(ngModel)]="editingLocation.schoolId" placeholder="E.g. 24290204001">
+            <label for="locSchoolId">School ID <span class="req-star">*</span></label>
+            <input id="locSchoolId" type="text" [(ngModel)]="editingLocation.schoolId" [class.input-invalid]="locationSaveAttempted && isLocationSchoolIdMissing()" placeholder="E.g. 24290204001">
+            <div *ngIf="locationSaveAttempted && isLocationSchoolIdMissing()" class="field-inline-error">
+              <span>⚠️</span> {{ Constants.MESSAGES.VALIDATION.LOCATION_SCHOOL_ID_REQUIRED }}
+            </div>
           </div>
           <div class="form-group">
-            <label for="locSchoolName">School Name</label>
-            <input id="locSchoolName" type="text" [(ngModel)]="editingLocation.schoolName" placeholder="E.g. SURAJ KARADI TALUKA SHALA">
+            <label for="locSchoolName">School Name <span class="req-star">*</span></label>
+            <input id="locSchoolName" type="text" [(ngModel)]="editingLocation.schoolName" [class.input-invalid]="locationSaveAttempted && isLocationSchoolNameMissing()" placeholder="E.g. SURAJ KARADI TALUKA SHALA">
+            <div *ngIf="locationSaveAttempted && isLocationSchoolNameMissing()" class="field-inline-error">
+              <span>⚠️</span> {{ Constants.MESSAGES.VALIDATION.LOCATION_SCHOOL_NAME_REQUIRED }}
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Section 2: Work Items & Asset Scope -->
-      <div>
-        <div class="modal-section-divider">
-          <i class="fas fa-cubes"></i> Asset Quantities & Work Scope
-        </div>
-        <div class="grid grid-3">
-          <div class="form-group">
-            <label for="locHead">HEAD</label>
-            <input id="locHead" type="text" [(ngModel)]="editingLocation.head" placeholder="E.g. NON-SOE / SOE">
-          </div>
-          <div class="form-group">
-            <label for="locRepairing">REPAIRING</label>
-            <input id="locRepairing" type="text" [(ngModel)]="editingLocation.repairing" placeholder="E.g. YES / NO">
-          </div>
-          <div class="form-group">
-            <label for="locNewAcr">NEW ACR</label>
-            <input id="locNewAcr" type="text" [(ngModel)]="editingLocation.newAcr" placeholder="E.g. 5">
-          </div>
-          <div class="form-group">
-            <label for="locNewMdmSqm">NEW MDM (SQM)</label>
-            <input id="locNewMdmSqm" type="text" [(ngModel)]="editingLocation.newMdmSqm" placeholder="E.g. 0">
-          </div>
-          <div class="form-group">
-            <label for="locNewCwRmt">NEW CW (RMT)</label>
-            <input id="locNewCwRmt" type="text" [(ngModel)]="editingLocation.newCwRmt" placeholder="E.g. 0">
-          </div>
-          <div class="form-group">
-            <label for="locGtb">GTB</label>
-            <input id="locGtb" type="text" [(ngModel)]="editingLocation.gtb" placeholder="E.g. 0">
-          </div>
-          <div class="form-group">
-            <label for="locBtb">BTB</label>
-            <input id="locBtb" type="text" [(ngModel)]="editingLocation.btb" placeholder="E.g. 2+4">
-          </div>
-          <div class="form-group">
-            <label for="locCwsnToilet">CWSN TOILET</label>
-            <input id="locCwsnToilet" type="text" [(ngModel)]="editingLocation.cwsnToilet" placeholder="E.g. 0">
-          </div>
-          <div class="form-group">
-            <label for="locShed">SHED</label>
-            <input id="locShed" type="text" [(ngModel)]="editingLocation.shed" placeholder="E.g. 0">
-          </div>
-        </div>
-      </div>
-
-      <!-- Section 3: Timeline & Work Status -->
+      <!-- Section 2: Timeline & Work Status -->
       <div>
         <div class="modal-section-divider">
           <i class="fas fa-calendar-alt"></i> Timeline & Site Status

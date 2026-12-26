@@ -91,6 +91,12 @@ All backend runtime and configurable values are defined in `Backend/src/main/res
 | `jwt.secret` / `jwt.expiration` | `JWT_SECRET` / `JWT_EXPIRATION` | JWT signing key and TTL (default 24h) |
 | `server.port` / `server.address` | `PORT` | `8081` local / `8080` Render Docker |
 | `app.messages.error.unauthorized` | — | JSON message returned on HTTP `401` |
+| `app.messages.validation.department-required` | — | Validation error when saving a project without Department Name |
+| `app.messages.validation.tender-id-required` | — | Validation error when saving a project without Tender ID |
+| `app.messages.validation.tender-id-duplicate` | — | Validation error when Tender ID already exists (`%s` format) |
+| `app.messages.validation.location-block-required` | — | Validation error when saving a sub-site without Block / Taluka |
+| `app.messages.validation.location-school-id-required` | — | Validation error when saving a sub-site without School ID |
+| `app.messages.validation.location-school-name-required` | — | Validation error when saving a sub-site without School Name |
 | `file.upload-dir` | `FILE_UPLOAD_DIR` | Local project document upload directory (`uploads/documents`) |
 | `file.ra-bill-upload-dir` | — | Local RA bill copy upload directory (`uploads/ra-bills`, default in `RaBillService`) |
 | `aws.s3.enabled` / `endpoint` / `access-key` / `secret-key` / `region` / `bucket` | `AWS_S3_*`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Neon S3-compatible object storage |
@@ -207,7 +213,6 @@ All authenticated routes use `authGuard`.
 | `/approvals` | `ApprovalsComponent` | Projects |
 | `/eot` | `EotComponent` | Projects |
 | `/daily-tasks` | `DailyTasksComponent` | Field |
-| `/payments` | `PaymentsComponent` | Finance |
 | `/completion` | `CompletionComponent` | Finance |
 | `/admin/users` | `UserManagementComponent` | Admin & Audit |
 | `/admin/roles` | `RoleManagementComponent` | Admin & Audit |
@@ -217,7 +222,7 @@ All authenticated routes use `authGuard`.
 
 Default route `""` and wildcard `**` redirect to `/dashboard`.
 
-*(Removed modules: `Site Visits` (`/visits`), `Hindrance` (`/hindrance`), and `Material & Quality` (`/materials`) were removed from the sidebar, routes, and component folders.)*
+*(Removed modules: `Site Visits` (`/visits`), `Hindrance` (`/hindrance`), `Material & Quality` (`/materials`), and `Payments` (`/payments`) were removed from the sidebar, routes, and component folders.)*
 
 ### 5.3 Services & Interceptors
 
@@ -233,17 +238,29 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
 
 ## 6. Key Business Rules & Workflows
 
-1. **Tender Cost & `+/-` Above/Below % Calculation (`ProjectsComponent`)**:
+1. **Tender Header Minimum Save Requirements (`ProjectsComponent` & `ProjectController`)**:
+   - Minimum required fields to save a project (create or update) are **Department Name** and **Tender ID** (unique numeric ID), matching DB `NOT NULL` constraints (`v26`).
+   - Frontend enforces this before calling the API, focuses Step 1, highlights missing fields inline, marks the Step 1 pill red, and displays toast messages from `Constants.MESSAGES.VALIDATION`.
+   - Backend validates both fields in `ProjectController.validateProjectHeader(...)` using messages from `application.properties` (`app.messages.validation.*`), returning HTTP `400 Bad Request`.
+2. **Indian Number Formatting (`en-IN`)**:
+   - `app.config.ts` registers Angular `en-IN` locale (`LOCALE_ID = Constants.APP.LOCALE`), so every `number` and `currency` pipe displays Indian comma grouping (e.g., `2,79,80,700.00`, `1,00,000`).
+   - Standalone directive `IndianNumberDirective` (`appIndianNumber`, `Frontend/src/app/directives/indian-number.directive.ts`) formats monetary inputs in Indian format on load/blur/programmatic update while keeping raw editing on focus and numeric `ngModel` values (applied across `ProjectsComponent` form & filter inputs, `RaBillChecklistModalComponent`, and `ApprovalsComponent`).
+3. **Tender Cost & `+/-` Above/Below % Calculation (`ProjectsComponent`)**:
    - **Tendered Cost (After Negotiation)** is allowed to be **above**, **below**, or **equal to** **Estimated Tender Cost (EST. COST)** — saving is **not** blocked when negotiated cost exceeds estimate or when estimated cost is `₹0`.
    - Changing **Rate / Above Below % (`+/-`)** recalculates `tenderedCost = estimatedTenderCost * (1 + pct / 100)` (empty/NaN guards prevent unintended overwrites).
    - Changing **Estimated Tender Cost** or **Tendered Cost** recalculates `aboveBelowPercentage = ((tenderedCost - estimatedTenderCost) / estimatedTenderCost) * 100` (rounded to 2 decimals).
-   - Status pills/banners display **Above Estimate** (amber, non-blocking), **Below Estimate** (green), **At Par** (green/blue), or **Estimated Cost Not Set** (amber info).
+   - Rate color convention (consistent across both Projects list table and Step 2 form): **Above Estimate** = **Green** (`field-success-pill`, `cost-alert-success`, `variance-above`), **Below Estimate** = **Yellow/Amber** (`field-warning-pill`, `cost-alert-warning`, `variance-below`), **At Par** = **Blue/Neutral**, **Estimated Cost Not Set** = **Amber info**.
    - In `saveProject()`, read-only `raBills` and `approvals` collections are stripped from the payload; backend error messages surface via `KrsService`'s toast.
-2. **Sub-Location Time Limits & MAX Rule**:
+2. **Sub-Location Time Limits, Validation & MAX Rule**:
+   - In the Add/Edit Location Sub-Site modal, **Block / Taluka**, **School ID**, and **School Name** are mandatory; the **Asset Quantities & Work Scope** section has been removed.
+   - Step 4 sub-sites table displays only `Block`, `School Name`, `Time Limit`, `Start Date`, `Closed Date`, `Actions`. (Project Detail Locations tab also omits `Head`.)
    - Each `ProjectLocation` can define multiple `ProjectTimeLimit` items (`scope`, `duration`, `unit`), start date, and auto-calculated closed date.
    - Overall project time limit and target completion date roll up using the maximum sub-site timeline.
 3. **RA Bill Pre-Audit Checklist**:
    - Uses `tenderedCost` (falling back to `estimatedTenderCost`) as the base contract cost (`Cost of W.O.`).
+   - When creating a new RA Bill, if `project.workCompletedAmount > 0` and `grossBillAmount` is unset, `grossBillAmount` pre-fills from `workCompletedAmount` and auto-calculates GST/deductions/net payment.
+   - On **Final Bill** (`isFinalBill = true`), the **Withheld** row is hidden, `withheldAmount` is set to `0` and excluded from deductions (while **Withheld Release** remains shown).
+   - Remarks label is simplified to **Remarks** (both in the modal and print view).
    - Enforces Gross Bill Amount > 0, valid base contract cost > 0, Security Deposit ≤ contract cost, and cumulative billed amount ≤ contract cost.
    - Default percentage rates (`CGST`, `SGST`, `RM`, `TDS`, `Labour Cess`, `CGST TDS`, `SGST TDS`) persist in `ra_bill_rate_settings`.
 4. **Master Data Normalization**:
@@ -272,6 +289,19 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
 ## 8. Recent Updates Log
 
 - **2026-12-26:**
+  - Enforced minimum **Step 1: Tender Header** save requirements (**Department Name** and **Tender ID**) on both frontend (`projects.component.{ts,html,css}`, `constant.ts`) and backend (`ProjectController.java`, `application.properties`).
+  - Audit & hardening pass:
+    - Fixed RA Bill `grossBillAmount` pre-fill so 2nd+ RA bills subtract `amountPaidUptoPreviousBills` instead of duplicating `workCompletedAmount`, ran `ensureDefaultRateValues()` before `recalculateFromGross()`, and recalculated when default rates load.
+    - Enforced `withheldAmount = 0` on Final Bill both in `RaBillService.applyChecklistFields(...)` and when initializing an existing Final Bill in `RaBillChecklistModalComponent`.
+    - Added backend validation for mandatory sub-site **Block / Taluka**, **School ID**, and **School Name** in `ProjectController.addLocation` / `updateLocation` using `application.properties` messages (`app.messages.validation.location-*`).
+  - Removed **SD RAB Deduction**, **SD RAB Return Amount**, and **Additional Deduction** inputs from Project Step 3 Security Deposit Details.
+  - Simplified **Add/Edit Location Sub-Site** modal (removed Asset Quantities & Work Scope; made **Block**, **School ID**, and **School Name** mandatory) and cleaned up unnecessary table columns in Step 4 and Project Detail Locations tab.
+  - Updated **RA Bill Checklist modal**: pre-fills **Gross Bill Amount** from `project.workCompletedAmount` on create, hides/zeros **Withheld** on Final Bill (retaining **Withheld Release**), and renamed **Pre Audit remarks** to **Remarks** (modal + print view).
+  - Updated **Dashboard** to display **Package No.** (with fallbacks) instead of project name in Time Limit cards, table, and alerts.
+  - Removed **Payments** tab (`/payments`) from sidebar, routes, and deleted `components/payments`.
+  - Extended Indian number formatting (`appIndianNumber` + `en-IN` grouping) to all remaining amount inputs/displays: Projects cost range filters, all 12 RA Bill Checklist modal monetary inputs, Approvals excess amount input, and Dashboard fallback amount.
+  - Enabled global **Indian number formatting (`en-IN`)** in `app.config.ts` and added reusable `IndianNumberDirective` (`appIndianNumber`) for monetary inputs in `ProjectsComponent`.
+  - Reversed **Above / Below rate colors** so **Above Estimate** is **Green** and **Below Estimate** is **Yellow/Amber** consistently across Step 2 pills/banners and the Projects table variance badge.
   - Updated `Backend/Dockerfile` to use Google's GCS Maven Central mirror (avoiding HTTP `429 Too Many Requests` on Render) and added a separate `pom.xml` dependency-caching layer before copying `Backend/src`.
   - Fixed Jackson `3.1.5` deserialization failure on RA Bill save and Project Tender save (`Project.java`, `RaBill.java`, `Approval.java`, payload cleanup in `projects.component.ts` & `ra-bill-checklist-modal.component.ts`).
   - Added `@Transactional` and lazy association initialization on `ProjectController.createProject` and `updateProject` to prevent `LazyInitializationException` under `open-in-view=false`.

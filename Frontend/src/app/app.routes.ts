@@ -5,7 +5,6 @@ import { ProjectsComponent } from './components/projects/projects.component';
 import { RaBillsComponent } from './components/ra-bills/ra-bills.component';
 import { ApprovalsComponent } from './components/approvals/approvals.component';
 import { EotComponent } from './components/eot/eot.component';
-import { PaymentsComponent } from './components/payments/payments.component';
 import { CompletionComponent } from './components/completion/completion.component';
 import { UserManagementComponent } from './components/admin/user-management/user-management.component';
 import { RoleManagementComponent } from './components/admin/role-management/role-management.component';
@@ -23,7 +22,6 @@ export const routes: Routes = [
   { path: 'ra-bills', component: RaBillsComponent, canActivate: [authGuard] },
   { path: 'approvals', component: ApprovalsComponent, canActivate: [authGuard] },
   { path: 'eot', component: EotComponent, canActivate: [authGuard] },
-  { path: 'payments', component: PaymentsComponent, canActivate: [authGuard] },
   { path: 'completion', component: CompletionComponent, canActivate: [authGuard] },
   { path: 'admin/users', component: UserManagementComponent, canActivate: [authGuard] },
   { path: 'admin/roles', component: RoleManagementComponent, canActivate: [authGuard] },

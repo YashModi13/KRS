@@ -125,7 +125,7 @@
               <td class="col-lbl"><label for="rabSdAmt">Security Deposit Amount</label></td>
               <td class="col-colon">:</td>
               <td class="col-val">
-                <input id="rabSdAmt" type="number" min="0" max="9999999999999999" class="rab-cell-input rab-num strong"
+                <input id="rabSdAmt" type="text" inputmode="decimal" appIndianNumber class="rab-cell-input rab-num strong"
                   [class.rab-input-invalid]="isSecurityDepositInvalid"
                   [(ngModel)]="form.securityDepositAmountSnapshot" [disabled]="isReadOnly" placeholder="0.00">
               </td>
@@ -241,7 +241,7 @@
               <td class="col-lbl"><label for="rabGross"><strong>Gross Bill Amount Rs.</strong></label></td>
               <td class="col-colon">:</td>
               <td class="col-val">
-                <input id="rabGross" type="number" min="0" max="9999999999999999" class="rab-cell-input rab-num strong"
+                <input id="rabGross" type="text" inputmode="decimal" appIndianNumber class="rab-cell-input rab-num strong"
                   [class.rab-input-invalid]="isGrossAmountInvalid || (isOverProjectCost && (form.grossBillAmount || 0) > 0)"
                   [(ngModel)]="form.grossBillAmount" (ngModelChange)="recalculateFromGross()" [disabled]="isReadOnly" placeholder="Enter gross amount">
               </td>
@@ -258,7 +258,7 @@
               </td>
               <td class="col-colon">:</td>
               <td class="col-val">
-                <input id="rabCgst9" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.cgst9Percent" [disabled]="isReadOnly">
+                <input id="rabCgst9" type="text" inputmode="decimal" appIndianNumber class="rab-cell-input rab-num" [(ngModel)]="form.cgst9Percent" [disabled]="isReadOnly">
               </td>
             </tr>
             <tr>
@@ -273,7 +273,7 @@
               </td>
               <td class="col-colon">:</td>
               <td class="col-val">
-                <input id="rabSgst9" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.sgst9Percent" [disabled]="isReadOnly">
+                <input id="rabSgst9" type="text" inputmode="decimal" appIndianNumber class="rab-cell-input rab-num" [(ngModel)]="form.sgst9Percent" [disabled]="isReadOnly">
               </td>
             </tr>
             <tr class="rab-highlight-row">
@@ -300,7 +300,7 @@
               </td>
               <td class="col-colon"></td>
               <td class="col-val">
-                <input id="rabRm5" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.rm5Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
+                <input id="rabRm5" type="text" inputmode="decimal" appIndianNumber class="rab-cell-input rab-num" [(ngModel)]="form.rm5Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
               </td>
             </tr>
             <tr>
@@ -315,7 +315,7 @@
               </td>
               <td class="col-colon"></td>
               <td class="col-val">
-                <input id="rabTds2" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.tds2Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
+                <input id="rabTds2" type="text" inputmode="decimal" appIndianNumber class="rab-cell-input rab-num" [(ngModel)]="form.tds2Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
               </td>
             </tr>
             <tr>
@@ -330,7 +330,7 @@
               </td>
               <td class="col-colon"></td>
               <td class="col-val">
-                <input id="rabCess1" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.labourCess1Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
+                <input id="rabCess1" type="text" inputmode="decimal" appIndianNumber class="rab-cell-input rab-num" [(ngModel)]="form.labourCess1Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
               </td>
             </tr>
             <tr>
@@ -345,7 +345,7 @@
               </td>
               <td class="col-colon"></td>
               <td class="col-val">
-                <input id="rabCgst1" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.cgst1Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
+                <input id="rabCgst1" type="text" inputmode="decimal" appIndianNumber class="rab-cell-input rab-num" [(ngModel)]="form.cgst1Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
               </td>
             </tr>
             <tr>
@@ -360,15 +360,15 @@
               </td>
               <td class="col-colon"></td>
               <td class="col-val">
-                <input id="rabSgst1" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.sgst1Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
+                <input id="rabSgst1" type="text" inputmode="decimal" appIndianNumber class="rab-cell-input rab-num" [(ngModel)]="form.sgst1Percent" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
               </td>
             </tr>
-            <tr>
+            <tr *ngIf="!form.isFinalBill">
               <td class="col-sr"></td>
               <td class="col-lbl"><label for="rabWithheld">Withheld</label></td>
               <td class="col-colon"></td>
               <td class="col-val">
-                <input id="rabWithheld" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.withheldAmount" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
+                <input id="rabWithheld" type="text" inputmode="decimal" appIndianNumber class="rab-cell-input rab-num" [(ngModel)]="form.withheldAmount" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
               </td>
             </tr>
             <tr>
@@ -376,7 +376,7 @@
               <td class="col-lbl"><label for="rabLd">Liquidity Damage</label></td>
               <td class="col-colon">:</td>
               <td class="col-val">
-                <input id="rabLd" type="number" class="rab-cell-input rab-num" [(ngModel)]="form.liquidityDamage" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
+                <input id="rabLd" type="text" inputmode="decimal" appIndianNumber class="rab-cell-input rab-num" [(ngModel)]="form.liquidityDamage" (ngModelChange)="recalculateNetPaymentOnly()" [disabled]="isReadOnly">
               </td>
             </tr>
             <tr class="rab-net-payment-row">
@@ -393,15 +393,15 @@
               </td>
               <td class="col-colon"></td>
               <td class="col-val">
-                <input id="rabWithheldRelease" type="number" class="rab-cell-input rab-num strong" [(ngModel)]="form.withheldRelease" [disabled]="isReadOnly">
+                <input id="rabWithheldRelease" type="text" inputmode="decimal" appIndianNumber class="rab-cell-input rab-num strong" [(ngModel)]="form.withheldRelease" [disabled]="isReadOnly">
               </td>
             </tr>
             <tr>
               <td class="col-sr"></td>
-              <td class="col-lbl"><label for="rabRemarks">Pre Audit remarks</label></td>
+              <td class="col-lbl"><label for="rabRemarks">Remarks</label></td>
               <td class="col-colon"></td>
               <td class="col-val">
-                <textarea id="rabRemarks" rows="2" class="rab-cell-input" [(ngModel)]="form.preAuditRemarks" [disabled]="isReadOnly" placeholder="Pre-audit observations or remarks"></textarea>
+                <textarea id="rabRemarks" rows="2" class="rab-cell-input" [(ngModel)]="form.preAuditRemarks" [disabled]="isReadOnly" placeholder="Observations or remarks"></textarea>
               </td>
             </tr>
           </tbody>
