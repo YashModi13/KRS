@@ -13,6 +13,8 @@ export const RestUrl = {
   ROLES: '/roles',
   PERMISSIONS: '/permissions',
   PERMISSIONS_ME: '/permissions/me',
+  ROLES_PERMISSION_SUMMARY: '/permissions/roles/summary',
+  ROLES_PERMISSION_MATRIX: '/permissions/roles/matrix',
   ROLE_PERMISSION_MATRIX: (roleId: number | string) => `/permissions/role/${roleId}/matrix`,
   ROLE_PERMISSIONS: (roleId: number | string) => `/permissions/role/${roleId}`,
   USER_PERMISSION_MATRIX: (userId: number | string) => `/permissions/user/${userId}/matrix`,

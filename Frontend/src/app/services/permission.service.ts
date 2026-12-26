@@ -48,6 +48,43 @@ export interface UserPermissionMatrixResponse {
   permissions: UserMatrixRow[];
 }
 
+export interface RolePermissionSummaryItem {
+  roleId: number;
+  roleName: string;
+  isProtected: boolean;
+  grantedCount: number;
+  totalCount: number;
+  pageCount: number;
+  totalPages: number;
+  pages: string[];
+}
+
+export interface AllRolesPermissionSummaryResponse {
+  totalPermissions: number;
+  totalPages: number;
+  roles: RolePermissionSummaryItem[];
+}
+
+export interface AllRolesHeaderItem {
+  roleId: number;
+  roleName: string;
+  isProtected: boolean;
+  isActive: boolean;
+}
+
+export interface AllRolesMatrixRow {
+  pageActionId: number;
+  pageName: string;
+  routeUrl: string;
+  actionName: string;
+  roleAccess: Record<string, boolean>;
+}
+
+export interface AllRolesPermissionMatrixResponse {
+  roles: AllRolesHeaderItem[];
+  permissions: AllRolesMatrixRow[];
+}
+
 export interface UserOverridePayload {
   pageActionId: number;
   isAllowed: boolean | null;
@@ -160,6 +197,22 @@ export class PermissionService {
 
   getRolePermissionMatrix(roleId: number): Observable<RolePermissionMatrixResponse> {
     return this.krsService.get<RolePermissionMatrixResponse>(RestUrl.ROLE_PERMISSION_MATRIX(roleId));
+  }
+
+  getAllRolesPermissionSummary(): Observable<AllRolesPermissionSummaryResponse> {
+    return this.krsService.get<AllRolesPermissionSummaryResponse>(RestUrl.ROLES_PERMISSION_SUMMARY);
+  }
+
+  getAllRolesPermissionMatrix(): Observable<AllRolesPermissionMatrixResponse> {
+    return this.krsService.get<AllRolesPermissionMatrixResponse>(RestUrl.ROLES_PERMISSION_MATRIX);
+  }
+
+  saveAllRolesPermissionMatrix(rolePermissions: Record<string, number[]>): Observable<AllRolesPermissionMatrixResponse> {
+    return this.krsService.put<AllRolesPermissionMatrixResponse>(
+      RestUrl.ROLES_PERMISSION_MATRIX,
+      rolePermissions,
+      Constants.RBAC.ROLE_SAVED_MSG
+    );
   }
 
   saveRolePermissions(roleId: number, grantedPageActionIds: number[]): Observable<RolePermissionMatrixResponse> {

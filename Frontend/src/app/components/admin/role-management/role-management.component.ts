@@ -2,7 +2,13 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { UserService, Role } from '../../../services/user.service';
-import { PermissionService, RoleMatrixRow } from '../../../services/permission.service';
+import {
+  PermissionService,
+  RoleMatrixRow,
+  RolePermissionSummaryItem,
+  AllRolesHeaderItem,
+  AllRolesMatrixRow
+} from '../../../services/permission.service';
 import { Constants } from '../../../utils/constant';
 import { Subject } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
@@ -58,6 +64,20 @@ export class RoleManagementComponent implements OnInit {
   roleMatrixSaving = false;
   roleMatrixSearch = '';
 
+  // Page view tabs & Inline Role-wise Permissions Overview / Comparison Matrix
+  activeTab: 'roles' | 'matrix' = 'roles';
+  roleSummaryMap: Record<number, RolePermissionSummaryItem> = {};
+  totalSystemPermissions = 0;
+  totalSystemPages = 0;
+
+  compareRoles: AllRolesHeaderItem[] = [];
+  compareRows: AllRolesMatrixRow[] = [];
+  compareOriginalSnapshot = '';
+  compareSearch = '';
+  compareActionFilter = 'ALL';
+  compareLoading = false;
+  compareSaving = false;
+
   constructor(
     private userService: UserService,
     public permissionService: PermissionService
@@ -72,6 +92,134 @@ export class RoleManagementComponent implements OnInit {
     });
 
     this.loadRoles();
+    this.loadRoleSummaries();
+  }
+
+  switchTab(tab: 'roles' | 'matrix') {
+    this.activeTab = tab;
+    if (tab === 'matrix') {
+      this.loadCompareMatrix();
+    } else {
+      this.loadRoleSummaries();
+    }
+  }
+
+  loadRoleSummaries() {
+    this.permissionService.getAllRolesPermissionSummary().subscribe({
+      next: res => {
+        this.totalSystemPermissions = res.totalPermissions || 0;
+        this.totalSystemPages = res.totalPages || 0;
+        const map: Record<number, RolePermissionSummaryItem> = {};
+        for (const item of res.roles || []) {
+          map[item.roleId] = item;
+        }
+        this.roleSummaryMap = map;
+      }
+    });
+  }
+
+  getRoleSummary(role: Role): RolePermissionSummaryItem | null {
+    if (!role.id) return null;
+    return this.roleSummaryMap[role.id] || null;
+  }
+
+  getPageLabel(pageName: string): string {
+    return Constants.RBAC.PAGE_LABELS[pageName] || pageName;
+  }
+
+  loadCompareMatrix() {
+    this.compareLoading = true;
+    this.permissionService.getAllRolesPermissionMatrix().subscribe({
+      next: res => {
+        this.compareRoles = res.roles || [];
+        this.compareRows = (res.permissions || []).map(row => ({
+          ...row,
+          roleAccess: { ...row.roleAccess }
+        }));
+        this.compareOriginalSnapshot = this.buildCompareSnapshot();
+        this.compareLoading = false;
+      },
+      error: () => {
+        this.compareLoading = false;
+      }
+    });
+  }
+
+  private buildCompareSnapshot(): string {
+    return JSON.stringify(this.compareRows.map(r => [r.pageActionId, r.roleAccess]));
+  }
+
+  get compareHasUnsavedChanges(): boolean {
+    return this.compareRows.length > 0 && this.buildCompareSnapshot() !== this.compareOriginalSnapshot;
+  }
+
+  get filteredCompareRows(): AllRolesMatrixRow[] {
+    const q = this.compareSearch.trim().toLowerCase();
+    const action = this.compareActionFilter;
+    return this.compareRows.filter(row => {
+      const label = this.getPageLabel(row.pageName).toLowerCase();
+      const matchText = !q
+        || label.includes(q)
+        || row.pageName.toLowerCase().includes(q)
+        || (row.routeUrl || '').toLowerCase().includes(q)
+        || row.actionName.toLowerCase().includes(q);
+      const matchAction = action === 'ALL' || row.actionName.toUpperCase() === action;
+      return matchText && matchAction;
+    });
+  }
+
+  isCompareChecked(row: AllRolesMatrixRow, roleId: number): boolean {
+    return row.roleAccess[String(roleId)] === true;
+  }
+
+  toggleCompareCell(row: AllRolesMatrixRow, role: AllRolesHeaderItem) {
+    if (role.isProtected || !this.permissionService.can(this.PAGE_KEY, this.ACTION.EDIT)) {
+      return;
+    }
+    const key = String(role.roleId);
+    row.roleAccess[key] = !row.roleAccess[key];
+  }
+
+  getCompareRoleGrantedCount(roleId: number): number {
+    const key = String(roleId);
+    return this.compareRows.filter(row => row.roleAccess[key] === true).length;
+  }
+
+  resetCompareChanges() {
+    this.loadCompareMatrix();
+  }
+
+  saveCompareMatrix() {
+    if (!this.permissionService.can(this.PAGE_KEY, this.ACTION.EDIT) || this.compareSaving) {
+      return;
+    }
+    const payload: Record<string, number[]> = {};
+    for (const role of this.compareRoles) {
+      if (role.isProtected) {
+        continue;
+      }
+      const key = String(role.roleId);
+      payload[key] = this.compareRows
+        .filter(row => row.roleAccess[key] === true)
+        .map(row => row.pageActionId);
+    }
+    this.compareSaving = true;
+    this.permissionService.saveAllRolesPermissionMatrix(payload).subscribe({
+      next: res => {
+        this.compareRoles = res.roles || [];
+        this.compareRows = (res.permissions || []).map(row => ({
+          ...row,
+          roleAccess: { ...row.roleAccess }
+        }));
+        this.compareOriginalSnapshot = this.buildCompareSnapshot();
+        this.compareSaving = false;
+        this.loadRoleSummaries();
+        this.permissionService.loadMyPermissions(true).subscribe();
+      },
+      error: () => {
+        this.compareSaving = false;
+      }
+    });
   }
 
   onFilterChange() {
@@ -171,6 +319,7 @@ export class RoleManagementComponent implements OnInit {
         this.sortDirection = 'asc';
         this.offset = 0;
         this.loadRoles();
+        this.loadRoleSummaries();
         this.editingRole = null;
       });
     } else if (this.editingRole.id) {
@@ -287,6 +436,10 @@ export class RoleManagementComponent implements OnInit {
     this.permissionService.saveRolePermissions(this.permissionRole.id, grantedIds).subscribe({
       next: () => {
         this.roleMatrixSaving = false;
+        this.loadRoleSummaries();
+        if (this.activeTab === 'matrix') {
+          this.loadCompareMatrix();
+        }
         this.permissionService.loadMyPermissions(true).subscribe();
         this.closePermissionsModal();
       },

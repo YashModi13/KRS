@@ -121,6 +121,154 @@ public class PermissionService {
     }
 
     @Transactional(readOnly = true)
+    public Map<String, Object> getAllRolesPermissionSummary() {
+        List<PageActionMapping> activeMappings = getSortedActiveMappings();
+        Set<String> allPages = new HashSet<>();
+        for (PageActionMapping pam : activeMappings) {
+            allPages.add(pam.getPage().getPageName());
+        }
+
+        List<Role> roles = roleRepository.findAll();
+        roles.sort(Comparator.comparing(r -> r.getName() == null ? "" : r.getName(), String.CASE_INSENSITIVE_ORDER));
+
+        List<Map<String, Object>> roleSummaries = new ArrayList<>();
+        for (Role role : roles) {
+            roleSummaries.add(buildSingleRoleSummary(role, activeMappings, allPages.size()));
+        }
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("totalPermissions", activeMappings.size());
+        response.put("totalPages", allPages.size());
+        response.put("roles", roleSummaries);
+        return response;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getAllRolesPermissionMatrix() {
+        return getAllRolesPermissionMatrixInternal();
+    }
+
+    @Transactional
+    public Map<String, Object> saveAllRolesPermissionMatrix(Map<String, List<Long>> rolePermissions) {
+        if (rolePermissions != null) {
+            List<PageActionMapping> activeMappings = pageActionRepo.findByIsActiveTrue();
+            for (Map.Entry<String, List<Long>> entry : rolePermissions.entrySet()) {
+                applyBulkRolePermissions(entry.getKey(), entry.getValue(), activeMappings);
+            }
+        }
+        return getAllRolesPermissionMatrixInternal();
+    }
+
+    private Map<String, Object> buildSingleRoleSummary(
+            Role role,
+            List<PageActionMapping> activeMappings,
+            int totalPageCount
+    ) {
+        boolean protectedRole = isSuperAdminRole(role);
+        Set<Long> grantedIds = collectRoleGrantedIds(role.getId());
+        int grantedCount = 0;
+        List<String> viewPages = new ArrayList<>();
+
+        for (PageActionMapping pam : activeMappings) {
+            boolean allowed = protectedRole || grantedIds.contains(pam.getId());
+            if (!allowed) {
+                continue;
+            }
+            grantedCount++;
+            String actionName = pam.getAction().getActionName();
+            String pageName = pam.getPage().getPageName();
+            if ("VIEW".equalsIgnoreCase(actionName) && !viewPages.contains(pageName)) {
+                viewPages.add(pageName);
+            }
+        }
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("roleId", role.getId());
+        summary.put("roleName", role.getName());
+        summary.put("isProtected", protectedRole);
+        summary.put("grantedCount", grantedCount);
+        summary.put("totalCount", activeMappings.size());
+        summary.put("pageCount", viewPages.size());
+        summary.put("totalPages", totalPageCount);
+        summary.put("pages", viewPages);
+        return summary;
+    }
+
+    private Map<String, Object> buildAllRolesMatrixRow(
+            PageActionMapping pam,
+            List<Role> roles,
+            Map<Long, Set<Long>> grantedByRole
+    ) {
+        Map<String, Boolean> roleAccess = new LinkedHashMap<>();
+        for (Role role : roles) {
+            boolean allowed = isSuperAdminRole(role)
+                    || grantedByRole.getOrDefault(role.getId(), Set.of()).contains(pam.getId());
+            roleAccess.put(String.valueOf(role.getId()), allowed);
+        }
+
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("pageActionId", pam.getId());
+        row.put("pageName", pam.getPage().getPageName());
+        row.put("routeUrl", pam.getPage().getRouteUrl());
+        row.put("actionName", pam.getAction().getActionName());
+        row.put("roleAccess", roleAccess);
+        return row;
+    }
+
+    private void applyBulkRolePermissions(
+            String rawRoleId,
+            List<Long> grantedPageActionIds,
+            List<PageActionMapping> activeMappings
+    ) {
+        Long roleId;
+        try {
+            roleId = Long.parseLong(rawRoleId);
+        } catch (NumberFormatException ignored) {
+            // Skip invalid non-numeric role keys in bulk matrix payload
+            return;
+        }
+        Optional<Role> roleOpt = roleRepository.findById(roleId);
+        if (roleOpt.isEmpty() || isSuperAdminRole(roleOpt.get())) {
+            return;
+        }
+        Role role = roleOpt.get();
+        Set<Long> grantedSet = grantedPageActionIds == null
+                ? new HashSet<>()
+                : new HashSet<>(grantedPageActionIds);
+        for (PageActionMapping pam : activeMappings) {
+            upsertRoleMapping(role, pam, grantedSet.contains(pam.getId()));
+        }
+    }
+
+    private Map<String, Object> getAllRolesPermissionMatrixInternal() {
+        List<PageActionMapping> activeMappings = getSortedActiveMappings();
+        List<Role> roles = roleRepository.findAll();
+        roles.sort(Comparator.comparing(r -> r.getName() == null ? "" : r.getName(), String.CASE_INSENSITIVE_ORDER));
+
+        Map<Long, Set<Long>> grantedByRole = new HashMap<>();
+        List<Map<String, Object>> roleHeaders = new ArrayList<>();
+        for (Role role : roles) {
+            grantedByRole.put(role.getId(), collectRoleGrantedIds(role.getId()));
+            Map<String, Object> header = new LinkedHashMap<>();
+            header.put("roleId", role.getId());
+            header.put("roleName", role.getName());
+            header.put("isProtected", isSuperAdminRole(role));
+            header.put("isActive", Boolean.TRUE.equals(role.getIsActive()));
+            roleHeaders.add(header);
+        }
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (PageActionMapping pam : activeMappings) {
+            rows.add(buildAllRolesMatrixRow(pam, roles, grantedByRole));
+        }
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("roles", roleHeaders);
+        response.put("permissions", rows);
+        return response;
+    }
+
+    @Transactional(readOnly = true)
     public Map<String, Object> getPermissionMatrixForRole(Long roleId) {
         Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new IllegalArgumentException(roleNotFoundMsg));

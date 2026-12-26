@@ -42,6 +42,30 @@ public class PermissionController {
         return ResponseEntity.ok(permissionService.getUserPermissions(userId));
     }
 
+    @GetMapping("/roles/summary")
+    @PreAuthorize("@rbac.can('ROLE_MANAGEMENT', 'VIEW')")
+    public ResponseEntity<Map<String, Object>> getAllRolesPermissionSummary() {
+        return ResponseEntity.ok(permissionService.getAllRolesPermissionSummary());
+    }
+
+    @GetMapping("/roles/matrix")
+    @PreAuthorize("@rbac.can('ROLE_MANAGEMENT', 'VIEW')")
+    public ResponseEntity<Map<String, Object>> getAllRolesPermissionMatrix() {
+        return ResponseEntity.ok(permissionService.getAllRolesPermissionMatrix());
+    }
+
+    @PutMapping("/roles/matrix")
+    @PreAuthorize("@rbac.can('ROLE_MANAGEMENT', 'EDIT')")
+    public ResponseEntity<Object> saveAllRolesPermissionMatrix(
+            @RequestBody Map<String, List<Long>> rolePermissions
+    ) {
+        try {
+            return ResponseEntity.ok(permissionService.saveAllRolesPermissionMatrix(rolePermissions));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
     @GetMapping("/role/{roleId}/matrix")
     @PreAuthorize("@rbac.can('ROLE_MANAGEMENT', 'VIEW')")
     public ResponseEntity<Object> getRolePermissionMatrix(@PathVariable Long roleId) {
