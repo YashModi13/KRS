@@ -7,6 +7,7 @@ import { Project, ProjectService, RaBill } from '../../services/project.service'
 import { RaBillGlobalSummary, RaBillProjectSummary, RaBillService } from '../../services/ra-bill.service';
 import { ToastService } from '../../services/toast.service';
 import { PermissionService } from '../../services/permission.service';
+import { ConfirmDialogService } from '../../services/confirm-dialog.service';
 import { Constants } from '../../utils/constant';
 import { RaBillChecklistModalComponent } from '../shared/ra-bill-checklist-modal/ra-bill-checklist-modal.component';
 
@@ -21,6 +22,7 @@ export class RaBillsComponent implements OnInit {
   private readonly raBillService = inject(RaBillService);
   private readonly projectService = inject(ProjectService);
   private readonly toastService = inject(ToastService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
   readonly permissionService = inject(PermissionService);
   readonly PAGE_KEY = Constants.PAGE_KEYS.RA_BILLS;
   readonly ACTION = Constants.ACTION_KEYS;
@@ -445,14 +447,22 @@ export class RaBillsComponent implements OnInit {
     this.refreshAfterChange();
   }
 
-  deleteBill(bill: RaBill): void {
+  async deleteBill(bill: RaBill): Promise<void> {
     if (!bill.id) return;
-    if (!confirm(`Delete ${bill.raBillNumber || 'this RA Bill'}? Cumulative totals for later bills will recalculate automatically.`)) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: Constants.CONFIRM_DIALOG.DELETE_TITLE,
+      message: `Delete ${bill.raBillNumber || 'this RA Bill'}? Cumulative totals for later bills will recalculate automatically.`,
+      confirmText: 'Delete',
+      variant: 'danger'
+    });
+    if (!confirmed) {
       return;
     }
     this.raBillService.deleteBill(bill.id).subscribe({
       next: () => this.refreshAfterChange(),
-      error: () => this.toastService.error('Failed to delete RA bill')
+      error: () => {
+        // Error toast already shown by KrsService
+      }
     });
   }
 

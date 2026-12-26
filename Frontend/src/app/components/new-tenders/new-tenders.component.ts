@@ -6,6 +6,7 @@ import { NewTender, NewTenderService, NewTenderSummary } from '../../services/ne
 import { MasterDataService, DepartmentMaster, RefPersonMaster, RelatedToMaster } from '../../services/master-data.service';
 import { PermissionService } from '../../services/permission.service';
 import { ToastService } from '../../services/toast.service';
+import { ConfirmDialogService } from '../../services/confirm-dialog.service';
 import { IndianNumberDirective } from '../../directives/indian-number.directive';
 import { Constants } from '../../utils/constant';
 
@@ -20,6 +21,7 @@ export class NewTendersComponent implements OnInit {
   private readonly newTenderService = inject(NewTenderService);
   private readonly masterDataService = inject(MasterDataService);
   private readonly toastService = inject(ToastService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly router = inject(Router);
   readonly permissionService = inject(PermissionService);
 
@@ -212,9 +214,15 @@ export class NewTendersComponent implements OnInit {
     });
   }
 
-  awardAndMove(tender: NewTender): void {
+  async awardAndMove(tender: NewTender): Promise<void> {
     if (!tender.id || tender.awardedProjectId) return;
-    if (!confirm(`Mark Tender #${tender.tenderId} as Awarded and move all its data to Projects?`)) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: Constants.CONFIRM_DIALOG.AWARD_TITLE,
+      message: `Mark Tender #${tender.tenderId} as Awarded and move all its data to Projects?`,
+      confirmText: 'Award & Move',
+      variant: 'primary'
+    });
+    if (!confirmed) {
       return;
     }
     this.newTenderService.awardAndMove(tender.id).subscribe({
@@ -224,9 +232,15 @@ export class NewTendersComponent implements OnInit {
     });
   }
 
-  deleteTender(tender: NewTender): void {
+  async deleteTender(tender: NewTender): Promise<void> {
     if (!tender.id) return;
-    if (!confirm(`Delete Tender #${tender.tenderId}?`)) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: Constants.CONFIRM_DIALOG.DELETE_TITLE,
+      message: `Delete Tender #${tender.tenderId}?`,
+      confirmText: 'Delete',
+      variant: 'danger'
+    });
+    if (!confirmed) {
       return;
     }
     this.newTenderService.delete(tender.id).subscribe({

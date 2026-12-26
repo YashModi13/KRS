@@ -12,6 +12,7 @@ import { debounceTime } from 'rxjs/operators';
 
 import { ToastService } from '../../services/toast.service';
 import { PermissionService } from '../../services/permission.service';
+import { ConfirmDialogService } from '../../services/confirm-dialog.service';
 import { IndianNumberDirective } from '../../directives/indian-number.directive';
 
 export type { TimeLimitUnit };
@@ -30,6 +31,7 @@ export class ProjectsComponent implements OnInit {
   readonly masterDataService = inject(MasterDataService);
   readonly toastService = inject(ToastService);
   readonly permissionService = inject(PermissionService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
   readonly Constants = Constants;
   readonly PAGE_KEY = Constants.PAGE_KEYS.PROJECTS;
   readonly RA_BILLS_PAGE = Constants.PAGE_KEYS.RA_BILLS;
@@ -417,7 +419,7 @@ export class ProjectsComponent implements OnInit {
     if (type === 'excel') {
       this.exportExcel();
     } else {
-      alert(`Exporting data to ${type.toUpperCase()}... (Preparing file export from database)`);
+      this.toastService.info(`Exporting data to ${type.toUpperCase()}... (Preparing file export from database)`);
     }
   }
 
@@ -841,10 +843,16 @@ export class ProjectsComponent implements OnInit {
     });
   }
 
-  deleteDocument(docId: number | undefined, event: Event) {
+  async deleteDocument(docId: number | undefined, event: Event) {
     event.stopPropagation();
     if (!docId) return;
-    if (confirm('Are you sure you want to delete this document?')) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: Constants.CONFIRM_DIALOG.DELETE_TITLE,
+      message: 'Are you sure you want to delete this document?',
+      confirmText: 'Delete',
+      variant: 'danger'
+    });
+    if (confirmed) {
       this.projectService.deleteProjectDocument(docId).subscribe({
         next: () => {
           if (this.selectedProject?.id) {
@@ -940,9 +948,15 @@ export class ProjectsComponent implements OnInit {
     }
   }
 
-  deleteRaBillRecord(bill: RaBill): void {
+  async deleteRaBillRecord(bill: RaBill): Promise<void> {
     if (!bill.id) return;
-    if (!confirm(`Delete ${bill.raBillNumber || 'this RA Bill'}? Cumulative totals for subsequent bills will recalculate automatically.`)) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: Constants.CONFIRM_DIALOG.DELETE_TITLE,
+      message: `Delete ${bill.raBillNumber || 'this RA Bill'}? Cumulative totals for subsequent bills will recalculate automatically.`,
+      confirmText: 'Delete',
+      variant: 'danger'
+    });
+    if (!confirmed) {
       return;
     }
     this.raBillService.deleteBill(bill.id).subscribe({
@@ -1048,14 +1062,22 @@ export class ProjectsComponent implements OnInit {
     }
   }
 
-  deleteProject(id: number, event: Event) {
+  async deleteProject(id: number, event: Event) {
     event.stopPropagation();
-    if (confirm('Are you sure you want to delete this project?')) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: Constants.CONFIRM_DIALOG.DELETE_TITLE,
+      message: 'Are you sure you want to delete this project?',
+      confirmText: 'Delete',
+      variant: 'danger'
+    });
+    if (confirmed) {
       this.projectService.deleteProject(id).subscribe({
         next: () => {
           this.loadProjects();
         },
-        error: (err) => alert('Failed to delete project')
+        error: () => {
+          // Error toast already shown by KrsService
+        }
       });
     }
   }
@@ -1243,9 +1265,15 @@ export class ProjectsComponent implements OnInit {
     }
   }
 
-  deleteLocationSite(locId: number | undefined, index: number, event: Event) {
+  async deleteLocationSite(locId: number | undefined, index: number, event: Event) {
     event.stopPropagation();
-    if (!confirm('Are you sure you want to remove this location sub-site?')) return;
+    const confirmed = await this.confirmDialog.confirm({
+      title: Constants.CONFIRM_DIALOG.DELETE_TITLE,
+      message: 'Are you sure you want to remove this location sub-site?',
+      confirmText: 'Remove',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
 
     if (this.mode === 'detail' && this.selectedProject?.id && locId) {
       this.projectService.deleteLocation(this.selectedProject.id, locId).subscribe({
@@ -1917,9 +1945,15 @@ export class ProjectsComponent implements OnInit {
     });
   }
 
-  deleteApprovalEntry(app: Approval) {
+  async deleteApprovalEntry(app: Approval) {
     if (!app.id || !this.selectedProject?.id) return;
-    if (!confirm('Delete this approval / additional amount entry?')) return;
+    const confirmed = await this.confirmDialog.confirm({
+      title: Constants.CONFIRM_DIALOG.DELETE_TITLE,
+      message: 'Delete this approval / additional amount entry?',
+      confirmText: 'Delete',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
     this.projectService.deleteApproval(app.id).subscribe({
       next: res => {
         if (this.selectedProject) {

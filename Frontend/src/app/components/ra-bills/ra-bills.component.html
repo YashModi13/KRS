@@ -239,10 +239,10 @@
                           <td class="text-right rab-num muted">₹{{ getBillDeductions(bill) | number:'1.0-0' }}</td>
                           <td class="text-right rab-num green"><strong>₹{{ (bill.netPayment || 0) | number:'1.0-0' }}</strong></td>
                           <td class="text-center">
-                            <button *ngIf="bill.deptRaBillCopyFile" type="button" class="btn btn-secondary rab-btn-sm" (click)="viewBillCopy(bill)">View</button>
+                            <button *ngIf="bill.deptRaBillCopyFile" type="button" class="rab-copy-btn rab-copy-btn-view" (click)="viewBillCopy(bill)">View</button>
                             <ng-container *ngIf="!bill.deptRaBillCopyFile && permissionService.can(PAGE_KEY, ACTION.UPLOAD)">
                               <input [id]="'rabExpFile_' + bill.id" type="file" accept=".pdf,.png,.jpg,.jpeg" (change)="onInlineFileUpload(bill, $event)" style="display: none;">
-                              <label [for]="'rabExpFile_' + bill.id" class="btn btn-secondary rab-btn-sm" style="cursor: pointer; margin: 0;">Upload</label>
+                              <label [for]="'rabExpFile_' + bill.id" class="rab-copy-btn rab-copy-btn-upload">Upload</label>
                             </ng-container>
                           </td>
                           <td class="text-center">
@@ -383,12 +383,12 @@
               </span>
             </td>
             <td class="text-center">
-              <button *ngIf="bill.deptRaBillCopyFile" type="button" class="btn btn-secondary rab-btn-sm" (click)="viewBillCopy(bill)">
+              <button *ngIf="bill.deptRaBillCopyFile" type="button" class="rab-copy-btn rab-copy-btn-view" (click)="viewBillCopy(bill)">
                 View Copy
               </button>
-              <ng-container *ngIf="!bill.deptRaBillCopyFile">
+              <ng-container *ngIf="!bill.deptRaBillCopyFile && permissionService.can(PAGE_KEY, ACTION.UPLOAD)">
                 <input [id]="'rabInlineFile_' + bill.id" type="file" accept=".pdf,.png,.jpg,.jpeg" (change)="onInlineFileUpload(bill, $event)" style="display: none;">
-                <label [for]="'rabInlineFile_' + bill.id" class="btn btn-secondary rab-btn-sm" style="cursor: pointer; margin: 0;">
+                <label [for]="'rabInlineFile_' + bill.id" class="rab-copy-btn rab-copy-btn-upload">
                   Upload
                 </label>
               </ng-container>

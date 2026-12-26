@@ -245,3 +245,35 @@
     <span class="global-loader-text">{{ loadingMessage }}</span>
   </div>
 </div>
+
+<!-- Global Custom Confirmation Dialog -->
+<div *ngIf="confirmState?.visible" class="krs-confirm-overlay" (click)="confirmDialogService.respond(false)" (keydown.escape)="confirmDialogService.respond(false)">
+  <div class="krs-confirm-card" role="dialog" aria-modal="true" aria-labelledby="krsConfirmTitle" aria-describedby="krsConfirmDesc" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <div class="krs-confirm-header">
+      <div class="krs-confirm-icon" [class.danger]="confirmState?.variant === 'danger'" [class.primary]="confirmState?.variant === 'primary'">
+        <svg *ngIf="confirmState?.variant === 'danger'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+          <line x1="12" y1="9" x2="12" y2="13"></line>
+          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+        </svg>
+        <svg *ngIf="confirmState?.variant !== 'danger'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+      </div>
+      <div class="krs-confirm-text">
+        <h3 id="krsConfirmTitle" class="krs-confirm-title">{{ confirmState?.title }}</h3>
+        <p id="krsConfirmDesc" class="krs-confirm-message">{{ confirmState?.message }}</p>
+      </div>
+    </div>
+    <div class="krs-confirm-actions">
+      <button type="button" class="btn btn-secondary krs-confirm-btn" (click)="confirmDialogService.respond(false)">
+        {{ confirmState?.cancelText }}
+      </button>
+      <button type="button" class="btn krs-confirm-btn" [ngClass]="confirmState?.variant === 'danger' ? 'krs-confirm-btn-danger' : 'btn-primary'" (click)="confirmDialogService.respond(true)">
+        {{ confirmState?.confirmText }}
+      </button>
+    </div>
+  </div>
+</div>

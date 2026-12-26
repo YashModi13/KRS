@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, HostListener, inject, OnInit } from '@angular/core';
 import { RouterOutlet, RouterLink, RouterLinkActive, Router, NavigationEnd } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { filter } from 'rxjs/operators';
@@ -8,6 +8,7 @@ import { ToastService, Toast } from './services/toast.service';
 import { ThemeService } from './services/theme.service';
 import { LoadingService } from './services/loading.service';
 import { PermissionService } from './services/permission.service';
+import { ConfirmDialogService, ConfirmDialogState } from './services/confirm-dialog.service';
 import { Constants } from './utils/constant';
 
 @Component({
@@ -23,10 +24,12 @@ export class AppComponent implements OnInit {
   themeService = inject(ThemeService);
   loadingService = inject(LoadingService);
   permissionService = inject(PermissionService);
+  confirmDialogService = inject(ConfirmDialogService);
   router = inject(Router);
   readonly PAGE = Constants.PAGE_KEYS;
 
   loadingMessage = Constants.LOADING.DEFAULT_MESSAGE;
+  confirmState: ConfirmDialogState | null = null;
 
   toast: Toast | null = null;
 
@@ -75,6 +78,7 @@ export class AppComponent implements OnInit {
     this.subTitle = Constants.APP.SUBTITLE;
 
     this.toastService.toast$.subscribe(t => this.toast = t);
+    this.confirmDialogService.state$.subscribe(state => this.confirmState = state);
 
     // Subscribe to reactive authState$ changes
     this.authService.authState$.subscribe(isLoggedIn => {
@@ -238,6 +242,13 @@ export class AppComponent implements OnInit {
       case 'notif-type-visit': return '🚗';
       case 'notif-type-quality': return '🧱';
       default: return '🔔';
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey() {
+    if (this.confirmState?.visible) {
+      this.confirmDialogService.respond(false);
     }
   }
 

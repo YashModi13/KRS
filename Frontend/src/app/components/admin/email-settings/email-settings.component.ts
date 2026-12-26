@@ -11,6 +11,7 @@ import {
 import { AuthService } from '../../../services/auth.service';
 import { PermissionService } from '../../../services/permission.service';
 import { ToastService } from '../../../services/toast.service';
+import { ConfirmDialogService } from '../../../services/confirm-dialog.service';
 import { Constants } from '../../../utils/constant';
 
 @Component({
@@ -25,6 +26,7 @@ export class EmailSettingsComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly permissionService = inject(PermissionService);
   private readonly toastService = inject(ToastService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
 
   readonly Constants = Constants;
   readonly placeholderTokens = [
@@ -208,11 +210,17 @@ export class EmailSettingsComponent implements OnInit {
     });
   }
 
-  deleteTemplate(tpl: EmailTemplate): void {
+  async deleteTemplate(tpl: EmailTemplate): Promise<void> {
     if (!tpl.id || tpl.templateCode === 'LOGIN_OTP') {
       return;
     }
-    if (confirm(`Delete email template "${tpl.templateCode}"?`)) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: Constants.CONFIRM_DIALOG.DELETE_TITLE,
+      message: `Delete email template "${tpl.templateCode}"?`,
+      confirmText: 'Delete',
+      variant: 'danger'
+    });
+    if (confirmed) {
       this.emailAdminService.deleteTemplate(tpl.id).subscribe({
         next: () => this.loadTemplates()
       });

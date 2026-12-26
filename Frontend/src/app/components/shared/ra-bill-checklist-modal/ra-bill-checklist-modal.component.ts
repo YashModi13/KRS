@@ -5,6 +5,7 @@ import { Project, ProjectService, RaBill, RaBillRateSettings } from '../../../se
 import { RaBillService } from '../../../services/ra-bill.service';
 import { ToastService } from '../../../services/toast.service';
 import { PermissionService } from '../../../services/permission.service';
+import { ConfirmDialogService } from '../../../services/confirm-dialog.service';
 import { IndianNumberDirective } from '../../../directives/indian-number.directive';
 import { Constants } from '../../../utils/constant';
 
@@ -19,6 +20,7 @@ export class RaBillChecklistModalComponent implements OnChanges {
   private readonly raBillService = inject(RaBillService);
   private readonly projectService = inject(ProjectService);
   private readonly toastService = inject(ToastService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
   readonly permissionService = inject(PermissionService);
 
   get canEditBill(): boolean {
@@ -529,8 +531,15 @@ export class RaBillChecklistModalComponent implements OnChanges {
     });
   }
 
-  removeUploadedFile(): void {
-    if (!this.form.id || !confirm('Remove the attached bill copy?')) return;
+  async removeUploadedFile(): Promise<void> {
+    if (!this.form.id) return;
+    const confirmed = await this.confirmDialog.confirm({
+      title: Constants.CONFIRM_DIALOG.REMOVE_TITLE,
+      message: 'Remove the attached bill copy? This will permanently delete the stored file.',
+      confirmText: 'Remove',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
     this.raBillService.removeBillCopy(this.form.id).subscribe({
       next: (updated) => {
         this.form.deptRaBillCopyFile = undefined;
@@ -538,7 +547,9 @@ export class RaBillChecklistModalComponent implements OnChanges {
         this.form.billFileContentType = undefined;
         this.saved.emit(updated);
       },
-      error: () => this.toastService.error('Failed to remove attached copy')
+      error: () => {
+        // Error toast already shown by KrsService
+      }
     });
   }
 

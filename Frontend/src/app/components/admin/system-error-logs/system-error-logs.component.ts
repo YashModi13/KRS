@@ -5,6 +5,7 @@ import { SystemErrorLogService, SystemErrorLog } from '../../../services/system-
 import { Constants } from '../../../utils/constant';
 import { ToastService } from '../../../services/toast.service';
 import { PermissionService } from '../../../services/permission.service';
+import { ConfirmDialogService } from '../../../services/confirm-dialog.service';
 import { Subject } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 
@@ -18,6 +19,7 @@ import { debounceTime } from 'rxjs/operators';
 export class SystemErrorLogsComponent implements OnInit {
   private errorLogService = inject(SystemErrorLogService);
   private toastService = inject(ToastService);
+  private confirmDialog = inject(ConfirmDialogService);
   readonly permissionService = inject(PermissionService);
   readonly Constants = Constants;
   readonly PAGE_KEY = Constants.PAGE_KEYS.ERROR_LOGS;
@@ -167,8 +169,14 @@ ${this.selectedLog.stackTrace || 'No stack trace recorded.'}`;
     });
   }
 
-  clearLogs(): void {
-    if (!confirm('Are you sure you want to clear all system error logs from database? This action cannot be undone.')) {
+  async clearLogs(): Promise<void> {
+    const confirmed = await this.confirmDialog.confirm({
+      title: Constants.CONFIRM_DIALOG.DELETE_TITLE,
+      message: 'Are you sure you want to clear all system error logs from database? This action cannot be undone.',
+      confirmText: 'Clear All Logs',
+      variant: 'danger'
+    });
+    if (!confirmed) {
       return;
     }
     this.errorLogService.clearLogs().subscribe({

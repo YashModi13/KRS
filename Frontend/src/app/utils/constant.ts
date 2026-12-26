@@ -212,6 +212,14 @@ export const Constants = {
     TOO_LARGE_MSG: 'File size exceeds the maximum allowed limit (25 MB).',
     DOWNLOAD_FAILED_MSG: 'Failed to open or download file.'
   },
+  CONFIRM_DIALOG: {
+    DEFAULT_TITLE: 'Confirm Action',
+    DEFAULT_CONFIRM_TEXT: 'Confirm',
+    DEFAULT_CANCEL_TEXT: 'Cancel',
+    DELETE_TITLE: 'Confirm Deletion',
+    REMOVE_TITLE: 'Remove File',
+    AWARD_TITLE: 'Award Tender'
+  },
   EMAIL_ADMIN: {
     DEFAULT_DAILY_LIMIT: 300,
     TABS: {

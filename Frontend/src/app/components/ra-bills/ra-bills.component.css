@@ -826,3 +826,68 @@
 :host-context([data-theme="dark"]) .rab-row:hover .rab-sticky-actions {
   background: #0f172a;
 }
+
+/* Theme-consistent COPY column buttons (View / Upload) */
+.rab-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  margin: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.rab-copy-btn-view {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  border: 1px solid rgba(37, 99, 235, 0.3);
+}
+
+.rab-copy-btn-view:hover {
+  background: rgba(37, 99, 235, 0.18);
+  color: #1e40af;
+  border-color: rgba(37, 99, 235, 0.5);
+}
+
+.rab-copy-btn-upload {
+  background: var(--grey-l);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.rab-copy-btn-upload:hover {
+  background: var(--sky);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+:host-context([data-theme="dark"]) .rab-copy-btn-view {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd; /* NOSONAR */
+  border-color: rgba(96, 165, 250, 0.4);
+}
+
+:host-context([data-theme="dark"]) .rab-copy-btn-view:hover {
+  background: rgba(59, 130, 246, 0.3);
+  color: #dbeafe; /* NOSONAR */
+  border-color: rgba(147, 197, 253, 0.65);
+}
+
+:host-context([data-theme="dark"]) .rab-copy-btn-upload {
+  background: #1e293b;
+  color: #e2e8f0; /* NOSONAR */
+  border-color: #334155;
+}
+
+:host-context([data-theme="dark"]) .rab-copy-btn-upload:hover {
+  background: #334155;
+  color: #f8fafc; /* NOSONAR */
+  border-color: #60a5fa;
+}
