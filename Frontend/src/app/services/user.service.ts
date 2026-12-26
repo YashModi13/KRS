@@ -21,6 +21,7 @@ export interface User {
   username: string;
   email: string;
   isActive: boolean;
+  twoFactorEnabled?: boolean;
   roles: Role[];
   password?: string;
 }

@@ -364,7 +364,8 @@ export class UserManagementComponent implements OnInit {
       email: '',
       password: '',
       roles: [],
-      isActive: true
+      isActive: true,
+      twoFactorEnabled: false
     };
     this.usernameError = null;
     this.emailError = null;
@@ -404,6 +405,17 @@ export class UserManagementComponent implements OnInit {
   toggleActive(user: User) {
     const updated = { ...user, isActive: !user.isActive };
     this.userService.updateUser(updated.id, updated).subscribe(() => {
+      this.loadUsers();
+    });
+  }
+
+  toggleTwoFactor(user: User) {
+    const nextValue = !user.twoFactorEnabled;
+    if (nextValue && (!user.email || !user.email.trim())) {
+      this.toastService.error('A valid email address is required to enable 2FA.');
+      return;
+    }
+    this.userService.updateUser(user.id, { twoFactorEnabled: nextValue }).subscribe(() => {
       this.loadUsers();
     });
   }

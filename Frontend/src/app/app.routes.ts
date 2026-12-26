@@ -12,6 +12,7 @@ import { SettingsComponent } from './components/settings/settings.component';
 import { DailyTasksComponent } from './components/daily-tasks/daily-tasks.component';
 import { SystemErrorLogsComponent } from './components/admin/system-error-logs/system-error-logs.component';
 import { MasterDataComponent } from './components/admin/master-data/master-data.component';
+import { EmailSettingsComponent } from './components/admin/email-settings/email-settings.component';
 import { authGuard } from './auth.guard';
 
 export const routes: Routes = [
@@ -27,6 +28,7 @@ export const routes: Routes = [
   { path: 'admin/roles', component: RoleManagementComponent, canActivate: [authGuard] },
   { path: 'admin/master-data', component: MasterDataComponent, canActivate: [authGuard] },
   { path: 'admin/error-logs', component: SystemErrorLogsComponent, canActivate: [authGuard] },
+  { path: 'admin/email-settings', component: EmailSettingsComponent, canActivate: [authGuard] },
   { path: 'settings', component: SettingsComponent, canActivate: [authGuard] },
   { path: '', redirectTo: '/dashboard', pathMatch: 'full' },
   { path: '**', redirectTo: '/dashboard' }

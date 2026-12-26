@@ -3,6 +3,7 @@ import { Observable, BehaviorSubject } from 'rxjs';
 import { KrsService } from './krs.service';
 import { ThemeService } from './theme.service';
 import { RestUrl } from '../utils/rest-url';
+import { Constants } from '../utils/constant';
 
 @Injectable({
   providedIn: 'root'
@@ -15,6 +16,23 @@ export class AuthService {
 
   login(credentials: any): Observable<any> {
     return this.krsService.post(RestUrl.AUTH.LOGIN, credentials, null);
+  }
+
+  verifyOtp(payload: { challengeToken: string; otp: string }): Observable<any> {
+    return this.krsService.post(RestUrl.AUTH.VERIFY_OTP, payload, null);
+  }
+
+  resendOtp(challengeToken: string): Observable<any> {
+    return this.krsService.post(RestUrl.AUTH.RESEND_OTP, { challengeToken }, null);
+  }
+
+  isSuperAdmin(): boolean {
+    const decoded = this.getDecodedToken();
+    if (!decoded?.role) {
+      return false;
+    }
+    const normalized = String(decoded.role).replace(/^ROLE_/, '').toUpperCase();
+    return normalized === Constants.AUTH.SUPER_ADMIN_ROLE;
   }
 
   saveToken(token: string) {

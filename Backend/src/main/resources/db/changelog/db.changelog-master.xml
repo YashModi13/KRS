@@ -37,5 +37,8 @@
     <include file="db/changelog/changes/v30_add_location_id_to_project_time_limits.sql" />
     <include file="db/changelog/changes/v31_extend_ra_bills_checklist_columns.sql" />
     <include file="db/changelog/changes/v32_ra_bill_configurable_rates.sql" />
+    <include file="db/changelog/changes/v33_create_email_2fa_and_templates.sql" />
+    <include file="db/changelog/changes/v34_update_default_sender_email.sql" />
+    <include file="db/changelog/changes/v35_polish_email_templates.sql" />
 
 </databaseChangeLog>

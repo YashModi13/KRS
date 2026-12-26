@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import java.util.HashMap;
@@ -19,6 +20,9 @@ public class UserController {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+
+    @Value("${app.messages.auth.user-email-required-for-2fa:A valid email address is required to enable 2FA.}")
+    private String emailRequiredFor2faMsg;
 
     public UserController(UserRepository userRepository, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
@@ -67,18 +71,25 @@ public class UserController {
     }
 
     @PostMapping
-    public ResponseEntity<User> createUser(@RequestBody User userDetails) {
+    public ResponseEntity<Object> createUser(@RequestBody User userDetails) {
+        if (Boolean.TRUE.equals(userDetails.getTwoFactorEnabled())
+                && (userDetails.getEmail() == null || userDetails.getEmail().trim().isEmpty())) {
+            return ResponseEntity.badRequest().body(Map.of("message", emailRequiredFor2faMsg));
+        }
         if (userDetails.getPassword() != null && !userDetails.getPassword().isEmpty()) {
             userDetails.setPassword(passwordEncoder.encode(userDetails.getPassword()));
         }
         if (userDetails.getIsActive() == null) {
             userDetails.setIsActive(true);
         }
+        if (userDetails.getTwoFactorEnabled() == null) {
+            userDetails.setTwoFactorEnabled(false);
+        }
         return ResponseEntity.ok(userRepository.save(userDetails));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<User> updateUser(@PathVariable Long id, @RequestBody User userDetails) {
+    public ResponseEntity<Object> updateUser(@PathVariable Long id, @RequestBody User userDetails) {
         return userRepository.findById(id).map(user -> {
             // Only update fields that are explicitly provided (non-null)
             if (userDetails.getUsername() != null && !userDetails.getUsername().isEmpty()) {
@@ -90,6 +101,13 @@ public class UserController {
             if (userDetails.getIsActive() != null) {
                 user.setIsActive(userDetails.getIsActive());
             }
+            if (userDetails.getTwoFactorEnabled() != null) {
+                if (Boolean.TRUE.equals(userDetails.getTwoFactorEnabled())
+                        && (user.getEmail() == null || user.getEmail().trim().isEmpty())) {
+                    return ResponseEntity.badRequest().body((Object) Map.of("message", emailRequiredFor2faMsg));
+                }
+                user.setTwoFactorEnabled(userDetails.getTwoFactorEnabled());
+            }
             if (userDetails.getRoles() != null && !userDetails.getRoles().isEmpty()) {
                 user.setRoles(userDetails.getRoles());
             }
@@ -99,7 +117,7 @@ public class UserController {
             if (userDetails.getTheme() != null) {
                 user.setTheme(userDetails.getTheme());
             }
-            return ResponseEntity.ok(userRepository.save(user));
+            return ResponseEntity.ok((Object) userRepository.save(user));
         }).orElse(ResponseEntity.notFound().build());
     }
 

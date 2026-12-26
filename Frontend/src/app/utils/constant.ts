@@ -73,6 +73,24 @@ export const Constants = {
   USER_MANAGEMENT: {
     CREDENTIALS_SHARE_TEMPLATE: "Hello,\n\nHere are your login credentials for {{APP_NAME}}:\n\nLogin URL: {{URL}}\nUsername: {{USERNAME}}\nEmail: {{EMAIL}}\nPassword: {{PASSWORD}}\nRoles: {{ROLES}}\n\nPlease keep this secure."
   },
+  AUTH: {
+    OTP_REQUIRED_MSG: "Please enter the 6-digit verification code sent to your email.",
+    OTP_RESENT_MSG: "A new verification code has been sent to your email.",
+    SUPER_ADMIN_ROLE: "SUPER_ADMIN"
+  },
+  EMAIL_ADMIN: {
+    DEFAULT_DAILY_LIMIT: 300,
+    TABS: {
+      CONFIG: "config",
+      TEMPLATES: "templates",
+      LOGS: "logs"
+    },
+    SAMPLE_PREVIEW_VARS: {
+      USERNAME: "SuperAdmin",
+      OTP_CODE: "482915",
+      EXPIRY_MINUTES: "10"
+    }
+  },
   MESSAGES: {
     HTTP_ERRORS: {
       STATUS_0: "Cannot connect to server. Please check your connection.",

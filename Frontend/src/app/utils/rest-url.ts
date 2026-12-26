@@ -13,7 +13,9 @@ export const RestUrl = {
   ROLES: '/roles',
   PERMISSIONS: '/permissions',
   AUTH: {
-    LOGIN: '/auth/login'
+    LOGIN: '/auth/login',
+    VERIFY_OTP: '/auth/verify-otp',
+    RESEND_OTP: '/auth/resend-otp'
   },
   PROJECTS: '/projects',
   PROJECTS_CONFIG: '/projects/config',
@@ -50,6 +52,14 @@ export const RestUrl = {
   },
   TODOS: '/todos',
   SYSTEM_ERROR_LOGS: `${API_BASE_URL}/admin/error-logs`,
+  EMAIL_ADMIN: {
+    CONFIG: '/admin/email/config',
+    QUOTA: '/admin/email/quota',
+    TEST: '/admin/email/test',
+    TEMPLATES: '/admin/email/templates',
+    TEMPLATE_DETAIL: (id: number | string) => `/admin/email/templates/${id}`,
+    LOGS: '/admin/email/logs'
+  },
   DEPARTMENT_MASTERS: '/department-masters',
   REF_PERSON_MASTERS: '/ref-person-masters',
   RELATED_TO_MASTERS: '/related-to-masters'

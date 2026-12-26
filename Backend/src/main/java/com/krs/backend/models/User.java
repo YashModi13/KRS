@@ -15,6 +15,8 @@ public class User {
     private String password;
     private String email;
     private Boolean isActive = true;
+    @Column(name = "two_factor_enabled", nullable = false)
+    private Boolean twoFactorEnabled = false;
     private ThemeMode theme = ThemeMode.LIGHT;
 
     @ManyToMany(fetch = FetchType.EAGER)

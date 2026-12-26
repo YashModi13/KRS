@@ -1,0 +1,308 @@
+<div class="email-admin-header">
+  <div>
+    <h1 class="page-title">Email &amp; 2FA Management</h1>
+    <p class="page-sub">Brevo API configuration, table-based email templates with live preview, 300/day free quota, and OTP audit logs</p>
+  </div>
+  <span *ngIf="quota" class="api-status-badge" [class.ok]="quota.apiKeyConfigured && quota.brevoEnabled" [class.off]="!quota.apiKeyConfigured || !quota.brevoEnabled">
+    {{ quota.apiKeyConfigured && quota.brevoEnabled ? ('● Brevo Active · ' + quota.apiKeyMasked) : (!quota.apiKeyConfigured ? '● API Key Missing' : '● Email Disabled') }}
+  </span>
+</div>
+
+<div *ngIf="!isAuthorized" class="card denied-card">
+  <h3>Access Restricted</h3>
+  <p>Only <strong>SUPER_ADMIN</strong> users can access Email, Brevo API, template management, and 2FA settings.</p>
+</div>
+
+<ng-container *ngIf="isAuthorized">
+  <!-- KPI Strip -->
+  <div class="email-kpi-grid" *ngIf="quota">
+    <div class="card email-kpi-card">
+      <div class="kpi-top-row">
+        <span class="kpi-label">Sent Today</span>
+        <span class="kpi-pct-pill" [class.warn]="quotaPercent >= 80" [class.full]="quotaPercent >= 100">{{ quotaPercent }}%</span>
+      </div>
+      <div class="kpi-value">{{ quota.sentToday }} <span class="kpi-sub">/ {{ quota.dailyLimit }}</span></div>
+      <div class="quota-bar"><div class="quota-fill" [class.warn]="quotaPercent >= 80" [class.full]="quotaPercent >= 100" [style.width.%]="quotaPercent"></div></div>
+    </div>
+    <div class="card email-kpi-card">
+      <div class="kpi-label">Remaining Today</div>
+      <div class="kpi-value green">{{ quota.remainingToday }}</div>
+      <div class="kpi-hint">Free daily quota resets at midnight</div>
+    </div>
+    <div class="card email-kpi-card">
+      <div class="kpi-label">Failed Today</div>
+      <div class="kpi-value amber">{{ quota.failedToday }}</div>
+      <div class="kpi-hint">Quota blocked: {{ quota.limitReachedToday }}</div>
+    </div>
+    <div class="card email-kpi-card">
+      <div class="kpi-label">Sender Address</div>
+      <div class="kpi-value small">{{ config.senderEmail || '-' }}</div>
+      <div class="kpi-hint">Key: {{ quota.apiKeyMasked }}</div>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="email-tabs">
+    <button type="button" class="email-tab" [class.active]="activeTab === 'config'" (click)="setTab('config')">⚙️ Configuration &amp; Test</button>
+    <button type="button" class="email-tab" [class.active]="activeTab === 'templates'" (click)="setTab('templates')">🎨 Email Templates ({{ templates.length }})</button>
+    <button type="button" class="email-tab" [class.active]="activeTab === 'logs'" (click)="setTab('logs')">📋 Email Logs ({{ totalLogs }})</button>
+  </div>
+
+  <!-- TAB 1: CONFIG -->
+  <div *ngIf="activeTab === 'config'" class="config-grid">
+    <div class="card email-panel">
+      <h3 class="panel-title">Brevo &amp; 2FA OTP Settings</h3>
+      <div class="toggle-row">
+        <label for="cfgBrevoEnabled">
+          <strong>Enable Transactional Email Service (Brevo)</strong>
+          <span class="sub">When disabled, OTP and system emails will not be dispatched.</span>
+        </label>
+        <input id="cfgBrevoEnabled" type="checkbox" [(ngModel)]="config.brevoEnabled" class="toggle-check">
+      </div>
+
+      <div class="section-label">Sender &amp; Branding</div>
+      <div class="grid grid-2">
+        <div class="form-group">
+          <label for="cfgSenderName">Sender Name</label>
+          <input id="cfgSenderName" type="text" [(ngModel)]="config.senderName" placeholder="KRS Construction">
+        </div>
+        <div class="form-group">
+          <label for="cfgSenderEmail">Sender Email (Verified in Brevo)</label>
+          <input id="cfgSenderEmail" type="email" [(ngModel)]="config.senderEmail" placeholder="sbkrs007@gmail.com">
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-top: 12px;">
+        <label for="cfgLogoUrl">Application Logo URL (embedded in all emails)</label>
+        <input id="cfgLogoUrl" type="text" [(ngModel)]="config.logoUrl" placeholder="https://krs-construction.vercel.app/assets/logo.jpg">
+        <div class="email-brand-preview" *ngIf="config.logoUrl">
+          <div class="email-brand-logo-wrap">
+            <img [src]="config.logoUrl" alt="Application Logo Preview" class="logo-preview-img">
+          </div>
+          <div>
+            <div class="brand-name">{{ config.senderName || Constants.APP.NAME }}</div>
+            <div class="brand-sub">Two-Factor Security Verification</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-label">Quota &amp; 2FA OTP Security</div>
+      <div class="grid grid-2">
+        <div class="form-group">
+          <label for="cfgDailyLimit">Daily Email Limit</label>
+          <input id="cfgDailyLimit" type="number" min="1" [(ngModel)]="config.dailyLimit">
+        </div>
+        <div class="form-group">
+          <label for="cfgOtpExpiry">OTP Expiry (Minutes)</label>
+          <input id="cfgOtpExpiry" type="number" min="1" [(ngModel)]="config.otpExpiryMinutes">
+        </div>
+        <div class="form-group">
+          <label for="cfgOtpAttempts">Max OTP Attempts</label>
+          <input id="cfgOtpAttempts" type="number" min="1" [(ngModel)]="config.otpMaxAttempts">
+        </div>
+        <div class="form-group">
+          <label for="cfgResendCooldown">Resend Cooldown (Seconds)</label>
+          <input id="cfgResendCooldown" type="number" min="0" [(ngModel)]="config.resendCooldownSeconds">
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-top: 12px;">
+        <label for="cfgApiUrl">Brevo API Endpoint URL</label>
+        <input id="cfgApiUrl" type="text" [(ngModel)]="config.brevoApiUrl">
+      </div>
+
+      <div class="panel-actions">
+        <button type="button" class="btn btn-primary" (click)="saveConfig()">Save Configuration</button>
+      </div>
+    </div>
+
+    <div class="card email-panel">
+      <h3 class="panel-title">Send Test Email</h3>
+      <p class="panel-sub">Verifies Brevo API connectivity, verified sender address, header logo, and the <code>TEST_EMAIL</code> database template.</p>
+
+      <div class="checklist-box" *ngIf="quota">
+        <div class="chk-row" [class.ok]="quota.apiKeyConfigured">{{ quota.apiKeyConfigured ? '✓' : '○' }} Brevo API key configured on server</div>
+        <div class="chk-row" [class.ok]="quota.brevoEnabled">{{ quota.brevoEnabled ? '✓' : '○' }} Email service enabled</div>
+        <div class="chk-row" [class.ok]="!!config.senderEmail">{{ config.senderEmail ? '✓' : '○' }} Sender email set ({{ config.senderEmail || 'missing' }})</div>
+        <div class="chk-row" [class.ok]="!!config.logoUrl">{{ config.logoUrl ? '✓' : '○' }} Logo URL configured</div>
+        <div class="chk-row" [class.ok]="quota.remainingToday > 0">{{ quota.remainingToday > 0 ? '✓' : '!' }} Daily quota remaining: {{ quota.remainingToday }}</div>
+      </div>
+
+      <div class="form-group" style="margin-top: 16px;">
+        <label for="testRecipientEmail">Recipient Email Address</label>
+        <input id="testRecipientEmail" type="email" [(ngModel)]="testEmailAddress" placeholder="Enter email to test">
+      </div>
+      <div class="panel-actions">
+        <button type="button" class="btn btn-primary" (click)="sendTestEmail()">Send Test Email</button>
+      </div>
+      <div class="info-note">
+        <strong>Tip:</strong> Verify <strong>{{ config.senderEmail || 'your sender email' }}</strong> under <em>Senders &amp; IP</em> in your Brevo dashboard before testing.
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: TEMPLATES -->
+  <div *ngIf="activeTab === 'templates'">
+    <div class="card email-panel" *ngIf="!editingTemplate">
+      <div class="panel-header-flex">
+        <div>
+          <h3 class="panel-title">Database Email Templates</h3>
+          <p class="panel-sub">All transactional emails are rendered from these database records with live logo &amp; placeholder substitution.</p>
+        </div>
+        <button type="button" class="btn btn-primary" (click)="openNewTemplate()">+ New Template</button>
+      </div>
+
+      <div class="template-cards-grid">
+        <div class="tpl-card" *ngFor="let tpl of templates">
+          <div class="tpl-card-top">
+            <code class="tpl-code-badge">{{ tpl.templateCode }}</code>
+            <span class="badge" [ngClass]="tpl.isActive ? 'badge-active' : 'badge-inactive'">{{ tpl.isActive ? 'Active' : 'Inactive' }}</span>
+          </div>
+          <h4 class="tpl-card-title">{{ tpl.templateName }}</h4>
+          <p class="tpl-card-subject"><strong>Subject:</strong> {{ tpl.subject }}</p>
+          <p class="tpl-card-desc" *ngIf="tpl.description">{{ tpl.description }}</p>
+          <div class="tpl-card-actions">
+            <button type="button" class="btn btn-secondary btn-sm" (click)="openPreviewModal(tpl)">👁️ Preview</button>
+            <button type="button" class="btn btn-primary btn-sm" (click)="openEditTemplate(tpl)">✏️ Edit</button>
+            <button type="button" class="btn btn-secondary btn-sm btn-danger-outline" *ngIf="tpl.templateCode !== 'LOGIN_OTP'" (click)="deleteTemplate(tpl)">Delete</button>
+          </div>
+        </div>
+      </div>
+      <div *ngIf="templates.length === 0" class="empty-state-cell">No email templates found.</div>
+    </div>
+
+    <div *ngIf="editingTemplate" class="template-editor-grid">
+      <div class="card email-panel">
+        <div class="panel-header-flex">
+          <h3 class="panel-title">{{ isCreatingTemplate ? 'Create Email Template' : ('Edit ' + editingTemplate.templateCode) }}</h3>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="cancelEditTemplate()">← Back</button>
+        </div>
+
+        <div class="grid grid-2">
+          <div class="form-group">
+            <label for="tplCode">Template Code</label>
+            <input id="tplCode" type="text" [(ngModel)]="editingTemplate.templateCode" [disabled]="!isCreatingTemplate" placeholder="E.g. WELCOME_USER">
+          </div>
+          <div class="form-group">
+            <label for="tplName">Template Name</label>
+            <input id="tplName" type="text" [(ngModel)]="editingTemplate.templateName" placeholder="Login 2FA OTP">
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-top: 12px;">
+          <label for="tplSubject">Subject</label>
+          <input id="tplSubject" type="text" [(ngModel)]="editingTemplate.subject" (ngModelChange)="updatePreview(editingTemplate)">
+        </div>
+
+        <div class="placeholder-row">
+          <span class="ph-label">Insert at cursor:</span>
+          <button type="button" class="ph-chip" *ngFor="let token of placeholderTokens" (click)="insertPlaceholder(token, tplBodyEl)">{{ token }}</button>
+        </div>
+
+        <div class="form-group" style="margin-top: 10px;">
+          <label for="tplBody">HTML Body (Table-based Email HTML)</label>
+          <textarea #tplBodyEl id="tplBody" rows="15" class="html-textarea" [(ngModel)]="editingTemplate.htmlBody" (ngModelChange)="updatePreview(editingTemplate)"></textarea>
+        </div>
+
+        <div class="toggle-row" style="margin-top: 12px;">
+          <label for="tplActive"><strong>Template Active</strong></label>
+          <input id="tplActive" type="checkbox" [(ngModel)]="editingTemplate.isActive" class="toggle-check">
+        </div>
+
+        <div class="panel-actions">
+          <button type="button" class="btn btn-secondary" (click)="cancelEditTemplate()">Cancel</button>
+          <button type="button" class="btn btn-primary" (click)="saveTemplate()">Save Template</button>
+        </div>
+      </div>
+
+      <div class="card email-panel">
+        <div class="panel-header-flex">
+          <h3 class="panel-title">Live Email Preview</h3>
+          <div class="viewport-switch">
+            <button type="button" class="vp-btn" [class.active]="previewViewport === 'desktop'" (click)="previewViewport = 'desktop'">Desktop</button>
+            <button type="button" class="vp-btn" [class.active]="previewViewport === 'mobile'" (click)="previewViewport = 'mobile'">Mobile</button>
+          </div>
+        </div>
+        <div class="preview-subject" *ngIf="previewSubject">Subject: <strong>{{ previewSubject }}</strong></div>
+        <div class="iframe-stage" [class.mobile]="previewViewport === 'mobile'">
+          <iframe title="Email template live preview" class="email-preview-iframe" sandbox="" [attr.srcdoc]="previewSrcDoc"></iframe>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: LOGS -->
+  <div *ngIf="activeTab === 'logs'" class="card email-panel">
+    <div class="panel-header-flex wrap-row">
+      <h3 class="panel-title">Email Dispatch Audit Log</h3>
+      <div class="log-filter-bar">
+        <input id="emailLogSearch" aria-label="Search email logs" type="text" class="col-filter" [(ngModel)]="logSearch" placeholder="Search recipient or code...">
+        <select id="emailLogStatus" aria-label="Filter email status" class="col-filter" [(ngModel)]="logStatusFilter">
+          <option value="ALL">All Status</option>
+          <option value="SENT">SENT</option>
+          <option value="FAILED">FAILED</option>
+          <option value="LIMIT_REACHED">LIMIT_REACHED</option>
+        </select>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="loadLogs()">Refresh</button>
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="master-table">
+        <thead>
+          <tr>
+            <th>Date / Time</th>
+            <th>Template</th>
+            <th>Recipient</th>
+            <th>Subject</th>
+            <th class="text-center">Status</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let log of filteredLogs">
+            <td style="white-space: nowrap;">{{ log.createdAt | date:'dd MMM yyyy HH:mm' }}</td>
+            <td><code>{{ log.templateCode || '-' }}</code></td>
+            <td>{{ log.recipientEmail }}</td>
+            <td>{{ log.subject || '-' }}</td>
+            <td class="text-center">
+              <span class="status-pill" [ngClass]="'st-' + log.status.toLowerCase()">{{ log.status }}</span>
+            </td>
+            <td class="error-cell">{{ log.errorMessage || log.providerMessageId || 'OK' }}</td>
+          </tr>
+          <tr *ngIf="filteredLogs.length === 0">
+            <td colspan="6" class="empty-state-cell">No matching email logs found.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="pagination-bar" *ngIf="totalLogs > logLimit">
+      <span class="pagination-label">Showing {{ logOffset + 1 }} - {{ (logOffset + logLimit) > totalLogs ? totalLogs : (logOffset + logLimit) }} of {{ totalLogs }}</span>
+      <div style="display: flex; gap: 8px;">
+        <button type="button" class="btn btn-secondary btn-sm" [disabled]="logOffset === 0" (click)="prevLogsPage()">Previous</button>
+        <button type="button" class="btn btn-secondary btn-sm" [disabled]="logOffset + logLimit >= totalLogs" (click)="nextLogsPage()">Next</button>
+      </div>
+    </div>
+  </div>
+</ng-container>
+
+<!-- Quick Preview Modal -->
+<div *ngIf="modalPreviewTemplate" class="modal-overlay" (click)="closePreviewModal()" (keydown.escape)="closePreviewModal()">
+  <div class="card preview-modal-dialog" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <div class="panel-header-flex">
+      <div>
+        <h3 class="panel-title">{{ modalPreviewTemplate.templateName }} (<code>{{ modalPreviewTemplate.templateCode }}</code>)</h3>
+        <div class="preview-subject" style="margin: 2px 0 0 0;">Subject: <strong>{{ previewSubject }}</strong></div>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <div class="viewport-switch">
+          <button type="button" class="vp-btn" [class.active]="previewViewport === 'desktop'" (click)="previewViewport = 'desktop'">Desktop</button>
+          <button type="button" class="vp-btn" [class.active]="previewViewport === 'mobile'" (click)="previewViewport = 'mobile'">Mobile</button>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="closePreviewModal()">Close</button>
+      </div>
+    </div>
+    <div class="iframe-stage" [class.mobile]="previewViewport === 'mobile'">
+      <iframe title="Email template preview modal" class="email-preview-iframe tall" sandbox="" [attr.srcdoc]="previewSrcDoc"></iframe>
+    </div>
+  </div>
+</div>

@@ -103,6 +103,13 @@ All backend runtime and configurable values are defined in `Backend/src/main/res
 | `aws.s3.enabled` / `endpoint` / `access-key` / `secret-key` / `region` / `bucket` | `AWS_S3_*`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Neon S3-compatible object storage |
 | `app.dashboard.max-time-limit-days` | — | Threshold exposed via `/api/projects/config` (default `120`) |
 | `app.keepalive.enabled` / `url` / `fixed-rate-ms` / `initial-delay-ms` | `KEEPALIVE_*` | Periodic self-ping to keep Render free instance warm |
+| `app.name` | `APP_NAME` | Application display name used in email templates |
+| `brevo.api.key` / `url` | `BREVO_API_KEY` / `BREVO_API_URL` | Brevo transactional email API key (secret — override via env var) and endpoint URL |
+| `brevo.sender.name` / `email` | `BREVO_SENDER_NAME` / `BREVO_SENDER_EMAIL` | Default verified Brevo sender name and email |
+| `brevo.daily-limit` | `BREVO_DAILY_LIMIT` | Default free daily email limit (`300`/day) |
+| `app.email.logo-url` | `EMAIL_LOGO_URL` | Application logo URL embedded in OTP and email templates |
+| `app.auth.otp.expiry-minutes` / `max-attempts` / `resend-cooldown-seconds` | `OTP_*` | Default 2FA OTP validity, retry limit, and resend cooldown |
+| `app.messages.auth.*` / `app.messages.email.*` | — | Configurable 2FA OTP and email service status/error messages |
 
 > **Security Note:** Do not commit real credentials into docs. In production, override DB, JWT, and S3 properties strictly through environment variables (`render.yaml` / platform secrets).
 
@@ -113,7 +120,7 @@ Configured in `WebSecurityConfig`: `/api/auth/**`, `/api/test/**`, `/api/public/
 
 | Controller | Base Path | Methods & Paths |
 | --- | --- | --- |
-| `AuthController` | `/api/auth` | `POST /login` |
+| `AuthController` | `/api/auth` | `POST /login`, `POST /verify-otp`, `POST /resend-otp` |
 | `TestController` | `/api/test` | `GET /`, `GET /status`, `GET /s3` |
 
 #### Authenticated Routes (JWT Bearer required)
@@ -133,6 +140,7 @@ Configured in `WebSecurityConfig`: `/api/auth/**`, `/api/test/**`, `/api/public/
 | `RefPersonMasterController` | `/api/ref-person-masters` | `GET /`, `GET /page`, `POST /`, `PUT /{id}` |
 | `RelatedToMasterController` | `/api/related-to-masters` | `GET /`, `GET /page`, `POST /`, `PUT /{id}` |
 | `SystemErrorLogController` | `/api/admin/error-logs` | `GET /`, `DELETE /` |
+| `EmailAdminController` (`SUPER_ADMIN` only) | `/api/admin/email` | `GET /config`, `PUT /config`, `GET /quota`, `POST /test`, `GET /templates`, `POST /templates`, `PUT /templates/{id}`, `DELETE /templates/{id}`, `GET /logs` |
 | `TenderController` | `/api/tenders` | `GET /`, `POST /` |
 
 ### 3.3 Core Services
@@ -188,6 +196,9 @@ Liquibase runs automatically on backend startup from `Backend/src/main/resources
 - `v26`–`v28`: `NOT NULL` constraints on tender/dept, `tender_id` on `project_locations`, widened text columns.
 - `v29`–`v30`: `project_time_limits` table and `location_id` column.
 - `v31`–`v32`: Extended RA bill checklist columns and configurable RA bill rate settings.
+- `v33`: Added `users.two_factor_enabled`, `email_config` (Brevo settings & 300/day limit), `email_templates` (table-based templates with `LOGIN_OTP` & `TEST_EMAIL` seeded with app logo), `email_otp_tokens`, and `email_logs`.
+- `v34`: Updated default Brevo sender email in `email_config` to `sbkrs007@gmail.com`.
+- `v35`: Upgraded `LOGIN_OTP` and `TEST_EMAIL` HTML templates with preheader text, email-safe responsive tables, framed application logo header, expiry pill, security tips box, and footer.
 
 ---
 
@@ -219,6 +230,7 @@ All authenticated routes use `authGuard`.
 | `/admin/roles` | `RoleManagementComponent` | Admin & Audit |
 | `/admin/master-data` | `MasterDataComponent` | Admin & Audit |
 | `/admin/error-logs` | `SystemErrorLogsComponent` | Admin & Audit |
+| `/admin/email-settings` | `EmailSettingsComponent` (`SUPER_ADMIN` only) | Admin & Audit |
 | `/settings` | `SettingsComponent` | Admin & Audit |
 
 Default route `""` and wildcard `**` redirect to `/dashboard`.
@@ -291,6 +303,12 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
 ## 8. Recent Updates Log
 
 - **2026-12-26:**
+  - Polished `LOGIN_OTP` & `TEST_EMAIL` email templates (`v35_polish_email_templates.sql`) and upgraded `/admin/email-settings` UI with template cards, cursor-aware placeholder chips, sandboxed Desktop/Mobile live iframe preview, quick preview modal, delivery checklist, and log filters.
+  - Updated default Brevo sender email to `sbkrs007@gmail.com` (`application.properties`, `EmailService.java`, `v33`, and idempotent `v34_update_default_sender_email.sql`).
+  - Implemented **Brevo Email 2FA (OTP) & Table-Based Email Management**:
+    - Added Liquibase `v33_create_email_2fa_and_templates.sql` (`users.two_factor_enabled`, `email_config`, `email_templates` seeded with logo-branded `LOGIN_OTP` and `TEST_EMAIL`, `email_otp_tokens`, `email_logs`).
+    - Added backend `EmailService` (Brevo API dispatch, table-driven template rendering, `300`/day quota enforcement, audit logging), `OtpAuthService` (BCrypt-hashed 6-digit OTP, expiry, max attempts, resend cooldown), `EmailAdminController` (`@PreAuthorize("hasRole('SUPER_ADMIN')")`), and updated `AuthController` (`/verify-otp`, `/resend-otp`) and `UserController` (`twoFactorEnabled`).
+    - Added frontend **2-step OTP Login UI**, **User Management 2FA badges/toggles**, `EmailAdminService`, and **SUPER_ADMIN-only `/admin/email-settings`** page (daily quota KPIs, config + test email, template editor with live preview, audit logs).
   - Added global API loading overlay powered by `LoadingService`, `LoadingInterceptor` (`app.config.ts`), `Constants.LOADING`, and `styles.css` so every API call across the application shows the centered spinner (excluding silent polling/availability checks).
   - Updated **Dashboard** Time Limit Status and Alerts cards to display **Tender ID** alongside **Package No.** via `DashboardComponent.getProjectDisplayLabel(...)`.
   - Enforced **sub-site Start Date ≥ project Work Order Date** on both frontend (`projects.component.{ts,html}`, `constant.ts`, datepicker `min`, inline error, blocked submit) and backend (`ProjectController.java`, `application.properties`).

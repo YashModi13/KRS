@@ -1,0 +1,283 @@
+import { Component, OnInit, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import {
+  EmailAdminService,
+  EmailConfig,
+  EmailLog,
+  EmailQuotaSummary,
+  EmailTemplate
+} from '../../../services/email-admin.service';
+import { AuthService } from '../../../services/auth.service';
+import { ToastService } from '../../../services/toast.service';
+import { Constants } from '../../../utils/constant';
+
+@Component({
+  selector: 'app-email-settings',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './email-settings.component.html',
+  styleUrl: './email-settings.component.css'
+})
+export class EmailSettingsComponent implements OnInit {
+  private readonly emailAdminService = inject(EmailAdminService);
+  private readonly authService = inject(AuthService);
+  private readonly toastService = inject(ToastService);
+
+  readonly Constants = Constants;
+  readonly placeholderTokens = [
+    '{{LOGO_URL}}',
+    '{{APP_NAME}}',
+    '{{USERNAME}}',
+    '{{OTP_CODE}}',
+    '{{EXPIRY_MINUTES}}',
+    '{{YEAR}}'
+  ];
+  activeTab: 'config' | 'templates' | 'logs' = 'config';
+
+  isAuthorized = false;
+  quota: EmailQuotaSummary | null = null;
+  config: EmailConfig = {
+    brevoEnabled: true,
+    brevoApiUrl: 'https://api.brevo.com/v3/smtp/email',
+    senderName: Constants.APP.NAME,
+    senderEmail: '',
+    dailyLimit: Constants.EMAIL_ADMIN.DEFAULT_DAILY_LIMIT,
+    otpExpiryMinutes: 10,
+    otpMaxAttempts: 5,
+    resendCooldownSeconds: 60,
+    logoUrl: ''
+  };
+  testEmailAddress = '';
+
+  templates: EmailTemplate[] = [];
+  editingTemplate: EmailTemplate | null = null;
+  isCreatingTemplate = false;
+  previewViewport: 'desktop' | 'mobile' = 'desktop';
+  previewSrcDoc = '';
+  previewSubject = '';
+  modalPreviewTemplate: EmailTemplate | null = null;
+
+  logs: EmailLog[] = [];
+  logStatusFilter: 'ALL' | 'SENT' | 'FAILED' | 'LIMIT_REACHED' = 'ALL';
+  logSearch = '';
+  totalLogs = 0;
+  logLimit = 20;
+  logOffset = 0;
+
+  ngOnInit(): void {
+    this.isAuthorized = this.authService.isSuperAdmin();
+    if (!this.isAuthorized) {
+      return;
+    }
+    this.loadQuota();
+    this.loadConfig();
+    this.loadTemplates();
+    this.loadLogs();
+  }
+
+  setTab(tab: 'config' | 'templates' | 'logs'): void {
+    this.activeTab = tab;
+    if (tab === 'logs') {
+      this.loadLogs();
+    } else if (tab === 'templates') {
+      this.loadTemplates();
+    } else {
+      this.loadQuota();
+      this.loadConfig();
+    }
+  }
+
+  loadQuota(): void {
+    this.emailAdminService.getQuota().subscribe({
+      next: res => { this.quota = res; }
+    });
+  }
+
+  loadConfig(): void {
+    this.emailAdminService.getConfig().subscribe({
+      next: res => { this.config = { ...res }; }
+    });
+  }
+
+  saveConfig(): void {
+    this.emailAdminService.updateConfig(this.config).subscribe({
+      next: res => {
+        this.config = { ...res };
+        this.loadQuota();
+      }
+    });
+  }
+
+  sendTestEmail(): void {
+    const email = this.testEmailAddress.trim();
+    if (!email) {
+      this.toastService.error('Please enter a recipient email address.');
+      return;
+    }
+    this.emailAdminService.sendTestEmail(email).subscribe({
+      next: () => {
+        this.loadQuota();
+        this.loadLogs();
+      },
+      error: () => {
+        this.loadQuota();
+        this.loadLogs();
+      }
+    });
+  }
+
+  loadTemplates(): void {
+    this.emailAdminService.getTemplates().subscribe({
+      next: list => { this.templates = list || []; }
+    });
+  }
+
+  openNewTemplate(): void {
+    this.isCreatingTemplate = true;
+    this.editingTemplate = {
+      templateCode: '',
+      templateName: '',
+      subject: '',
+      htmlBody: '',
+      description: '',
+      placeholders: this.placeholderTokens.join(', '),
+      isActive: true
+    };
+    this.updatePreview(this.editingTemplate);
+  }
+
+  openEditTemplate(tpl: EmailTemplate): void {
+    this.isCreatingTemplate = false;
+    this.editingTemplate = { ...tpl };
+    this.updatePreview(this.editingTemplate);
+  }
+
+  openPreviewModal(tpl: EmailTemplate): void {
+    this.modalPreviewTemplate = tpl;
+    this.previewViewport = 'desktop';
+    this.updatePreview(tpl);
+  }
+
+  closePreviewModal(): void {
+    this.modalPreviewTemplate = null;
+  }
+
+  cancelEditTemplate(): void {
+    this.editingTemplate = null;
+    this.isCreatingTemplate = false;
+    this.previewSrcDoc = '';
+    this.previewSubject = '';
+  }
+
+  saveTemplate(): void {
+    if (!this.editingTemplate) {
+      return;
+    }
+    if (!this.editingTemplate.templateCode.trim() || !this.editingTemplate.subject.trim() || !this.editingTemplate.htmlBody.trim()) {
+      this.toastService.error('Template code, subject, and HTML body are required.');
+      return;
+    }
+    const req$ = (!this.isCreatingTemplate && this.editingTemplate.id)
+      ? this.emailAdminService.updateTemplate(this.editingTemplate.id, this.editingTemplate)
+      : this.emailAdminService.createTemplate(this.editingTemplate);
+
+    req$.subscribe({
+      next: () => {
+        this.cancelEditTemplate();
+        this.loadTemplates();
+      }
+    });
+  }
+
+  deleteTemplate(tpl: EmailTemplate): void {
+    if (!tpl.id || tpl.templateCode === 'LOGIN_OTP') {
+      return;
+    }
+    if (confirm(`Delete email template "${tpl.templateCode}"?`)) {
+      this.emailAdminService.deleteTemplate(tpl.id).subscribe({
+        next: () => this.loadTemplates()
+      });
+    }
+  }
+
+  renderSample(text: string): string {
+    const sample = Constants.EMAIL_ADMIN.SAMPLE_PREVIEW_VARS;
+    return (text || '')
+      .replace(/\{\{APP_NAME\}\}/g, Constants.APP.NAME)
+      .replace(/\{\{LOGO_URL\}\}/g, this.config.logoUrl || '')
+      .replace(/\{\{USERNAME\}\}/g, sample.USERNAME)
+      .replace(/\{\{OTP_CODE\}\}/g, sample.OTP_CODE)
+      .replace(/\{\{EXPIRY_MINUTES\}\}/g, sample.EXPIRY_MINUTES)
+      .replace(/\{\{YEAR\}\}/g, String(new Date().getFullYear()));
+  }
+
+  updatePreview(tpl: EmailTemplate): void {
+    this.previewSubject = this.renderSample(tpl.subject || tpl.templateCode);
+    this.previewSrcDoc = this.renderSample(tpl.htmlBody || '');
+  }
+
+  insertPlaceholder(token: string, textarea?: HTMLTextAreaElement): void {
+    if (!this.editingTemplate) {
+      return;
+    }
+    const current = this.editingTemplate.htmlBody || '';
+    if (textarea && typeof textarea.selectionStart === 'number') {
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd ?? start;
+      this.editingTemplate.htmlBody = current.slice(0, start) + token + current.slice(end);
+      setTimeout(() => {
+        textarea.focus();
+        textarea.setSelectionRange(start + token.length, start + token.length);
+      }, 0);
+    } else {
+      this.editingTemplate.htmlBody = `${current}${token}`;
+    }
+    this.updatePreview(this.editingTemplate);
+  }
+
+  get quotaPercent(): number {
+    if (!this.quota || !this.quota.dailyLimit) {
+      return 0;
+    }
+    return Math.min(100, Math.round((this.quota.sentToday / this.quota.dailyLimit) * 100));
+  }
+
+  get filteredLogs(): EmailLog[] {
+    const q = this.logSearch.trim().toLowerCase();
+    return this.logs.filter(log => {
+      if (this.logStatusFilter !== 'ALL' && log.status !== this.logStatusFilter) {
+        return false;
+      }
+      if (!q) {
+        return true;
+      }
+      return (log.recipientEmail || '').toLowerCase().includes(q)
+        || (log.templateCode || '').toLowerCase().includes(q)
+        || (log.subject || '').toLowerCase().includes(q);
+    });
+  }
+
+  loadLogs(): void {
+    this.emailAdminService.getLogs(this.logLimit, this.logOffset).subscribe({
+      next: res => {
+        this.logs = res.data || [];
+        this.totalLogs = res.total || 0;
+      }
+    });
+  }
+
+  prevLogsPage(): void {
+    if (this.logOffset >= this.logLimit) {
+      this.logOffset -= this.logLimit;
+      this.loadLogs();
+    }
+  }
+
+  nextLogsPage(): void {
+    if (this.logOffset + this.logLimit < this.totalLogs) {
+      this.logOffset += this.logLimit;
+      this.loadLogs();
+    }
+  }
+}

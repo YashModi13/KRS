@@ -201,6 +201,9 @@
         <a routerLink="/admin/error-logs" routerLinkActive="active" class="nav-item" title="System Error Logs">
           <span class="nav-icon">🚨</span> <span class="nav-text">System Error Logs</span>
         </a>
+        <a *ngIf="authService.isSuperAdmin()" routerLink="/admin/email-settings" routerLinkActive="active" class="nav-item" title="Email & 2FA Settings">
+          <span class="nav-icon">📧</span> <span class="nav-text">Email &amp; 2FA</span>
+        </a>
         <a routerLink="/settings" routerLinkActive="active" class="nav-item" title="Settings">
           <span class="nav-icon">⚙️</span> <span class="nav-text">Settings</span>
         </a>

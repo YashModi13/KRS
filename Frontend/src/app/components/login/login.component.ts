@@ -23,6 +23,14 @@ export class LoginComponent implements OnInit, AfterViewInit {
   loginSuccess: boolean = false;
   showPassword = false;
 
+  // 2FA OTP verification state
+  isOtpStep = false;
+  otpChallengeToken = '';
+  otpCode = '';
+  otpMaskedEmail = '';
+  otpResendCooldown = 0;
+  private otpCooldownTimer: ReturnType<typeof setInterval> | null = null;
+
   @ViewChild('usernameInput') usernameInput!: ElementRef<HTMLInputElement>;
   @ViewChild('passwordInput') passwordInput!: ElementRef<HTMLInputElement>;
 
@@ -93,26 +101,111 @@ export class LoginComponent implements OnInit, AfterViewInit {
     this.authService.login({ username: u, password: p }).subscribe({
       next: data => {
         this.isLoading = false;
-        this.loginSuccess = true;
-        this.authService.saveToken(data.token);
-        
-        const username = this.authService.getUsername();
-        const userTheme = data.theme || Constants.THEME.DEFAULT;
-        this.themeService.applyUserTheme(userTheme, username || u);
-        const role = this.authService.getRole();
-        const msg = Constants.MESSAGES.SUCCESS.LOGIN_SUCCESS
-          .replace('{{USERNAME}}', username)
-          .replace('{{ROLE}}', role);
-          
-        this.toastService.success(msg);
-        
-        // Immediate, seamless navigation to /dashboard
-        this.router.navigate(['/dashboard']);
+        if (data?.requires2fa) {
+          this.enterOtpStep(data);
+          return;
+        }
+        this.completeLogin(data, u);
       },
       error: err => {
         this.isLoading = false;
         this.loginError = err.error?.message || 'Invalid username or password. Please try again.';
       }
     });
+  }
+
+  onVerifyOtp() {
+    const code = (this.otpCode || '').replace(/\D/g, '').trim();
+    if (code.length !== 6) {
+      this.loginError = Constants.AUTH.OTP_REQUIRED_MSG;
+      return;
+    }
+    this.isLoading = true;
+    this.loginError = null;
+    this.authService.verifyOtp({ challengeToken: this.otpChallengeToken, otp: code }).subscribe({
+      next: data => {
+        this.isLoading = false;
+        this.clearOtpTimer();
+        this.completeLogin(data, this.username);
+      },
+      error: err => {
+        this.isLoading = false;
+        this.loginError = err.error?.message || 'Invalid verification code. Please try again.';
+      }
+    });
+  }
+
+  onResendOtp() {
+    if (this.otpResendCooldown > 0 || !this.otpChallengeToken) {
+      return;
+    }
+    this.isLoading = true;
+    this.loginError = null;
+    this.authService.resendOtp(this.otpChallengeToken).subscribe({
+      next: data => {
+        this.isLoading = false;
+        this.enterOtpStep(data);
+        this.toastService.success(Constants.AUTH.OTP_RESENT_MSG);
+      },
+      error: err => {
+        this.isLoading = false;
+        this.loginError = err.error?.message || 'Could not resend verification code.';
+      }
+    });
+  }
+
+  backToCredentials() {
+    this.clearOtpTimer();
+    this.isOtpStep = false;
+    this.otpChallengeToken = '';
+    this.otpCode = '';
+    this.otpMaskedEmail = '';
+    this.loginError = null;
+  }
+
+  private enterOtpStep(data: any) {
+    this.isOtpStep = true;
+    this.otpChallengeToken = data.challengeToken;
+    this.otpMaskedEmail = data.emailMasked || 'your registered email';
+    this.otpCode = '';
+    this.startOtpCooldown(Number(data.resendCooldownSeconds) || 60);
+    if (data.message) {
+      this.toastService.success(data.message);
+    }
+  }
+
+  private startOtpCooldown(seconds: number) {
+    this.clearOtpTimer();
+    this.otpResendCooldown = seconds;
+    this.otpCooldownTimer = setInterval(() => {
+      if (this.otpResendCooldown > 0) {
+        this.otpResendCooldown--;
+      } else {
+        this.clearOtpTimer();
+      }
+    }, 1000);
+  }
+
+  private clearOtpTimer() {
+    if (this.otpCooldownTimer) {
+      clearInterval(this.otpCooldownTimer);
+      this.otpCooldownTimer = null;
+    }
+  }
+
+  private completeLogin(data: any, fallbackUsername: string) {
+    this.loginSuccess = true;
+    this.authService.saveToken(data.token);
+
+    const username = this.authService.getUsername();
+    const userTheme = data.theme || Constants.THEME.DEFAULT;
+    this.themeService.applyUserTheme(userTheme, username || fallbackUsername);
+    const role = this.authService.getRole();
+    const msg = Constants.MESSAGES.SUCCESS.LOGIN_SUCCESS
+      .replace('{{USERNAME}}', username)
+      .replace('{{ROLE}}', role);
+
+    this.toastService.success(msg);
+    this.router.navigate(['/dashboard']);
   }
 }
