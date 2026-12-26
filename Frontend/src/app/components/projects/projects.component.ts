@@ -1048,6 +1048,26 @@ export class ProjectsComponent implements OnInit {
     return !this.editingLocation?.schoolName || this.editingLocation.schoolName.trim().length === 0;
   }
 
+  private getProjectWorkOrderDate(): string {
+    return (this.getActiveProject()?.workOrderDate || '').toString().slice(0, 10);
+  }
+
+  isLocationStartDateBeforeWorkOrder(): boolean {
+    const startDate = (this.editingLocation?.startDate || '').toString().slice(0, 10);
+    const woDate = this.getProjectWorkOrderDate();
+    if (!startDate || !woDate) {
+      return false;
+    }
+    return startDate < woDate;
+  }
+
+  getLocationStartDateError(): string {
+    const woDate = this.getProjectWorkOrderDate();
+    const parts = woDate.split('-');
+    const displayDate = parts.length === 3 ? `${parts[2]}-${parts[1]}-${parts[0]}` : woDate;
+    return Constants.MESSAGES.VALIDATION.LOCATION_START_DATE_BEFORE_WO.replace('{{WO_DATE}}', displayDate);
+  }
+
   private validateLocationBeforeSave(): boolean {
     this.locationSaveAttempted = true;
     const blockMissing = this.isLocationBlockMissing();
@@ -1068,6 +1088,10 @@ export class ProjectsComponent implements OnInit {
     }
     if (schoolNameMissing) {
       this.toastService.error(Constants.MESSAGES.VALIDATION.LOCATION_SCHOOL_NAME_REQUIRED);
+      return false;
+    }
+    if (this.isLocationStartDateBeforeWorkOrder()) {
+      this.toastService.error(this.getLocationStartDateError());
       return false;
     }
     this.editingLocation.block = this.editingLocation.block!.trim();

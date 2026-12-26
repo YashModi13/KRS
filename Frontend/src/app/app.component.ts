@@ -6,6 +6,7 @@ import { AuthService } from './services/auth.service';
 import { NotificationService, Notification } from './services/notification.service';
 import { ToastService, Toast } from './services/toast.service';
 import { ThemeService } from './services/theme.service';
+import { LoadingService } from './services/loading.service';
 import { Constants } from './utils/constant';
 
 @Component({
@@ -19,7 +20,10 @@ export class AppComponent implements OnInit {
   notificationService = inject(NotificationService);
   toastService = inject(ToastService);
   themeService = inject(ThemeService);
+  loadingService = inject(LoadingService);
   router = inject(Router);
+
+  loadingMessage = Constants.LOADING.DEFAULT_MESSAGE;
 
   toast: Toast | null = null;
 

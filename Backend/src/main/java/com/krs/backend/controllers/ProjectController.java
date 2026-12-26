@@ -98,6 +98,9 @@ public class ProjectController {
     @org.springframework.beans.factory.annotation.Value("${app.messages.validation.location-school-name-required:School Name is required.}")
     private String locationSchoolNameRequiredMsg;
 
+    @org.springframework.beans.factory.annotation.Value("${app.messages.validation.location-start-date-before-wo:Site Start Date cannot be earlier than the project Work Order Date (%s).}")
+    private String locationStartDateBeforeWoMsg;
+
     public ProjectController(ProjectRepository projectRepository,
                              EntityManager entityManager,
                              ProjectExcelService projectExcelService,
@@ -970,6 +973,17 @@ public class ProjectController {
         return null;
     }
 
+    private ResponseEntity<Object> validateLocationStartDate(ProjectLocation location, java.time.LocalDate workOrderDate) {
+        if (location.getStartDate() != null && workOrderDate != null && location.getStartDate().isBefore(workOrderDate)) {
+            String formattedDate = workOrderDate.format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+            return ResponseEntity.badRequest().body(Map.of(
+                "error", "LocationStartDateBeforeWorkOrder",
+                "message", String.format(locationStartDateBeforeWoMsg, formattedDate)
+            ));
+        }
+        return null;
+    }
+
     @Transactional
     @PostMapping("/{id}/locations")
     public ResponseEntity<Object> addLocation(@PathVariable Long id, @RequestBody ProjectLocation location) {
@@ -978,6 +992,10 @@ public class ProjectController {
             return validationError;
         }
         return projectRepository.findById(id).map(project -> {
+            ResponseEntity<Object> dateError = validateLocationStartDate(location, project.getWorkOrderDate());
+            if (dateError != null) {
+                return dateError;
+            }
             List<ProjectTimeLimit> incomingTimeLimits = location.getTimeLimitItems() != null
                     ? new ArrayList<>(location.getTimeLimitItems())
                     : null;
@@ -1007,6 +1025,10 @@ public class ProjectController {
             return validationError;
         }
         return projectRepository.findById(id).map(project -> {
+            ResponseEntity<Object> dateError = validateLocationStartDate(locationDetails, project.getWorkOrderDate());
+            if (dateError != null) {
+                return dateError;
+            }
             ProjectLocation target = null;
             if (project.getLocations() != null) {
                 for (ProjectLocation loc : project.getLocations()) {

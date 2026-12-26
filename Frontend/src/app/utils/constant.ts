@@ -28,6 +28,17 @@ export const Constants = {
     DEFAULT_LANGUAGE: "en",
     LOCALE: "en-IN"
   },
+  LOADING: {
+    DEFAULT_MESSAGE: "Loading, please wait...",
+    SHOW_DELAY_MS: 120,
+    EXCLUDED_URL_PATTERNS: [
+      '/notifications/unread-count',
+      '/projects/check-tender-id',
+      '/users/check-username',
+      '/users/check-email',
+      '/roles/check-name'
+    ]
+  },
   PROJECTS: {
     PAGE_TITLE: "Projects Repository",
     PAGE_SUBTITLE: "Comprehensive Master Record of Tenders, Agreements, and Status (Active & Completed)",
@@ -90,6 +101,7 @@ export const Constants = {
       LOCATION_SCHOOL_ID_REQUIRED: "School ID is required.",
       LOCATION_SCHOOL_NAME_REQUIRED: "School Name is required.",
       LOCATION_REQUIRED_FIELDS: "Please fill the required sub-site fields: Block, School ID, and School Name.",
+      LOCATION_START_DATE_BEFORE_WO: "Site Start Date cannot be earlier than the project Work Order Date ({{WO_DATE}}).",
       WITHHELD_RELEASE_MISMATCH: "Warning: Entered Withheld Release (₹{{ENTERED}}) does not match Available Withheld (₹{{AVAILABLE}}). Difference: ₹{{DIFF}} pending.",
       WITHHELD_RELEASE_EXCEEDS: "Warning: Entered Withheld Release (₹{{ENTERED}}) exceeds Available Withheld (₹{{AVAILABLE}}) by ₹{{DIFF}}."
     }

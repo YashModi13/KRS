@@ -50,7 +50,7 @@
       <div *ngFor="let p of timeLimitProjects" class="sitepro-project-row">
         <div class="sitepro-project-icon">🏫</div>
         <div class="sitepro-project-info">
-          <div class="sitepro-project-name">{{ p.packageNo || p.noticeNo || p.nameOfWork || p.name || ('Package #' + p.id) }}</div>
+          <div class="sitepro-project-name">{{ getProjectDisplayLabel(p) }}</div>
           <div class="sitepro-progress-bar">
             <div class="sitepro-progress-fill" [style.width.%]="p.progressPct" [style.background]="p.daysColor"></div>
           </div>

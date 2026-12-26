@@ -1739,7 +1739,14 @@
         <div class="grid grid-3">
           <div class="form-group">
             <label for="locStartDate">Site Start Date</label>
-            <input id="locStartDate" type="date" [(ngModel)]="editingLocation.startDate" (ngModelChange)="updateEditingLocationTimeLimitSummary(true)">
+            <input id="locStartDate" type="date"
+              [min]="getActiveProject()?.workOrderDate || null"
+              [class.input-invalid]="isLocationStartDateBeforeWorkOrder()"
+              [(ngModel)]="editingLocation.startDate"
+              (ngModelChange)="updateEditingLocationTimeLimitSummary(true)">
+            <div *ngIf="isLocationStartDateBeforeWorkOrder()" class="field-inline-error" role="alert">
+              <span>⚠️</span> {{ getLocationStartDateError() }}
+            </div>
           </div>
           <div class="form-group">
             <label for="locClosedDate">Site Closed Date (Auto / Manual)</label>

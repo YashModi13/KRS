@@ -97,6 +97,7 @@ All backend runtime and configurable values are defined in `Backend/src/main/res
 | `app.messages.validation.location-block-required` | — | Validation error when saving a sub-site without Block / Taluka |
 | `app.messages.validation.location-school-id-required` | — | Validation error when saving a sub-site without School ID |
 | `app.messages.validation.location-school-name-required` | — | Validation error when saving a sub-site without School Name |
+| `app.messages.validation.location-start-date-before-wo` | — | Validation error when sub-site Start Date is earlier than project Work Order Date (`%s` format) |
 | `file.upload-dir` | `FILE_UPLOAD_DIR` | Local project document upload directory (`uploads/documents`) |
 | `file.ra-bill-upload-dir` | — | Local RA bill copy upload directory (`uploads/ra-bills`, default in `RaBillService`) |
 | `aws.s3.enabled` / `endpoint` / `access-key` / `secret-key` / `region` / `bucket` | `AWS_S3_*`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Neon S3-compatible object storage |
@@ -227,6 +228,7 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
 ### 5.3 Services & Interceptors
 
 - `AuthInterceptor` (`app.config.ts` DI interceptor): Attaches JWT Bearer token to outgoing requests.
+- `LoadingInterceptor` + `LoadingService`: Tracks active HTTP requests globally (with `Constants.LOADING.SHOW_DELAY_MS` anti-flicker delay and `EXCLUDED_URL_PATTERNS` for silent polling/availability checks) and drives the centered global loading overlay in `app.component.html`.
 - `KrsService`: Unified HTTP wrapper (`get`, `post`, `put`, `delete`) prefixing `RestUrl.API_BASE_URL`, handling success toasts, `401` logout/redirect, and error extraction/toasts.
 - Domain services: `AuthService`, `ProjectService`, `RaBillService`, `MasterDataService`, `UserService`, `PermissionService`, `NotificationService`, `TodoService`, `SystemErrorLogService`, `ThemeService`, `ToastService`.
 
@@ -252,7 +254,7 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
    - Rate color convention (consistent across both Projects list table and Step 2 form): **Above Estimate** = **Green** (`field-success-pill`, `cost-alert-success`, `variance-above`), **Below Estimate** = **Yellow/Amber** (`field-warning-pill`, `cost-alert-warning`, `variance-below`), **At Par** = **Blue/Neutral**, **Estimated Cost Not Set** = **Amber info**.
    - In `saveProject()`, read-only `raBills` and `approvals` collections are stripped from the payload; backend error messages surface via `KrsService`'s toast.
 2. **Sub-Location Time Limits, Validation & MAX Rule**:
-   - In the Add/Edit Location Sub-Site modal, **Block / Taluka**, **School ID**, and **School Name** are mandatory; the **Asset Quantities & Work Scope** section has been removed.
+   - In the Add/Edit Location Sub-Site modal, **Block / Taluka**, **School ID**, and **School Name** are mandatory, and **Site Start Date** cannot be earlier than the project's **Work Order Date** (enforced on both frontend and backend); the **Asset Quantities & Work Scope** section has been removed.
    - Step 4 sub-sites table displays only `Block`, `School Name`, `Time Limit`, `Start Date`, `Closed Date`, `Actions`. (Project Detail Locations tab also omits `Head`.)
    - Each `ProjectLocation` can define multiple `ProjectTimeLimit` items (`scope`, `duration`, `unit`), start date, and auto-calculated closed date.
    - Overall project time limit and target completion date roll up using the maximum sub-site timeline.
@@ -289,6 +291,9 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
 ## 8. Recent Updates Log
 
 - **2026-12-26:**
+  - Added global API loading overlay powered by `LoadingService`, `LoadingInterceptor` (`app.config.ts`), `Constants.LOADING`, and `styles.css` so every API call across the application shows the centered spinner (excluding silent polling/availability checks).
+  - Updated **Dashboard** Time Limit Status and Alerts cards to display **Tender ID** alongside **Package No.** via `DashboardComponent.getProjectDisplayLabel(...)`.
+  - Enforced **sub-site Start Date ≥ project Work Order Date** on both frontend (`projects.component.{ts,html}`, `constant.ts`, datepicker `min`, inline error, blocked submit) and backend (`ProjectController.java`, `application.properties`).
   - Moved the **Sub-Location-wise Time Limits** card from Step 3 to **Step 4: Location Sub-Sites** (right above the Details of Location table) in `projects.component.html`, removing the redundant Step 4 jump button and updating helper texts.
   - Added non-blocking inline warning below **Withheld Release** on Final Bills when the entered amount does not match the available withheld balance (`ra-bill-checklist-modal`, `constant.ts`).
   - Removed **DIST. ACCOUNT OFFICER** and **AUDIT OFFICER** signature row from the RA Bill Checklist modal and print view.

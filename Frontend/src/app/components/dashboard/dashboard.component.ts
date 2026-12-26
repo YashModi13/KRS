@@ -223,6 +223,12 @@ export class DashboardComponent implements OnInit {
     return list.sort((a, b) => a.daysLeft - b.daysLeft);
   }
 
+  getProjectDisplayLabel(p: any): string {
+    const pkg = p?.packageNo || p?.noticeNo || p?.nameOfWork || p?.departmentName || (p?.workOrderNumber ? `WO: ${p.workOrderNumber}` : `Project #${p?.id || ''}`);
+    const tenderId = p?.tenderId ? String(p.tenderId).trim() : '';
+    return tenderId ? `${pkg} · Tender ID: ${tenderId}` : pkg;
+  }
+
   get siteproAlerts(): any[] {
     if (!this.dashboardProjects || this.dashboardProjects.length === 0) return [];
     
@@ -230,16 +236,17 @@ export class DashboardComponent implements OnInit {
     const projects = this.timeLimitProjects;
     
     projects.forEach(p => {
+      const label = this.getProjectDisplayLabel(p);
       if (p.daysLeft < 0) {
         alerts.push({
           msg: `OVERDUE by ${Math.abs(p.daysLeft)} days`,
-          project: p.packageNo || p.noticeNo || p.nameOfWork || p.departmentName || `WO: ${p.workOrderNumber || 'N/A'}`,
+          project: label,
           pid: p.id
         });
       } else if (p.daysLeft <= 60) {
         alerts.push({
           msg: `Site ${p.workOrderNumber ? 'WO: ' + p.workOrderNumber : 'WO-' + p.id}: ${p.daysLeft}d to deadline`,
-          project: p.packageNo || p.noticeNo || p.nameOfWork || p.departmentName || 'Project',
+          project: label,
           pid: p.id
         });
       }
