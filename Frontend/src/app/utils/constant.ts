@@ -199,6 +199,13 @@ export const Constants = {
     WITHHELD_RELEASE_DATE_REQUIRED_MSG: 'Withheld Release Date is required when Withheld Status is Released.',
     DEPOSIT_RELEASE_DATE_REQUIRED_MSG: 'Date of Release is required when Status is Received.'
   },
+  RA_BILL_CHECKLIST: {
+    LABELS: {
+      COST_OF_WO: 'Cost of W.O.',
+      ADDITIONAL_COST_OF_WO: 'Additional Cost of W.O.',
+      TOTAL_COST_OF_WO: 'Total Cost of W.O.'
+    }
+  },
   EMAIL_ADMIN: {
     DEFAULT_DAILY_LIMIT: 300,
     TABS: {

@@ -87,17 +87,24 @@
             </tr>
             <tr>
               <td class="col-sr">5</td>
-              <td class="col-lbl">Cost of W.O.</td>
+              <td class="col-lbl">{{ checklistLabels.COST_OF_WO }}</td>
               <td class="col-colon">:</td>
-              <td class="col-val rab-num strong">
-                {{ projectContractCost | number:'1.2-2' }}
-                <div *ngIf="additionalWoAmount !== 0" style="font-size: 11px; font-weight: 500; color: var(--muted); margin-top: 2px;">
-                  Tender: ₹{{ baseTenderCost | number:'1.2-2' }} + Additional W.O.: ₹{{ additionalWoAmount | number:'1.2-2' }}
-                </div>
-              </td>
+              <td class="col-val rab-num">{{ baseTenderCost | number:'1.2-2' }}</td>
             </tr>
             <tr>
               <td class="col-sr">6</td>
+              <td class="col-lbl">{{ checklistLabels.ADDITIONAL_COST_OF_WO }}</td>
+              <td class="col-colon">:</td>
+              <td class="col-val rab-num">{{ additionalWoAmount | number:'1.2-2' }}</td>
+            </tr>
+            <tr class="rab-highlight-row">
+              <td class="col-sr">7</td>
+              <td class="col-lbl"><strong>{{ checklistLabels.TOTAL_COST_OF_WO }}</strong></td>
+              <td class="col-colon">:</td>
+              <td class="col-val rab-num strong">{{ projectContractCost | number:'1.2-2' }}</td>
+            </tr>
+            <tr>
+              <td class="col-sr">8</td>
               <td class="col-lbl"><label for="rabCsNo">Date of Site Possession / C/S No.</label></td>
               <td class="col-colon">:</td>
               <td class="col-val">
@@ -105,7 +112,7 @@
               </td>
             </tr>
             <tr>
-              <td class="col-sr">7</td>
+              <td class="col-sr">9</td>
               <td class="col-lbl"><label for="rabTimePeriod">Time Period (Months)/(Date)</label></td>
               <td class="col-colon">:</td>
               <td class="col-val">
@@ -122,7 +129,7 @@
             </tr>
 
             <tr class="rab-section-row">
-              <td class="col-sr">8</td>
+              <td class="col-sr">10</td>
               <td colspan="3">Work Site</td>
             </tr>
             <tr>
@@ -161,7 +168,7 @@
             </tr>
 
             <tr class="rab-section-row">
-              <td class="col-sr">9</td>
+              <td class="col-sr">11</td>
               <td colspan="3">R.A. Bill Details</td>
             </tr>
             <tr>

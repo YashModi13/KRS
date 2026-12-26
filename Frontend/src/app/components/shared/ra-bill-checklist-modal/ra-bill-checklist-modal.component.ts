@@ -62,6 +62,7 @@ export class RaBillChecklistModalComponent implements OnChanges {
 
   readonly statusOptions = ['Submitted', 'Pre-Audit Pending', 'Passed', 'Paid', 'Hold'];
   readonly withheldStatusOptions = Constants.TENDERS_DEPOSITS.WITHHELD_STATUS_OPTIONS;
+  readonly checklistLabels = Constants.RA_BILL_CHECKLIST.LABELS;
 
   onWithheldStatusChange(): void {
     if (this.form.withheldStatus !== 'Released') {
@@ -621,16 +622,18 @@ export class RaBillChecklistModalComponent implements OnChanges {
   <tr><td class="sr">2</td><td>Tender ID No.</td><td class="colon">:</td><td>${esc(proj?.tenderId)}</td></tr>
   <tr><td class="sr">3</td><td>Name of Agency</td><td class="colon">:</td><td><strong>${esc(f.nameOfAgency)}</strong></td></tr>
   <tr><td class="sr">4</td><td>Date of W.O.</td><td class="colon">:</td><td>${fmtDate(proj?.workOrderDate)}</td></tr>
-  <tr><td class="sr">5</td><td>Cost of W.O.</td><td class="colon">:</td><td class="num"><strong>${fmtDec(this.projectContractCost)}</strong>${this.additionalWoAmount > 0 ? `<div style="font-size:10px;color:#475569;font-weight:400;">Tender: ${fmtDec(this.baseTenderCost)} + Additional W.O.: ${fmtDec(this.additionalWoAmount)}</div>` : ''}</td></tr>
-  <tr><td class="sr">6</td><td>Date of Site Possession</td><td class="colon">:</td><td><strong>${esc(f.sitePossessionCsNo)}</strong></td></tr>
-  <tr><td class="sr">7</td><td>Time Period (Months)/(Date)</td><td class="colon">:</td><td><strong>${esc(f.timePeriodSnapshot || proj?.timeLimit)}</strong></td></tr>
+  <tr><td class="sr">5</td><td>${esc(this.checklistLabels.COST_OF_WO)}</td><td class="colon">:</td><td class="num">${fmtDec(this.baseTenderCost)}</td></tr>
+  <tr><td class="sr">6</td><td>${esc(this.checklistLabels.ADDITIONAL_COST_OF_WO)}</td><td class="colon">:</td><td class="num">${fmtDec(this.additionalWoAmount)}</td></tr>
+  <tr class="bold-row"><td class="sr">7</td><td>${esc(this.checklistLabels.TOTAL_COST_OF_WO)}</td><td class="colon">:</td><td class="num">${fmtDec(this.projectContractCost)}</td></tr>
+  <tr><td class="sr">8</td><td>Date of Site Possession</td><td class="colon">:</td><td><strong>${esc(f.sitePossessionCsNo)}</strong></td></tr>
+  <tr><td class="sr">9</td><td>Time Period (Months)/(Date)</td><td class="colon">:</td><td><strong>${esc(f.timePeriodSnapshot || proj?.timeLimit)}</strong></td></tr>
   <tr><td class="sr"></td><td>Extension Time Period</td><td class="colon">:</td><td>${esc(f.extensionTimePeriod)}</td></tr>
-  <tr class="bold-row"><td class="sr">8</td><td colspan="3">Work Site</td></tr>
+  <tr class="bold-row"><td class="sr">10</td><td colspan="3">Work Site</td></tr>
   <tr><td></td><td>Security Deposit Amount</td><td class="colon">:</td><td class="num"><strong>${fmt(f.securityDepositAmountSnapshot ?? proj?.securityDepositAmount)}</strong></td></tr>
   <tr><td></td><td>FDR. No./ Date</td><td class="colon">:</td><td>${esc(f.fdrNoDate)}</td></tr>
   <tr><td></td><td>Name of Bank</td><td class="colon">:</td><td>${esc(f.bankName)}</td></tr>
   <tr><td></td><td><strong>PAN NUMBER</strong></td><td class="colon">:</td><td><strong>${esc(f.panNumber)}</strong></td></tr>
-  <tr class="bold-row"><td class="sr">9</td><td colspan="3">R.A.Bill Details</td></tr>
+  <tr class="bold-row"><td class="sr">11</td><td colspan="3">R.A.Bill Details</td></tr>
   <tr><td></td><td>Last Bill Paid</td><td class="colon">:</td><td class="num">${fmtDec(f.lastBillPaidAmount)}</td></tr>
   <tr><td></td><td>Date of Last Payment</td><td class="colon">:</td><td><strong>${f.dateOfLastPayment ? fmtDate(f.dateOfLastPayment) : '00/00/0000'}</strong></td></tr>
   <tr><td></td><td>Amount paid up to previous bills</td><td class="colon">:</td><td class="num">${fmtDec(f.amountPaidUptoPreviousBills)}</td></tr>
