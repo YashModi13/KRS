@@ -80,6 +80,10 @@ export class KrsService {
       return Constants.MESSAGES.HTTP_ERRORS.STATUS_0;
     }
     if (status === 401) {
+      const url = String(err?.url || '');
+      if (url.includes(RestUrl.AUTH.LOGIN)) {
+        return err?.error?.message || Constants.MESSAGES.HTTP_ERRORS.DEFAULT_ERROR;
+      }
       localStorage.clear();
       sessionStorage.clear();
       this.router.navigate(['/login']);

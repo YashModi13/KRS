@@ -104,7 +104,7 @@ export class LoginComponent implements OnInit, AfterViewInit {
     const p = (this.password || this.passwordInput?.nativeElement?.value || '').trim();
 
     if (!u || !p) {
-      this.loginError = 'Please enter both username and password.';
+      this.loginError = 'Please enter both username/email and password.';
       return;
     }
 
@@ -123,22 +123,33 @@ export class LoginComponent implements OnInit, AfterViewInit {
       },
       error: err => {
         this.isLoading = false;
-        this.loginError = err.error?.message || 'Invalid username or password. Please try again.';
+        this.loginError = err.error?.message || 'Invalid username/email or password. Please try again.';
       }
     });
+  }
+
+  onOtpFocus(event: FocusEvent) {
+    const input = event.target as HTMLInputElement;
+    if (input) {
+      input.select();
+    }
   }
 
   onOtpDigitInput(index: number, event: Event) {
     const input = event.target as HTMLInputElement;
     const digits = (input.value || '').replace(/\D/g, '');
-    if (digits.length > 1) {
+    if (digits.length > 2 || (digits.length === 2 && !this.otpDigits[index])) {
       this.fillOtpFromString(digits);
       return;
     }
-    this.otpDigits[index] = digits;
-    input.value = digits;
+    let single = digits;
+    if (digits.length === 2) {
+      single = digits[0] === this.otpDigits[index] ? digits[1] : digits[0];
+    }
+    this.otpDigits[index] = single;
+    input.value = single;
     this.syncOtpCode();
-    if (digits && index < 5) {
+    if (single && index < 5) {
       this.focusOtpBox(index + 1);
     }
   }
@@ -160,6 +171,7 @@ export class LoginComponent implements OnInit, AfterViewInit {
 
   onOtpPaste(event: ClipboardEvent) {
     event.preventDefault();
+    event.stopPropagation();
     const pasted = (event.clipboardData?.getData('text') || '').replace(/\D/g, '');
     if (pasted) {
       this.fillOtpFromString(pasted);
@@ -176,8 +188,8 @@ export class LoginComponent implements OnInit, AfterViewInit {
       }
     }
     this.syncOtpCode();
-    const nextIdx = Math.min(clean.length, 5);
-    this.focusOtpBox(nextIdx);
+    const nextIdx = clean.length >= 6 ? 5 : Math.min(clean.length, 5);
+    setTimeout(() => this.focusOtpBox(nextIdx), 0);
   }
 
   private focusOtpBox(index: number) {

@@ -6,10 +6,13 @@ import com.krs.backend.repositories.UserRepository;
 import com.krs.backend.security.JwtUtils;
 import com.krs.backend.services.OtpAuthService;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
@@ -28,6 +31,12 @@ public class AuthController {
     @Value("${app.messages.auth.otp-send-failed:Unable to send verification code email. Please contact your Super Administrator.}")
     private String otpSendFailedMsg;
 
+    @Value("${app.messages.auth.bad-credentials:Invalid username/email or password. Please try again.}")
+    private String badCredentialsMsg;
+
+    @Value("${app.messages.auth.account-disabled:Your account is deactivated. Please contact your administrator.}")
+    private String accountDisabledMsg;
+
     public AuthController(AuthenticationManager authenticationManager,
                           JwtUtils jwtUtils,
                           UserRepository userRepository,
@@ -40,8 +49,21 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<Map<String, Object>> authenticateUser(@RequestBody Map<String, String> loginRequest) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(loginRequest.get("username"), loginRequest.get("password")));
+        String identifier = resolveLoginIdentifier(loginRequest);
+        String password = loginRequest.get("password");
+        if (identifier.isEmpty() || password == null || password.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", badCredentialsMsg));
+        }
+
+        Authentication authentication;
+        try {
+            authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(identifier, password));
+        } catch (DisabledException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", accountDisabledMsg));
+        } catch (AuthenticationException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", badCredentialsMsg));
+        }
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
         User user = userRepository.findUserByUsername(authentication.getName());
@@ -57,6 +79,21 @@ public class AuthController {
         String role = authentication.getAuthorities().stream()
                 .findFirst().map(item -> item.getAuthority()).orElse("USER");
         return ResponseEntity.ok(buildJwtResponse(user, authentication.getName(), role));
+    }
+
+    private String resolveLoginIdentifier(Map<String, String> loginRequest) {
+        if (loginRequest == null) {
+            return "";
+        }
+        String username = loginRequest.get("username");
+        if (username != null && !username.trim().isEmpty()) {
+            return username.trim();
+        }
+        String email = loginRequest.get("email");
+        if (email != null && !email.trim().isEmpty()) {
+            return email.trim();
+        }
+        return "";
     }
 
     @PostMapping("/verify-otp")
