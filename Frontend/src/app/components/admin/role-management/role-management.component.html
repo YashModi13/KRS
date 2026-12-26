@@ -4,7 +4,7 @@
     <p class="page-sub">Manage roles in the system</p>
   </div>
   <div style="display: flex; gap: 12px; align-items: center;">
-    <button class="btn btn-primary btn-add" (click)="createRole()">+ Add Role</button>
+    <button *ngIf="permissionService.can(PAGE_KEY, ACTION.CREATE)" type="button" class="btn btn-primary btn-add" (click)="createRole()">+ Add Role</button>
   </div>
 </div>
 
@@ -56,16 +56,16 @@
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
               </button>
               <div class="dropdown-menu" *ngIf="openDropdownRoleName === role.name" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
-                <div class="dropdown-item" (click)="editRole(role); closeDropdown()">
+                <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" type="button" class="dropdown-item" (click)="editRole(role); closeDropdown()">
                   <span class="icon">✏️</span> Edit Role
-                </div>
-                <div class="dropdown-item" (click)="editPermissions(role); closeDropdown()">
+                </button>
+                <button type="button" class="dropdown-item" (click)="editPermissions(role); closeDropdown()">
                   <span class="icon">🔒</span> Permissions
-                </div>
-                <div class="dropdown-item" (click)="toggleActive(role); closeDropdown()">
+                </button>
+                <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" type="button" class="dropdown-item" (click)="toggleActive(role); closeDropdown()">
                   <span class="icon">{{role.isActive ? '❌' : '✅'}}</span> 
                   {{role.isActive ? 'Deactivate' : 'Activate'}}
-                </div>
+                </button>
               </div>
             </div>
           </td>
@@ -125,6 +125,94 @@
               [style.opacity]="(nameError || isNameValidating || !editingRole.name) ? '0.5' : '1'" 
               [style.cursor]="(nameError || isNameValidating || !editingRole.name) ? 'not-allowed' : 'pointer'">
         {{ isNew ? 'Create Role' : 'Save Changes' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Role Permission Matrix Modal -->
+<div class="modal-overlay" *ngIf="permissionRole" (click)="closePermissionsModal()">
+  <div class="rbac-modal card" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <div class="rbac-modal-header">
+      <div>
+        <h3 class="rbac-modal-title">🔒 Role Permissions — {{ permissionRole.name }}</h3>
+        <p class="rbac-modal-sub">Backend-enforced module and action access matrix ({{ getGrantedCount() }} / {{ roleMatrixRows.length }} enabled)</p>
+      </div>
+      <button type="button" class="btn-icon rbac-close-btn" (click)="closePermissionsModal()" title="Close">✕</button>
+    </div>
+
+    <div *ngIf="roleMatrixProtected" class="rbac-protected-banner">
+      🛡️ {{ superAdminNote }}
+    </div>
+
+    <div class="rbac-toolbar" *ngIf="!roleMatrixLoading">
+      <input type="text" class="col-filter rbac-search" placeholder="Search module or route..." [(ngModel)]="roleMatrixSearch" aria-label="Search module or route">
+      <div class="rbac-toolbar-actions" *ngIf="!roleMatrixProtected && permissionService.can(PAGE_KEY, ACTION.EDIT)">
+        <button type="button" class="btn-secondary rbac-sm-btn" (click)="setAllRolePermissions(true)">Select All</button>
+        <button type="button" class="btn-secondary rbac-sm-btn" (click)="setAllRolePermissions(false)">Clear All</button>
+      </div>
+    </div>
+
+    <div *ngIf="roleMatrixLoading" class="rbac-loading">Loading role permission matrix...</div>
+
+    <div class="rbac-table-wrap" *ngIf="!roleMatrixLoading">
+      <table class="rbac-matrix-table">
+        <thead>
+          <tr>
+            <th class="rbac-page-col">Module / Page</th>
+            <th *ngFor="let act of actionOrder" class="text-center">{{ act }}</th>
+            <th class="text-center">All</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let group of filteredRoleMatrixGroups">
+            <td class="rbac-page-cell">
+              <div class="rbac-page-name">{{ group.label }}</div>
+              <div class="rbac-page-route">{{ group.routeUrl }}</div>
+            </td>
+            <td *ngFor="let act of actionOrder" class="text-center">
+              <ng-container *ngIf="group.actions[act] as cell; else naCell">
+                <label class="rbac-check-wrap" [for]="'role-perm-' + cell.pageActionId" [attr.aria-label]="group.label + ' ' + act">
+                  <input
+                    [id]="'role-perm-' + cell.pageActionId"
+                    type="checkbox"
+                    [checked]="cell.isAllowed"
+                    [disabled]="roleMatrixProtected || !permissionService.can(PAGE_KEY, ACTION.EDIT)"
+                    (change)="onToggleRolePermission(cell)"
+                  >
+                </label>
+              </ng-container>
+              <ng-template #naCell><span class="rbac-na">—</span></ng-template>
+            </td>
+            <td class="text-center">
+              <button
+                type="button"
+                class="rbac-row-all-btn"
+                [class.all-on]="isGroupAllSelected(group)"
+                [disabled]="roleMatrixProtected || !permissionService.can(PAGE_KEY, ACTION.EDIT)"
+                (click)="toggleGroupAll(group)"
+              >
+                {{ isGroupAllSelected(group) ? 'All ✓' : 'Toggle' }}
+              </button>
+            </td>
+          </tr>
+          <tr *ngIf="filteredRoleMatrixGroups.length === 0">
+            <td colspan="8" class="text-center rbac-empty">No modules match your search.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="rbac-modal-footer">
+      <button type="button" class="btn-secondary" (click)="closePermissionsModal()">Close</button>
+      <button
+        *ngIf="!roleMatrixProtected && permissionService.can(PAGE_KEY, ACTION.EDIT)"
+        type="button"
+        class="btn-primary"
+        [disabled]="roleMatrixSaving || roleMatrixLoading"
+        (click)="saveRolePermissions()"
+      >
+        {{ roleMatrixSaving ? 'Saving...' : 'Save Permissions' }}
       </button>
     </div>
   </div>

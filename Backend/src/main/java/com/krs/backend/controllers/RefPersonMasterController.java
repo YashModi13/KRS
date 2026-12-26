@@ -4,6 +4,7 @@ import com.krs.backend.models.RefPersonMaster;
 import com.krs.backend.services.RefPersonMasterService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -22,6 +23,7 @@ public class RefPersonMasterController {
     }
 
     @GetMapping("/page")
+    @PreAuthorize("@rbac.can('MASTER_DATA', 'VIEW')")
     public ResponseEntity<org.springframework.data.domain.Page<RefPersonMaster>> getPaginated(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
@@ -31,12 +33,14 @@ public class RefPersonMasterController {
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.can('MASTER_DATA', 'CREATE')")
     public ResponseEntity<RefPersonMaster> createOrGet(@RequestBody Map<String, String> payload) {
         String name = payload != null ? payload.get("name") : null;
         return ResponseEntity.ok(refPersonMasterService.getOrCreateRefPerson(name));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.can('MASTER_DATA', 'EDIT')")
     public ResponseEntity<RefPersonMaster> update(@PathVariable Long id, @RequestBody Map<String, String> payload) {
         String name = payload != null ? payload.get("name") : null;
         return ResponseEntity.ok(refPersonMasterService.updateRefPerson(id, name));

@@ -16,7 +16,6 @@ import java.util.Map;
 @CrossOrigin(origins = "${app.cors.origins}", maxAge = 3600)
 @RestController
 @RequestMapping("/api/admin/email")
-@PreAuthorize("hasRole('SUPER_ADMIN')")
 public class EmailAdminController {
 
     private final EmailService emailService;
@@ -29,21 +28,25 @@ public class EmailAdminController {
     }
 
     @GetMapping("/config")
+    @PreAuthorize("@rbac.can('EMAIL_SETTINGS', 'VIEW')")
     public ResponseEntity<EmailConfig> getConfig() {
         return ResponseEntity.ok(emailService.getConfig());
     }
 
     @PutMapping("/config")
+    @PreAuthorize("@rbac.can('EMAIL_SETTINGS', 'EDIT')")
     public ResponseEntity<EmailConfig> updateConfig(@RequestBody EmailConfig config) {
         return ResponseEntity.ok(emailService.updateConfig(config));
     }
 
     @GetMapping("/quota")
+    @PreAuthorize("@rbac.can('EMAIL_SETTINGS', 'VIEW')")
     public ResponseEntity<Map<String, Object>> getQuotaSummary() {
         return ResponseEntity.ok(emailService.getQuotaSummary());
     }
 
     @PostMapping("/test")
+    @PreAuthorize("@rbac.can('EMAIL_SETTINGS', 'CREATE')")
     public ResponseEntity<Map<String, Object>> sendTestEmail(@RequestBody Map<String, String> body, Principal principal) {
         String recipient = body.get("email");
         if (recipient == null || recipient.trim().isEmpty()) {
@@ -61,11 +64,13 @@ public class EmailAdminController {
     }
 
     @GetMapping("/templates")
+    @PreAuthorize("@rbac.can('EMAIL_SETTINGS', 'VIEW')")
     public ResponseEntity<List<EmailTemplate>> getTemplates() {
         return ResponseEntity.ok(emailService.getAllTemplates());
     }
 
     @PostMapping("/templates")
+    @PreAuthorize("@rbac.can('EMAIL_SETTINGS', 'CREATE')")
     public ResponseEntity<Object> createTemplate(@RequestBody EmailTemplate template) {
         try {
             return ResponseEntity.ok(emailService.createTemplate(template));
@@ -75,6 +80,7 @@ public class EmailAdminController {
     }
 
     @PutMapping("/templates/{id}")
+    @PreAuthorize("@rbac.can('EMAIL_SETTINGS', 'EDIT')")
     public ResponseEntity<Object> updateTemplate(@PathVariable Long id, @RequestBody EmailTemplate template) {
         try {
             return ResponseEntity.ok(emailService.updateTemplate(id, template));
@@ -84,6 +90,7 @@ public class EmailAdminController {
     }
 
     @DeleteMapping("/templates/{id}")
+    @PreAuthorize("@rbac.can('EMAIL_SETTINGS', 'DELETE')")
     public ResponseEntity<Object> deleteTemplate(@PathVariable Long id) {
         try {
             emailService.deleteTemplate(id);
@@ -94,6 +101,7 @@ public class EmailAdminController {
     }
 
     @GetMapping("/logs")
+    @PreAuthorize("@rbac.can('EMAIL_SETTINGS', 'VIEW')")
     public ResponseEntity<Map<String, Object>> getLogs(
             @RequestParam(defaultValue = "20") int limit,
             @RequestParam(defaultValue = "0") int offset) {

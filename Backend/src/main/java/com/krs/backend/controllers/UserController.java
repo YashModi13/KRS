@@ -4,6 +4,7 @@ import com.krs.backend.models.User;
 import com.krs.backend.models.ThemeMode;
 import com.krs.backend.repositories.UserRepository;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -30,6 +31,7 @@ public class UserController {
     }
 
     @GetMapping
+    @PreAuthorize("@rbac.can('USER_MANAGEMENT', 'VIEW')")
     public ResponseEntity<Map<String, Object>> getAllUsers(
             @RequestParam(defaultValue = "10") int limit,
             @RequestParam(defaultValue = "0") int offset,
@@ -57,6 +59,7 @@ public class UserController {
         return ResponseEntity.ok(response);
     }
     @GetMapping("/check-username")
+    @PreAuthorize("@rbac.canAny('USER_MANAGEMENT', 'CREATE', 'USER_MANAGEMENT', 'EDIT')")
     public ResponseEntity<Boolean> checkUsernameExists(@RequestParam String username, @RequestParam(required = false) Long excludeId) {
         User user = userRepository.findByUsernameIgnoreCase(username);
         boolean exists = user != null && (excludeId == null || !user.getId().equals(excludeId));
@@ -64,6 +67,7 @@ public class UserController {
     }
     
     @GetMapping("/check-email")
+    @PreAuthorize("@rbac.canAny('USER_MANAGEMENT', 'CREATE', 'USER_MANAGEMENT', 'EDIT')")
     public ResponseEntity<Boolean> checkEmailExists(@RequestParam String email, @RequestParam(required = false) Long excludeId) {
         User user = userRepository.findByEmailIgnoreCase(email);
         boolean exists = user != null && (excludeId == null || !user.getId().equals(excludeId));
@@ -71,6 +75,7 @@ public class UserController {
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.can('USER_MANAGEMENT', 'CREATE')")
     public ResponseEntity<Object> createUser(@RequestBody User userDetails) {
         if (Boolean.TRUE.equals(userDetails.getTwoFactorEnabled())
                 && (userDetails.getEmail() == null || userDetails.getEmail().trim().isEmpty())) {
@@ -89,6 +94,7 @@ public class UserController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.can('USER_MANAGEMENT', 'EDIT')")
     public ResponseEntity<Object> updateUser(@PathVariable Long id, @RequestBody User userDetails) {
         return userRepository.findById(id).map(user -> {
             // Only update fields that are explicitly provided (non-null)

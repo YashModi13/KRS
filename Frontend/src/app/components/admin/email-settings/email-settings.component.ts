@@ -9,6 +9,7 @@ import {
   EmailTemplate
 } from '../../../services/email-admin.service';
 import { AuthService } from '../../../services/auth.service';
+import { PermissionService } from '../../../services/permission.service';
 import { ToastService } from '../../../services/toast.service';
 import { Constants } from '../../../utils/constant';
 
@@ -22,6 +23,7 @@ import { Constants } from '../../../utils/constant';
 export class EmailSettingsComponent implements OnInit {
   private readonly emailAdminService = inject(EmailAdminService);
   private readonly authService = inject(AuthService);
+  private readonly permissionService = inject(PermissionService);
   private readonly toastService = inject(ToastService);
 
   readonly Constants = Constants;
@@ -66,7 +68,8 @@ export class EmailSettingsComponent implements OnInit {
   logOffset = 0;
 
   ngOnInit(): void {
-    this.isAuthorized = this.authService.isSuperAdmin();
+    this.isAuthorized = this.authService.isSuperAdmin()
+      || this.permissionService.can(Constants.PAGE_KEYS.EMAIL_SETTINGS, Constants.ACTION_KEYS.VIEW);
     if (!this.isAuthorized) {
       return;
     }

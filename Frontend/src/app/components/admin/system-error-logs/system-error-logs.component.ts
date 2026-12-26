@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { SystemErrorLogService, SystemErrorLog } from '../../../services/system-error-log.service';
 import { Constants } from '../../../utils/constant';
 import { ToastService } from '../../../services/toast.service';
+import { PermissionService } from '../../../services/permission.service';
 import { Subject } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 
@@ -17,7 +18,10 @@ import { debounceTime } from 'rxjs/operators';
 export class SystemErrorLogsComponent implements OnInit {
   private errorLogService = inject(SystemErrorLogService);
   private toastService = inject(ToastService);
+  readonly permissionService = inject(PermissionService);
   readonly Constants = Constants;
+  readonly PAGE_KEY = Constants.PAGE_KEYS.ERROR_LOGS;
+  readonly ACTION = Constants.ACTION_KEYS;
   readonly Math = Math;
 
   errorLogs: SystemErrorLog[] = [];

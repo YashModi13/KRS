@@ -6,4 +6,5 @@ import java.util.List;
 
 public interface PageActionMappingRepository extends JpaRepository<PageActionMapping, Long> {
     List<PageActionMapping> findByPageId(Long pageId);
+    List<PageActionMapping> findByIsActiveTrue();
 }

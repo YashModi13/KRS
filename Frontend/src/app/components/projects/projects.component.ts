@@ -10,6 +10,7 @@ import { Subject, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 
 import { ToastService } from '../../services/toast.service';
+import { PermissionService } from '../../services/permission.service';
 import { IndianNumberDirective } from '../../directives/indian-number.directive';
 
 export type { TimeLimitUnit };
@@ -27,7 +28,10 @@ export class ProjectsComponent implements OnInit {
   readonly raBillService = inject(RaBillService);
   readonly masterDataService = inject(MasterDataService);
   readonly toastService = inject(ToastService);
+  readonly permissionService = inject(PermissionService);
   readonly Constants = Constants;
+  readonly PAGE_KEY = Constants.PAGE_KEYS.PROJECTS;
+  readonly ACTION = Constants.ACTION_KEYS;
 
   pageTitle = '';
   pageSubTitle = '';

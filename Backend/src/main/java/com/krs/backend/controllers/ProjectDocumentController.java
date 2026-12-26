@@ -6,6 +6,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -27,12 +28,14 @@ public class ProjectDocumentController {
     }
 
     @GetMapping("/{projectId}/documents")
+    @PreAuthorize("@rbac.can('PROJECTS', 'VIEW')")
     public ResponseEntity<List<ProjectDocument>> getProjectDocuments(@PathVariable Long projectId) {
         List<ProjectDocument> documents = documentService.getDocumentsByProjectId(projectId);
         return ResponseEntity.ok(documents);
     }
 
     @PostMapping("/{projectId}/documents/upload")
+    @PreAuthorize("@rbac.can('PROJECTS', 'UPLOAD')")
     public ResponseEntity<?> uploadProjectDocument(
             @PathVariable Long projectId,
             @RequestParam("file") MultipartFile file,
@@ -51,6 +54,7 @@ public class ProjectDocumentController {
     }
 
     @GetMapping("/documents/download/{documentId}")
+    @PreAuthorize("@rbac.can('PROJECTS', 'VIEW')")
     public ResponseEntity<Resource> downloadDocument(@PathVariable Long documentId) {
         try {
             ProjectDocument doc = documentService.getDocumentById(documentId);
@@ -67,6 +71,7 @@ public class ProjectDocumentController {
     }
 
     @DeleteMapping("/documents/{documentId}")
+    @PreAuthorize("@rbac.can('PROJECTS', 'DELETE')")
     public ResponseEntity<?> deleteDocument(@PathVariable Long documentId, Principal principal) {
         String currentUser = principal != null ? principal.getName() : "System Admin";
         documentService.deleteDocument(documentId, currentUser);

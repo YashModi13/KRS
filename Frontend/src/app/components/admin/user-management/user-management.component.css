@@ -789,3 +789,252 @@
   color: #94a3b8 !important;
 }
 
+/* ===== RBAC User Override Modal ===== */
+.rbac-modal {
+  width: min(1000px, 95vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+  background-color: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+}
+
+.rbac-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.rbac-modal-title {
+  margin: 0 0 4px 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.rbac-modal-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rbac-close-btn {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.rbac-protected-banner {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rbac-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.rbac-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rbac-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.rbac-dot.inherit { background: #64748b; }
+.rbac-dot.allow { background: #10b981; }
+.rbac-dot.deny { background: #ef4444; }
+
+.rbac-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+
+.rbac-search {
+  max-width: 300px;
+}
+
+.rbac-sm-btn {
+  padding: 6px 12px;
+  font-size: 12.5px;
+}
+
+.rbac-loading,
+.rbac-empty {
+  padding: 36px 20px;
+  text-align: center;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.rbac-table-wrap {
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  flex: 1;
+}
+
+.rbac-matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 720px;
+}
+
+.rbac-matrix-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--navy);
+  color: #f1f5f9;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.rbac-matrix-table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  background-color: var(--white);
+}
+
+.rbac-page-col {
+  text-align: left;
+  min-width: 195px;
+  padding-left: 12px !important;
+}
+
+.rbac-page-cell {
+  padding-left: 12px !important;
+}
+
+.rbac-page-name {
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.rbac-page-route {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-family: monospace;
+}
+
+.rbac-na {
+  color: var(--muted);
+  opacity: 0.5;
+}
+
+.rbac-override-btn {
+  min-width: 68px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  transition: all 0.15s ease;
+}
+
+.rbac-override-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.rbac-override-btn.state-inherit-on {
+  background: rgba(59, 130, 246, 0.1);
+  color: #1d4ed8;
+  border-color: rgba(59, 130, 246, 0.35);
+}
+
+.rbac-override-btn.state-inherit-off {
+  background: var(--bg);
+  color: #64748b;
+  border-color: var(--border);
+}
+
+.rbac-override-btn.state-allow {
+  background: rgba(16, 185, 129, 0.18);
+  color: #047857;
+  border-color: #10b981;
+}
+
+.rbac-override-btn.state-deny {
+  background: rgba(239, 68, 68, 0.16);
+  color: #b91c1c;
+  border-color: #ef4444;
+}
+
+.rbac-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+[data-theme="dark"] .rbac-modal {
+  background-color: #0f172a;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .rbac-matrix-table th {
+  background-color: #0b1736;
+  color: #93c5fd;
+  border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .rbac-matrix-table td {
+  background-color: #0f172a;
+  border-bottom-color: #1e293b;
+}
+
+[data-theme="dark"] .rbac-override-btn.state-inherit-on {
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
+[data-theme="dark"] .rbac-override-btn.state-inherit-off {
+  background: #1e293b;
+  color: #94a3b8;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .rbac-override-btn.state-allow {
+  color: #34d399;
+}
+
+[data-theme="dark"] .rbac-override-btn.state-deny {
+  color: #fca5a5;
+}
+

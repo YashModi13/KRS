@@ -4,6 +4,7 @@ import com.krs.backend.models.DepartmentMaster;
 import com.krs.backend.services.DepartmentMasterService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -22,6 +23,7 @@ public class DepartmentMasterController {
     }
 
     @GetMapping("/page")
+    @PreAuthorize("@rbac.can('MASTER_DATA', 'VIEW')")
     public ResponseEntity<org.springframework.data.domain.Page<DepartmentMaster>> getPaginated(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
@@ -31,6 +33,7 @@ public class DepartmentMasterController {
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.can('MASTER_DATA', 'CREATE')")
     public ResponseEntity<DepartmentMaster> createOrGet(@RequestBody Map<String, String> payload) {
         String name = payload != null ? payload.get("name") : null;
         String cityVillage = payload != null ? payload.get("cityVillage") : null;
@@ -39,6 +42,7 @@ public class DepartmentMasterController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.can('MASTER_DATA', 'EDIT')")
     public ResponseEntity<DepartmentMaster> update(@PathVariable Long id, @RequestBody Map<String, String> payload) {
         String name = payload != null ? payload.get("name") : null;
         String cityVillage = payload != null ? payload.get("cityVillage") : null;

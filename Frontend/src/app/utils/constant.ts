@@ -78,6 +78,67 @@ export const Constants = {
     OTP_RESENT_MSG: "A new verification code has been sent to your email.",
     SUPER_ADMIN_ROLE: "SUPER_ADMIN"
   },
+  PAGE_KEYS: {
+    DASHBOARD: 'DASHBOARD',
+    PROJECTS: 'PROJECTS',
+    RA_BILLS: 'RA_BILLS',
+    APPROVALS: 'APPROVALS',
+    TIME_EXTENSIONS: 'TIME_EXTENSIONS',
+    DAILY_TASKS: 'DAILY_TASKS',
+    COMPLETION: 'COMPLETION',
+    USER_MANAGEMENT: 'USER_MANAGEMENT',
+    ROLE_MANAGEMENT: 'ROLE_MANAGEMENT',
+    MASTER_DATA: 'MASTER_DATA',
+    ERROR_LOGS: 'ERROR_LOGS',
+    EMAIL_SETTINGS: 'EMAIL_SETTINGS',
+    SETTINGS: 'SETTINGS'
+  },
+  ACTION_KEYS: {
+    VIEW: 'VIEW',
+    CREATE: 'CREATE',
+    EDIT: 'EDIT',
+    DELETE: 'DELETE',
+    EXPORT: 'EXPORT',
+    UPLOAD: 'UPLOAD'
+  },
+  RBAC: {
+    ACCESS_DENIED_MSG: "You do not have permission to access that page.",
+    NO_ACCESS_MSG: "No pages are currently assigned to your account. Please contact your administrator.",
+    ROLE_SAVED_MSG: "Role permissions updated successfully.",
+    USER_SAVED_MSG: "User permission overrides updated successfully.",
+    SUPER_ADMIN_NOTE: "SUPER_ADMIN retains full unrestricted access to every module and action.",
+    PAGE_LABELS: {
+      DASHBOARD: 'Dashboard',
+      PROJECTS: 'Projects',
+      RA_BILLS: 'RA Bills',
+      APPROVALS: 'Approvals',
+      TIME_EXTENSIONS: 'Time Extensions',
+      DAILY_TASKS: 'Daily Tasks',
+      COMPLETION: 'Completion',
+      USER_MANAGEMENT: 'User Management',
+      ROLE_MANAGEMENT: 'Role Management',
+      MASTER_DATA: 'Master Data',
+      ERROR_LOGS: 'System Error Logs',
+      EMAIL_SETTINGS: 'Email & 2FA Settings',
+      SETTINGS: 'Settings'
+    } as Record<string, string>,
+    ACTION_ORDER: ['VIEW', 'CREATE', 'EDIT', 'DELETE', 'EXPORT', 'UPLOAD'] as const,
+    ROUTE_BY_PAGE: [
+      { page: 'DASHBOARD', route: '/dashboard' },
+      { page: 'PROJECTS', route: '/projects' },
+      { page: 'RA_BILLS', route: '/ra-bills' },
+      { page: 'APPROVALS', route: '/approvals' },
+      { page: 'TIME_EXTENSIONS', route: '/eot' },
+      { page: 'DAILY_TASKS', route: '/daily-tasks' },
+      { page: 'COMPLETION', route: '/completion' },
+      { page: 'USER_MANAGEMENT', route: '/admin/users' },
+      { page: 'ROLE_MANAGEMENT', route: '/admin/roles' },
+      { page: 'MASTER_DATA', route: '/admin/master-data' },
+      { page: 'ERROR_LOGS', route: '/admin/error-logs' },
+      { page: 'EMAIL_SETTINGS', route: '/admin/email-settings' },
+      { page: 'SETTINGS', route: '/settings' }
+    ]
+  },
   EMAIL_ADMIN: {
     DEFAULT_DAILY_LIMIT: 300,
     TABS: {

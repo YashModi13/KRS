@@ -189,7 +189,7 @@
                 </td>
                 <td class="text-center rab-sticky-actions">
                   <div class="rab-actions">
-                    <button type="button" class="btn btn-primary rab-btn-sm" (click)="openCreateModalForProject(row.projectId)">
+                    <button *ngIf="permissionService.can(PAGE_KEY, ACTION.CREATE)" type="button" class="btn btn-primary rab-btn-sm" (click)="openCreateModalForProject(row.projectId)">
                       + Submit Bill
                     </button>
                     <button *ngIf="row.billCount > 0" type="button" class="btn btn-secondary rab-btn-sm" (click)="toggleExpandProject(row)">
@@ -205,7 +205,7 @@
                   <div class="rab-accordion-box">
                     <div class="rab-accordion-hdr">
                       <span>Submitted RA Bills for <strong>#{{ row.tenderId }}</strong> — {{ getSummaryRowTitle(row) }}</span>
-                      <button type="button" class="btn btn-primary rab-btn-sm" (click)="openCreateModalForProject(row.projectId)">
+                      <button *ngIf="permissionService.can(PAGE_KEY, ACTION.CREATE)" type="button" class="btn btn-primary rab-btn-sm" (click)="openCreateModalForProject(row.projectId)">
                         + Add Next RA Bill
                       </button>
                     </div>
@@ -240,7 +240,7 @@
                           <td class="text-right rab-num green"><strong>₹{{ (bill.netPayment || 0) | number:'1.0-0' }}</strong></td>
                           <td class="text-center">
                             <button *ngIf="bill.deptRaBillCopyFile" type="button" class="btn btn-secondary rab-btn-sm" (click)="viewBillCopy(bill)">View</button>
-                            <ng-container *ngIf="!bill.deptRaBillCopyFile">
+                            <ng-container *ngIf="!bill.deptRaBillCopyFile && permissionService.can(PAGE_KEY, ACTION.UPLOAD)">
                               <input [id]="'rabExpFile_' + bill.id" type="file" accept=".pdf,.png,.jpg,.jpeg" (change)="onInlineFileUpload(bill, $event)" style="display: none;">
                               <label [for]="'rabExpFile_' + bill.id" class="btn btn-secondary rab-btn-sm" style="cursor: pointer; margin: 0;">Upload</label>
                             </ng-container>
@@ -251,13 +251,13 @@
                           <td class="text-center">
                             <div class="rab-actions">
                               <button type="button" class="btn btn-secondary rab-btn-sm" (click)="openBillModal(bill, 'view', row.projectId)">Checklist</button>
-                              <button type="button" class="rab-icon-btn edit" (click)="openBillModal(bill, 'edit', row.projectId)" title="Edit Bill">
+                              <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" type="button" class="rab-icon-btn edit" (click)="openBillModal(bill, 'edit', row.projectId)" title="Edit Bill">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                                   <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                                   <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                                 </svg>
                               </button>
-                              <button type="button" class="rab-icon-btn del" (click)="deleteBill(bill)" title="Delete Bill">
+                              <button *ngIf="permissionService.can(PAGE_KEY, ACTION.DELETE)" type="button" class="rab-icon-btn del" (click)="deleteBill(bill)" title="Delete Bill">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                                   <polyline points="3 6 5 6 21 6"></polyline>
                                   <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -411,13 +411,13 @@
                 <button type="button" class="btn btn-secondary rab-btn-sm" (click)="openBillModal(bill, 'view')" title="View / Print Pre-Audit Format">
                   Checklist
                 </button>
-                <button type="button" class="rab-icon-btn edit" (click)="openBillModal(bill, 'edit')" title="Edit Bill">
+                <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" type="button" class="rab-icon-btn edit" (click)="openBillModal(bill, 'edit')" title="Edit Bill">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                     <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                   </svg>
                 </button>
-                <button type="button" class="rab-icon-btn del" (click)="deleteBill(bill)" title="Delete Bill">
+                <button *ngIf="permissionService.can(PAGE_KEY, ACTION.DELETE)" type="button" class="rab-icon-btn del" (click)="deleteBill(bill)" title="Delete Bill">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="3 6 5 6 21 6"></polyline>
                     <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>

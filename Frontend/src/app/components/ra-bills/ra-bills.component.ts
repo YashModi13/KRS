@@ -6,6 +6,8 @@ import { debounceTime } from 'rxjs/operators';
 import { Project, ProjectService, RaBill } from '../../services/project.service';
 import { RaBillGlobalSummary, RaBillProjectSummary, RaBillService } from '../../services/ra-bill.service';
 import { ToastService } from '../../services/toast.service';
+import { PermissionService } from '../../services/permission.service';
+import { Constants } from '../../utils/constant';
 import { RaBillChecklistModalComponent } from '../shared/ra-bill-checklist-modal/ra-bill-checklist-modal.component';
 
 @Component({
@@ -19,6 +21,9 @@ export class RaBillsComponent implements OnInit {
   private readonly raBillService = inject(RaBillService);
   private readonly projectService = inject(ProjectService);
   private readonly toastService = inject(ToastService);
+  readonly permissionService = inject(PermissionService);
+  readonly PAGE_KEY = Constants.PAGE_KEYS.RA_BILLS;
+  readonly ACTION = Constants.ACTION_KEYS;
 
   viewMode: 'projects' | 'bills' = 'projects';
 

@@ -2,10 +2,12 @@ package com.krs.backend.controllers;
 
 import com.krs.backend.models.Role;
 import com.krs.backend.repositories.RoleRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
@@ -17,13 +19,19 @@ import java.util.Optional;
 @CrossOrigin(origins = "${app.cors.origins}", maxAge = 3600)
 public class RoleController {
 
+    private static final String SUPER_ADMIN_ROLE = "SUPER_ADMIN";
+
     private final RoleRepository roleRepository;
+
+    @Value("${app.messages.rbac.super-admin-protected:SUPER_ADMIN retains full system access and cannot be restricted.}")
+    private String superAdminProtectedMsg;
 
     public RoleController(RoleRepository roleRepository) {
         this.roleRepository = roleRepository;
     }
 
     @GetMapping
+    @PreAuthorize("@rbac.canAny('ROLE_MANAGEMENT', 'VIEW', 'USER_MANAGEMENT', 'VIEW')")
     public ResponseEntity<Map<String, Object>> getAllRoles(
             @RequestParam(defaultValue = "10") int limit,
             @RequestParam(defaultValue = "0") int offset,
@@ -50,6 +58,7 @@ public class RoleController {
     }
 
     @GetMapping("/check-name")
+    @PreAuthorize("@rbac.canAny('ROLE_MANAGEMENT', 'CREATE', 'ROLE_MANAGEMENT', 'EDIT')")
     public ResponseEntity<Boolean> checkNameExists(@RequestParam String name, @RequestParam(required = false) Long excludeId) {
         Optional<Role> roleOpt = roleRepository.findByNameIgnoreCase(name);
         boolean exists = roleOpt.isPresent() && (excludeId == null || !roleOpt.get().getId().equals(excludeId));
@@ -57,17 +66,26 @@ public class RoleController {
     }
     
     @PostMapping
+    @PreAuthorize("@rbac.can('ROLE_MANAGEMENT', 'CREATE')")
     public Role createRole(@RequestBody Role role) {
         return roleRepository.save(role);
     }
     
     @PutMapping("/{id}")
-    public ResponseEntity<Role> updateRole(@PathVariable Long id, @RequestBody Role roleDetails) {
+    @PreAuthorize("@rbac.can('ROLE_MANAGEMENT', 'EDIT')")
+    public ResponseEntity<Object> updateRole(@PathVariable Long id, @RequestBody Role roleDetails) {
         return roleRepository.findById(id).map(role -> {
+            if (SUPER_ADMIN_ROLE.equalsIgnoreCase(role.getName())) {
+                boolean renaming = roleDetails.getName() != null && !SUPER_ADMIN_ROLE.equalsIgnoreCase(roleDetails.getName().trim());
+                boolean deactivating = Boolean.FALSE.equals(roleDetails.getIsActive());
+                if (renaming || deactivating) {
+                    return ResponseEntity.badRequest().body((Object) Map.of("message", superAdminProtectedMsg));
+                }
+            }
             if (roleDetails.getName() != null) role.setName(roleDetails.getName());
             if (roleDetails.getDescription() != null) role.setDescription(roleDetails.getDescription());
             if (roleDetails.getIsActive() != null) role.setIsActive(roleDetails.getIsActive());
-            return ResponseEntity.ok(roleRepository.save(role));
+            return ResponseEntity.ok((Object) roleRepository.save(role));
         }).orElse(ResponseEntity.notFound().build());
     }
 }

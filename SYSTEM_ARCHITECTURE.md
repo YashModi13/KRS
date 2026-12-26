@@ -109,7 +109,8 @@ All backend runtime and configurable values are defined in `Backend/src/main/res
 | `brevo.daily-limit` | `BREVO_DAILY_LIMIT` | Default free daily email limit (`300`/day) |
 | `app.email.logo-url` | `EMAIL_LOGO_URL` | Application logo URL embedded in OTP and email templates |
 | `app.auth.otp.expiry-minutes` / `max-attempts` / `resend-cooldown-seconds` | `OTP_*` | Default 2FA OTP validity, retry limit, and resend cooldown |
-| `app.messages.auth.*` / `app.messages.email.*` | — | Configurable 2FA OTP and email service status/error messages |
+| `app.messages.email.*` | — | Configurable email service status/error messages |
+| `app.messages.rbac.role-not-found` / `user-not-found` / `super-admin-protected` | — | RBAC permission matrix validation messages |
 
 > **Security Note:** Do not commit real credentials into docs. In production, override DB, JWT, and S3 properties strictly through environment variables (`render.yaml` / platform secrets).
 
@@ -135,13 +136,13 @@ Configured in `WebSecurityConfig`: `/api/auth/**`, `/api/test/**`, `/api/public/
 | `NotificationController` | `/api/notifications` | `GET /unread-count`, `GET /`, `PUT /{id}/read`, `PUT /{id}/unread`, `PUT /read-all` |
 | `UserController` | `/api/users` | `GET /`, `GET /check-username`, `GET /check-email`, `POST /`, `PUT /{id}`, `PUT /theme` |
 | `RoleController` | `/api/roles` | `GET /`, `GET /check-name`, `POST /`, `PUT /{id}` |
-| `PermissionController` | `/api/permissions` | `GET /user/{userId}` |
-| `DepartmentMasterController` | `/api/department-masters` | `GET /`, `GET /page`, `POST /`, `PUT /{id}` |
-| `RefPersonMasterController` | `/api/ref-person-masters` | `GET /`, `GET /page`, `POST /`, `PUT /{id}` |
-| `RelatedToMasterController` | `/api/related-to-masters` | `GET /`, `GET /page`, `POST /`, `PUT /{id}` |
-| `SystemErrorLogController` | `/api/admin/error-logs` | `GET /`, `DELETE /` |
-| `EmailAdminController` (`SUPER_ADMIN` only) | `/api/admin/email` | `GET /config`, `PUT /config`, `GET /quota`, `POST /test`, `GET /templates`, `POST /templates`, `PUT /templates/{id}`, `DELETE /templates/{id}`, `GET /logs` |
-| `TenderController` | `/api/tenders` | `GET /`, `POST /` |
+| `PermissionController` | `/api/permissions` | `GET /me`, `GET /user/{userId}`, `GET /role/{roleId}/matrix`, `PUT /role/{roleId}`, `GET /user/{userId}/matrix`, `PUT /user/{userId}` |
+| `DepartmentMasterController` | `/api/department-masters` | `GET /` (authenticated dropdown), `GET /page`, `POST /`, `PUT /{id}` (`MASTER_DATA`) |
+| `RefPersonMasterController` | `/api/ref-person-masters` | `GET /` (authenticated dropdown), `GET /page`, `POST /`, `PUT /{id}` (`MASTER_DATA`) |
+| `RelatedToMasterController` | `/api/related-to-masters` | `GET /` (authenticated dropdown), `GET /page`, `POST /`, `PUT /{id}` (`MASTER_DATA`) |
+| `SystemErrorLogController` | `/api/admin/error-logs` | `GET /` (`ERROR_LOGS:VIEW`), `DELETE /` (`ERROR_LOGS:DELETE`) |
+| `EmailAdminController` | `/api/admin/email` | `GET /config`, `PUT /config`, `GET /quota`, `POST /test`, `GET /templates`, `POST /templates`, `PUT /templates/{id}`, `DELETE /templates/{id}`, `GET /logs` (`EMAIL_SETTINGS:*`, default `SUPER_ADMIN` only) |
+| `TenderController` | `/api/tenders` | `GET /` (`PROJECTS:VIEW`), `POST /` (`PROJECTS:CREATE`) |
 
 ### 3.3 Core Services
 
@@ -150,7 +151,7 @@ Configured in `WebSecurityConfig`: `/api/auth/**`, `/api/test/**`, `/api/public/
 - **`ProjectDocumentService`**: Project document upload/download/soft-delete stored in `file.upload-dir` with user/timestamp naming and collision suffixing.
 - **`S3StorageService`**: AWS SDK v2 S3 client & presigner configured for path-style Neon Object Storage.
 - **`DepartmentMasterService` / `RefPersonMasterService` / `RelatedToMasterService`**: CRUD, pagination, and lookup/get-or-create helpers resolving master IDs stored on `Project` (`department_name_id`, `ref_person_id`, `related_to_id`).
-- **`PermissionService`**: Resolves effective user permissions (`PermissionDTO`) from role and user-level page/action mappings.
+- **`PermissionService` & `RbacGuard` (`@Component("rbac")`)**: Resolves effective permissions (`PermissionDTO`: `pageActionId`, `pageName`, `routeUrl`, `actionName`, `isAllowed`, `source`) from `role_page_action_mapping` and 3-state `user_page_action_mapping` overrides (`Allow` / `Deny` / inherit). `SUPER_ADMIN` always retains full unrestricted access. Every protected controller endpoint enforces `@PreAuthorize("@rbac.can('PAGE', 'ACTION')")` returning HTTP `403 Forbidden` when denied. Also provides Role Matrix and User Override matrix read/save APIs.
 - **`SystemErrorLogService`**: Persists HTTP `401`, `403`, `400`, and `500` errors with URI, exception type, message, and stack trace into `system_error_logs`.
 
 ### 3.4 Key Entities & Relationships
@@ -199,6 +200,7 @@ Liquibase runs automatically on backend startup from `Backend/src/main/resources
 - `v33`: Added `users.two_factor_enabled`, `email_config` (Brevo settings & 300/day limit), `email_templates` (table-based templates with `LOGIN_OTP` & `TEST_EMAIL` seeded with app logo), `email_otp_tokens`, and `email_logs`.
 - `v34`: Updated default Brevo sender email in `email_config` to `sbkrs007@gmail.com`.
 - `v35`: Upgraded `LOGIN_OTP` and `TEST_EMAIL` HTML templates with preheader text, email-safe responsive tables, framed application logo header, expiry pill, security tips box, and footer.
+- `v36`: Seeded RBAC `action_master` (6 actions: `VIEW`, `CREATE`, `EDIT`, `DELETE`, `EXPORT`, `UPLOAD`), `page_master` (13 active modules), `page_action_mapping`, and default `role_page_action_mapping` grants for `SUPER_ADMIN`, `ADMIN`, and `USER` (idempotent).
 
 ---
 
@@ -214,7 +216,7 @@ Liquibase runs automatically on backend startup from `Backend/src/main/resources
 
 ### 5.2 Routing & Navigation
 
-All authenticated routes use `authGuard`.
+All authenticated routes use `authGuard` and `permissionGuard` (checking `data: { page: Constants.PAGE_KEYS.* }` against `/api/permissions/me`, while the backend enforces `@PreAuthorize("@rbac.can(...)")`).
 
 | Route | Component | Sidebar Section |
 | --- | --- | --- |
@@ -303,6 +305,14 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
 ## 8. Recent Updates Log
 
 - **2026-12-26:**
+  - Implemented **Database-Backed & Backend-Enforced Role/User RBAC Permissions**:
+    - Added Liquibase `v36_seed_rbac_pages_actions_permissions.sql` seeding 6 actions, 13 pages, page-action mappings, and default grants for `SUPER_ADMIN`, `ADMIN`, and `USER`.
+    - Upgraded `PermissionDTO`, `PageActionMappingRepository`, `RolePageActionMappingRepository`, `UserPageActionMappingRepository`, and `PermissionService` (effective resolution with `SUPER_ADMIN` protection, role matrix read/save, 3-state user override read/save).
+    - Added `RbacGuard` (`@Component("rbac")`) and expanded `PermissionController` (`/me`, `/role/{roleId}/matrix`, `PUT /role/{roleId}`, `/user/{userId}/matrix`, `PUT /user/{userId}`).
+    - Applied `@PreAuthorize("@rbac.can(...)")` across all backend controllers (`ProjectController`, `ProjectDocumentController`, `RaBillController`, `DashboardController`, `TodoGoalController`, `UserController`, `RoleController`, `DepartmentMasterController`, `RefPersonMasterController`, `RelatedToMasterController`, `SystemErrorLogController`, `EmailAdminController`, `TenderController`) while preserving safe cross-module dropdown reads.
+    - Added `permissionGuard`, `Constants.PAGE_KEYS` / `ACTION_KEYS` / `RBAC`, `RestUrl` permission endpoints, updated `PermissionService` (with `shareReplay(1)` in-flight deduplication), dynamic sidebar filtering, post-login permission loading, and built editable **Role Permission Matrix modal** (`/admin/roles`) and **3-State User Permission Override modal** (`/admin/users`).
+    - Hardened RBAC pass: protected `SUPER_ADMIN` role from rename/deactivation in `RoleController.updateRole(...)`, updated `LoginComponent.ngOnInit()` to redirect to the user's first permitted route, and aligned action-button visibility (`Projects`, `RA Bills`, `System Error Logs`, `Settings`, `Role Management`, `User Management`).
+  - Redesigned the **2FA OTP Verification** screen (`login.component.{ts,html,css}`) with a shield-check badge, masked email pill, 6 individual auto-advancing OTP digit boxes (with Backspace/Arrow/Paste support), expiry hint, and balanced Resend/Back controls.
   - Polished `LOGIN_OTP` & `TEST_EMAIL` email templates (`v35_polish_email_templates.sql`) and upgraded `/admin/email-settings` UI with template cards, cursor-aware placeholder chips, sandboxed Desktop/Mobile live iframe preview, quick preview modal, delivery checklist, and log filters.
   - Updated default Brevo sender email to `sbkrs007@gmail.com` (`application.properties`, `EmailService.java`, `v33`, and idempotent `v34_update_default_sender_email.sql`).
   - Implemented **Brevo Email 2FA (OTP) & Table-Based Email Management**:

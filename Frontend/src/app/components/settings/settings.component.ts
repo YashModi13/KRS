@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { RaBillRateSettings } from '../../services/project.service';
 import { RaBillService } from '../../services/ra-bill.service';
 import { ToastService } from '../../services/toast.service';
+import { PermissionService } from '../../services/permission.service';
+import { Constants } from '../../utils/constant';
 
 @Component({
   selector: 'app-settings',
@@ -14,6 +16,9 @@ import { ToastService } from '../../services/toast.service';
 export class SettingsComponent implements OnInit {
   private readonly raBillService = inject(RaBillService);
   private readonly toastService = inject(ToastService);
+  readonly permissionService = inject(PermissionService);
+  readonly PAGE_KEY = Constants.PAGE_KEYS.SETTINGS;
+  readonly ACTION = Constants.ACTION_KEYS;
 
   rates: RaBillRateSettings = {
     cgstRate: 9,

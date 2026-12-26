@@ -10,7 +10,7 @@
     <button class="btn btn-secondary" (click)="loadErrorLogs()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
       <span>🔄</span> Refresh Logs
     </button>
-    <button class="btn btn-secondary" (click)="clearLogs()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #ef4444;" title="Purge all error logs">
+    <button *ngIf="permissionService.can(PAGE_KEY, ACTION.DELETE)" type="button" class="btn btn-secondary" (click)="clearLogs()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #ef4444;" title="Purge all error logs">
       <span>🗑️</span> Clear All Logs
     </button>
   </div>

@@ -6,8 +6,16 @@ import { Subject } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { Constants } from '../../../utils/constant';
 import { AuthService } from '../../../services/auth.service';
+import { PermissionService, UserMatrixRow } from '../../../services/permission.service';
 import { Router } from '@angular/router';
 import { ToastService } from '../../../services/toast.service';
+
+interface UserMatrixPageGroup {
+  pageName: string;
+  label: string;
+  routeUrl: string;
+  actions: Record<string, UserMatrixRow>;
+}
 
 @Component({
   selector: 'app-user-management',
@@ -61,9 +69,24 @@ export class UserManagementComponent implements OnInit {
 
   private filterSubject = new Subject<void>();
 
+  // User Permission Override Modal State
+  readonly actionOrder = Constants.RBAC.ACTION_ORDER;
+  readonly superAdminNote = Constants.RBAC.SUPER_ADMIN_NOTE;
+  readonly PAGE_KEY = Constants.PAGE_KEYS.USER_MANAGEMENT;
+  readonly ACTION = Constants.ACTION_KEYS;
+  permissionUser: User | null = null;
+  userMatrixRows: UserMatrixRow[] = [];
+  userMatrixGroups: UserMatrixPageGroup[] = [];
+  userMatrixRoles: string[] = [];
+  userMatrixSuperAdmin = false;
+  userMatrixLoading = false;
+  userMatrixSaving = false;
+  userMatrixSearch = '';
+
   constructor(
     private userService: UserService,
     private authService: AuthService,
+    public permissionService: PermissionService,
     private router: Router,
     private toastService: ToastService
   ) {}
@@ -445,9 +468,109 @@ export class UserManagementComponent implements OnInit {
   }
 
   editPermissions(user: User) {
-    // Placeholder for user permissions
-    console.log('Edit permissions for user', user);
-    // TODO: redirect or open permissions modal
+    if (!user.id) return;
+    this.permissionUser = user;
+    this.userMatrixLoading = true;
+    this.userMatrixSearch = '';
+    this.userMatrixRows = [];
+    this.userMatrixGroups = [];
+    this.userMatrixRoles = [];
+    this.permissionService.getUserPermissionMatrix(user.id).subscribe({
+      next: res => {
+        this.userMatrixSuperAdmin = Boolean(res.isSuperAdmin);
+        this.userMatrixRoles = res.roles || [];
+        this.userMatrixRows = (res.permissions || []).map(p => ({ ...p }));
+        this.rebuildUserMatrixGroups();
+        this.userMatrixLoading = false;
+      },
+      error: () => {
+        this.userMatrixLoading = false;
+        this.permissionUser = null;
+      }
+    });
+  }
+
+  closePermissionsModal() {
+    this.permissionUser = null;
+    this.userMatrixRows = [];
+    this.userMatrixGroups = [];
+    this.userMatrixRoles = [];
+    this.userMatrixSuperAdmin = false;
+    this.userMatrixSearch = '';
+  }
+
+  private rebuildUserMatrixGroups() {
+    const map = new Map<string, UserMatrixPageGroup>();
+    for (const row of this.userMatrixRows) {
+      let group = map.get(row.pageName);
+      if (!group) {
+        group = {
+          pageName: row.pageName,
+          label: Constants.RBAC.PAGE_LABELS[row.pageName] || row.pageName,
+          routeUrl: row.routeUrl,
+          actions: {}
+        };
+        map.set(row.pageName, group);
+      }
+      group.actions[row.actionName] = row;
+    }
+    this.userMatrixGroups = Array.from(map.values());
+  }
+
+  get filteredUserMatrixGroups(): UserMatrixPageGroup[] {
+    const q = this.userMatrixSearch.trim().toLowerCase();
+    if (!q) {
+      return this.userMatrixGroups;
+    }
+    return this.userMatrixGroups.filter(g =>
+      g.label.toLowerCase().includes(q) || g.pageName.toLowerCase().includes(q) || (g.routeUrl || '').toLowerCase().includes(q)
+    );
+  }
+
+  getOverrideCount(): number {
+    return this.userMatrixRows.filter(r => r.userOverride !== null).length;
+  }
+
+  cycleUserOverride(row: UserMatrixRow) {
+    if (this.userMatrixSuperAdmin) return;
+    if (row.userOverride === null) {
+      row.userOverride = true;
+    } else if (row.userOverride === true) {
+      row.userOverride = false;
+    } else {
+      row.userOverride = null;
+    }
+    row.effectiveAllowed = row.userOverride !== null ? row.userOverride : row.roleGranted;
+  }
+
+  resetAllOverrides() {
+    if (this.userMatrixSuperAdmin) return;
+    this.userMatrixRows.forEach(row => {
+      row.userOverride = null;
+      row.effectiveAllowed = row.roleGranted;
+    });
+  }
+
+  saveUserPermissions() {
+    if (!this.permissionUser?.id || this.userMatrixSuperAdmin || this.userMatrixSaving) return;
+    this.userMatrixSaving = true;
+    const isSelf = this.permissionUser.username === this.authService.getUsername();
+    const payload = this.userMatrixRows.map(row => ({
+      pageActionId: row.pageActionId,
+      isAllowed: row.userOverride
+    }));
+    this.permissionService.saveUserPermissions(this.permissionUser.id, payload).subscribe({
+      next: () => {
+        this.userMatrixSaving = false;
+        if (isSelf) {
+          this.permissionService.loadMyPermissions(true).subscribe();
+        }
+        this.closePermissionsModal();
+      },
+      error: () => {
+        this.userMatrixSaving = false;
+      }
+    });
   }
 }
 

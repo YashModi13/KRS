@@ -14,22 +14,24 @@ import { SystemErrorLogsComponent } from './components/admin/system-error-logs/s
 import { MasterDataComponent } from './components/admin/master-data/master-data.component';
 import { EmailSettingsComponent } from './components/admin/email-settings/email-settings.component';
 import { authGuard } from './auth.guard';
+import { permissionGuard } from './permission.guard';
+import { Constants } from './utils/constant';
 
 export const routes: Routes = [
   { path: 'login', component: LoginComponent },
-  { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard] },
-  { path: 'daily-tasks', component: DailyTasksComponent, canActivate: [authGuard] },
-  { path: 'projects', component: ProjectsComponent, canActivate: [authGuard] },
-  { path: 'ra-bills', component: RaBillsComponent, canActivate: [authGuard] },
-  { path: 'approvals', component: ApprovalsComponent, canActivate: [authGuard] },
-  { path: 'eot', component: EotComponent, canActivate: [authGuard] },
-  { path: 'completion', component: CompletionComponent, canActivate: [authGuard] },
-  { path: 'admin/users', component: UserManagementComponent, canActivate: [authGuard] },
-  { path: 'admin/roles', component: RoleManagementComponent, canActivate: [authGuard] },
-  { path: 'admin/master-data', component: MasterDataComponent, canActivate: [authGuard] },
-  { path: 'admin/error-logs', component: SystemErrorLogsComponent, canActivate: [authGuard] },
-  { path: 'admin/email-settings', component: EmailSettingsComponent, canActivate: [authGuard] },
-  { path: 'settings', component: SettingsComponent, canActivate: [authGuard] },
+  { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.DASHBOARD } },
+  { path: 'daily-tasks', component: DailyTasksComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.DAILY_TASKS } },
+  { path: 'projects', component: ProjectsComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.PROJECTS } },
+  { path: 'ra-bills', component: RaBillsComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.RA_BILLS } },
+  { path: 'approvals', component: ApprovalsComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.APPROVALS } },
+  { path: 'eot', component: EotComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.TIME_EXTENSIONS } },
+  { path: 'completion', component: CompletionComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.COMPLETION } },
+  { path: 'admin/users', component: UserManagementComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.USER_MANAGEMENT } },
+  { path: 'admin/roles', component: RoleManagementComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.ROLE_MANAGEMENT } },
+  { path: 'admin/master-data', component: MasterDataComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.MASTER_DATA } },
+  { path: 'admin/error-logs', component: SystemErrorLogsComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.ERROR_LOGS } },
+  { path: 'admin/email-settings', component: EmailSettingsComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.EMAIL_SETTINGS } },
+  { path: 'settings', component: SettingsComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.SETTINGS } },
   { path: '', redirectTo: '/dashboard', pathMatch: 'full' },
   { path: '**', redirectTo: '/dashboard' }
 ];

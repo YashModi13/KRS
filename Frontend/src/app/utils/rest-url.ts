@@ -12,6 +12,11 @@ export const RestUrl = {
   },
   ROLES: '/roles',
   PERMISSIONS: '/permissions',
+  PERMISSIONS_ME: '/permissions/me',
+  ROLE_PERMISSION_MATRIX: (roleId: number | string) => `/permissions/role/${roleId}/matrix`,
+  ROLE_PERMISSIONS: (roleId: number | string) => `/permissions/role/${roleId}`,
+  USER_PERMISSION_MATRIX: (userId: number | string) => `/permissions/user/${userId}/matrix`,
+  USER_PERMISSIONS: (userId: number | string) => `/permissions/user/${userId}`,
   AUTH: {
     LOGIN: '/auth/login',
     VERIFY_OTP: '/auth/verify-otp',

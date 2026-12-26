@@ -48,18 +48,18 @@
 
   <!-- Action Buttons in Header -->
   <div *ngIf="mode === 'list'" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-    <button class="btn btn-primary btn-add" (click)="openCreateMode()">+ Add Project</button>
-    <button class="btn btn-secondary" (click)="openExcelUploadModal()"
+    <button *ngIf="permissionService.can(PAGE_KEY, ACTION.CREATE)" type="button" class="btn btn-primary btn-add" (click)="openCreateMode()">+ Add Project</button>
+    <button *ngIf="permissionService.can(PAGE_KEY, ACTION.UPLOAD)" type="button" class="btn btn-secondary" (click)="openExcelUploadModal()"
       style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
       <span>📊</span> Upload Data (Excel)
     </button>
-    <button class="btn btn-secondary" (click)="openUploadHistoryModal()"
+    <button *ngIf="permissionService.can(PAGE_KEY, ACTION.UPLOAD) || permissionService.can(PAGE_KEY, ACTION.VIEW)" type="button" class="btn btn-secondary" (click)="openUploadHistoryModal()"
       style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
       <span>📜</span> Upload History
     </button>
 
-    <div style="position: relative;">
-      <button class="btn btn-export" (click)="toggleExportMenu($event)"
+    <div style="position: relative;" *ngIf="permissionService.can(PAGE_KEY, ACTION.EXPORT) || permissionService.can(PAGE_KEY, ACTION.UPLOAD)">
+      <button type="button" class="btn btn-export" (click)="toggleExportMenu($event)"
         style="display: inline-flex; align-items: center; gap: 6px;">
         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
           stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -73,11 +73,11 @@
       <div class="filter-popup" *ngIf="exportMenuOpen" (click)="$event.stopPropagation()"
         (keydown)="$event.stopPropagation()"
         style="top: 100%; right: 0; margin-top: 8px; width: 220px; padding: 8px 0; border-radius: 8px;">
-        <button type="button" class="dropdown-item" (click)="exportExcel()"
+        <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EXPORT)" type="button" class="dropdown-item" (click)="exportExcel()"
           style="width: 100%; text-align: left; background: none; border: none; padding: 10px 16px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--text); transition: background-color 0.2s;">
           📊 Export as Excel (.xlsx)
         </button>
-        <button type="button" class="dropdown-item" (click)="downloadTemplate()"
+        <button *ngIf="permissionService.can(PAGE_KEY, ACTION.UPLOAD) || permissionService.can(PAGE_KEY, ACTION.VIEW)" type="button" class="dropdown-item" (click)="downloadTemplate()"
           style="width: 100%; text-align: left; background: none; border: none; padding: 10px 16px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--text); transition: background-color 0.2s;">
           📋 Download Excel Template (.xlsx)
         </button>
@@ -352,14 +352,14 @@
             </td>
 
             <td class="text-center actions-cell">
-              <button class="btn-icon edit" title="Edit Project" (click)="editProject(p, $event)">
+              <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" type="button" class="btn-icon edit" title="Edit Project" (click)="editProject(p, $event)">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
                   stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                   <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                 </svg>
               </button>
-              <button class="btn-icon del" title="Delete Project" (click)="deleteProject(p.id!, $event)">
+              <button *ngIf="permissionService.can(PAGE_KEY, ACTION.DELETE)" type="button" class="btn-icon del" title="Delete Project" (click)="deleteProject(p.id!, $event)">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
                   stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <polyline points="3 6 5 6 21 6"></polyline>

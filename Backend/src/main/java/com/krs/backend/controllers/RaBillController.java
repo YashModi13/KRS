@@ -7,6 +7,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -26,6 +27,7 @@ public class RaBillController {
     }
 
     @GetMapping
+    @PreAuthorize("@rbac.can('RA_BILLS', 'VIEW')")
     public ResponseEntity<List<RaBill>> getAllRaBills(
             @RequestParam(required = false) Long projectId,
             @RequestParam(required = false) String status,
@@ -34,6 +36,7 @@ public class RaBillController {
     }
 
     @GetMapping("/active-projects")
+    @PreAuthorize("@rbac.can('RA_BILLS', 'VIEW')")
     public ResponseEntity<Map<String, Object>> getActiveProjectsWithBills(
             @RequestParam(defaultValue = "active") String scope,
             @RequestParam(required = false) String search,
@@ -43,26 +46,31 @@ public class RaBillController {
     }
 
     @GetMapping("/default-rates")
+    @PreAuthorize("@rbac.canAny('RA_BILLS', 'VIEW', 'SETTINGS', 'VIEW')")
     public ResponseEntity<RaBillRateSettings> getDefaultRates() {
         return ResponseEntity.ok(raBillService.getDefaultRates());
     }
 
     @PutMapping("/default-rates")
+    @PreAuthorize("@rbac.can('SETTINGS', 'EDIT')")
     public ResponseEntity<RaBillRateSettings> updateDefaultRates(@RequestBody RaBillRateSettings settings) {
         return ResponseEntity.ok(raBillService.updateDefaultRates(settings));
     }
 
     @GetMapping("/project/{projectId}")
+    @PreAuthorize("@rbac.can('RA_BILLS', 'VIEW')")
     public ResponseEntity<List<RaBill>> getRaBillsByProject(@PathVariable Long projectId) {
         return ResponseEntity.ok(raBillService.getRaBillsByProject(projectId));
     }
 
     @GetMapping("/project/{projectId}/next-template")
+    @PreAuthorize("@rbac.can('RA_BILLS', 'VIEW')")
     public ResponseEntity<RaBill> getNextBillTemplate(@PathVariable Long projectId) {
         return ResponseEntity.ok(raBillService.buildNextBillTemplate(projectId));
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@rbac.can('RA_BILLS', 'VIEW')")
     public ResponseEntity<RaBill> getRaBillById(@PathVariable Long id) {
         try {
             return ResponseEntity.ok(raBillService.getRaBillById(id));
@@ -72,6 +80,7 @@ public class RaBillController {
     }
 
     @PostMapping("/project/{projectId}")
+    @PreAuthorize("@rbac.can('RA_BILLS', 'CREATE')")
     public ResponseEntity<Object> createRaBill(@PathVariable Long projectId, @RequestBody RaBill bill) {
         try {
             RaBill saved = raBillService.createRaBill(projectId, bill);
@@ -83,6 +92,7 @@ public class RaBillController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.can('RA_BILLS', 'EDIT')")
     public ResponseEntity<Object> updateRaBill(@PathVariable Long id, @RequestBody RaBill bill) {
         try {
             RaBill updated = raBillService.updateRaBill(id, bill);
@@ -97,6 +107,7 @@ public class RaBillController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.can('RA_BILLS', 'DELETE')")
     public ResponseEntity<Map<String, Boolean>> deleteRaBill(@PathVariable Long id) {
         try {
             raBillService.deleteRaBill(id);
@@ -107,6 +118,7 @@ public class RaBillController {
     }
 
     @PostMapping("/{id}/upload")
+    @PreAuthorize("@rbac.can('RA_BILLS', 'UPLOAD')")
     public ResponseEntity<Object> uploadBillCopy(
             @PathVariable Long id,
             @RequestParam("file") MultipartFile file) {
@@ -122,6 +134,7 @@ public class RaBillController {
     }
 
     @GetMapping("/{id}/download")
+    @PreAuthorize("@rbac.can('RA_BILLS', 'VIEW')")
     public ResponseEntity<Resource> downloadBillCopy(
             @PathVariable Long id,
             @RequestParam(defaultValue = "false") boolean inline) {
@@ -143,6 +156,7 @@ public class RaBillController {
     }
 
     @DeleteMapping("/{id}/file")
+    @PreAuthorize("@rbac.can('RA_BILLS', 'DELETE')")
     public ResponseEntity<Object> removeBillCopy(@PathVariable Long id) {
         try {
             return ResponseEntity.ok(raBillService.removeBillCopy(id));

@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewChild, OnInit, AfterViewInit, HostListener } from '@angular/core';
+import { Component, ElementRef, QueryList, ViewChild, ViewChildren, OnInit, AfterViewInit, HostListener } from '@angular/core';
 import { AuthService } from '../../services/auth.service';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -6,6 +6,7 @@ import { CommonModule } from '@angular/common';
 
 import { ToastService } from '../../services/toast.service';
 import { ThemeService } from '../../services/theme.service';
+import { PermissionService } from '../../services/permission.service';
 import { Constants } from '../../utils/constant';
 
 @Component({
@@ -27,23 +28,36 @@ export class LoginComponent implements OnInit, AfterViewInit {
   isOtpStep = false;
   otpChallengeToken = '';
   otpCode = '';
+  otpDigits: string[] = ['', '', '', '', '', ''];
+  readonly otpIndices = [0, 1, 2, 3, 4, 5];
   otpMaskedEmail = '';
   otpResendCooldown = 0;
+  otpExpiryMinutes = 10;
   private otpCooldownTimer: ReturnType<typeof setInterval> | null = null;
 
   @ViewChild('usernameInput') usernameInput!: ElementRef<HTMLInputElement>;
   @ViewChild('passwordInput') passwordInput!: ElementRef<HTMLInputElement>;
+  @ViewChildren('otpInput') otpInputs!: QueryList<ElementRef<HTMLInputElement>>;
 
   constructor(
     private authService: AuthService,
     private themeService: ThemeService,
+    private permissionService: PermissionService,
     private router: Router,
     private toastService: ToastService
   ) {}
 
   ngOnInit() {
     if (this.authService.isLoggedIn()) {
-      this.router.navigate(['/dashboard']);
+      this.permissionService.ensureLoaded().subscribe({
+        next: () => {
+          const target = this.permissionService.getFirstAllowedRoute() || '/dashboard';
+          this.router.navigate([target]);
+        },
+        error: () => {
+          this.router.navigate(['/dashboard']);
+        }
+      });
     }
   }
 
@@ -114,7 +128,79 @@ export class LoginComponent implements OnInit, AfterViewInit {
     });
   }
 
+  onOtpDigitInput(index: number, event: Event) {
+    const input = event.target as HTMLInputElement;
+    const digits = (input.value || '').replace(/\D/g, '');
+    if (digits.length > 1) {
+      this.fillOtpFromString(digits);
+      return;
+    }
+    this.otpDigits[index] = digits;
+    input.value = digits;
+    this.syncOtpCode();
+    if (digits && index < 5) {
+      this.focusOtpBox(index + 1);
+    }
+  }
+
+  onOtpKeydown(index: number, event: KeyboardEvent) {
+    if (event.key === 'Backspace' && !this.otpDigits[index] && index > 0) {
+      this.otpDigits[index - 1] = '';
+      this.syncOtpCode();
+      this.focusOtpBox(index - 1);
+      event.preventDefault();
+    } else if (event.key === 'ArrowLeft' && index > 0) {
+      this.focusOtpBox(index - 1);
+      event.preventDefault();
+    } else if (event.key === 'ArrowRight' && index < 5) {
+      this.focusOtpBox(index + 1);
+      event.preventDefault();
+    }
+  }
+
+  onOtpPaste(event: ClipboardEvent) {
+    event.preventDefault();
+    const pasted = (event.clipboardData?.getData('text') || '').replace(/\D/g, '');
+    if (pasted) {
+      this.fillOtpFromString(pasted);
+    }
+  }
+
+  private fillOtpFromString(rawDigits: string) {
+    const clean = rawDigits.slice(0, 6);
+    for (let i = 0; i < 6; i++) {
+      this.otpDigits[i] = clean[i] || '';
+      const el = this.otpInputs?.get(i)?.nativeElement;
+      if (el) {
+        el.value = this.otpDigits[i];
+      }
+    }
+    this.syncOtpCode();
+    const nextIdx = Math.min(clean.length, 5);
+    this.focusOtpBox(nextIdx);
+  }
+
+  private focusOtpBox(index: number) {
+    const el = this.otpInputs?.get(index)?.nativeElement;
+    if (el) {
+      el.focus();
+      el.select();
+    }
+  }
+
+  private syncOtpCode() {
+    this.otpCode = this.otpDigits.join('');
+    if (this.otpCode.length === 6) {
+      this.loginError = null;
+    }
+  }
+
+  trackByIndex(index: number): number {
+    return index;
+  }
+
   onVerifyOtp() {
+    this.syncOtpCode();
     const code = (this.otpCode || '').replace(/\D/g, '').trim();
     if (code.length !== 6) {
       this.loginError = Constants.AUTH.OTP_REQUIRED_MSG;
@@ -159,6 +245,7 @@ export class LoginComponent implements OnInit, AfterViewInit {
     this.isOtpStep = false;
     this.otpChallengeToken = '';
     this.otpCode = '';
+    this.otpDigits = ['', '', '', '', '', ''];
     this.otpMaskedEmail = '';
     this.loginError = null;
   }
@@ -167,8 +254,11 @@ export class LoginComponent implements OnInit, AfterViewInit {
     this.isOtpStep = true;
     this.otpChallengeToken = data.challengeToken;
     this.otpMaskedEmail = data.emailMasked || 'your registered email';
+    this.otpExpiryMinutes = Math.max(1, Math.round((Number(data.expiresInSeconds) || 600) / 60));
     this.otpCode = '';
+    this.otpDigits = ['', '', '', '', '', ''];
     this.startOtpCooldown(Number(data.resendCooldownSeconds) || 60);
+    setTimeout(() => this.focusOtpBox(0), 60);
     if (data.message) {
       this.toastService.success(data.message);
     }
@@ -206,6 +296,14 @@ export class LoginComponent implements OnInit, AfterViewInit {
       .replace('{{ROLE}}', role);
 
     this.toastService.success(msg);
-    this.router.navigate(['/dashboard']);
+    this.permissionService.loadMyPermissions(true).subscribe({
+      next: () => {
+        const target = this.permissionService.getFirstAllowedRoute() || '/dashboard';
+        this.router.navigate([target]);
+      },
+      error: () => {
+        this.router.navigate(['/dashboard']);
+      }
+    });
   }
 }

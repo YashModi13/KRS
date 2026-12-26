@@ -159,54 +159,64 @@
 
       <!-- Sidebar -->
       <aside class="sidebar" [class.collapsed]="isSidebarCollapsed">
-        <div class="nav-section">Overview</div>
-        <a routerLink="/dashboard" routerLinkActive="active" class="nav-item" title="Dashboard">
-          <span class="nav-icon">📊</span> <span class="nav-text">Dashboard</span>
-        </a>
+        <ng-container *ngIf="permissionService.canViewPage(PAGE.DASHBOARD)">
+          <div class="nav-section">Overview</div>
+          <a routerLink="/dashboard" routerLinkActive="active" class="nav-item" title="Dashboard">
+            <span class="nav-icon">📊</span> <span class="nav-text">Dashboard</span>
+          </a>
+        </ng-container>
 
-        <div class="nav-section">Projects</div>
-        <a routerLink="/projects" routerLinkActive="active" class="nav-item" title="Projects">
-          <span class="nav-icon">🏗</span> <span class="nav-text">Projects</span>
-        </a>
-        <a routerLink="/ra-bills" routerLinkActive="active" class="nav-item" title="RA Bills">
-          <span class="nav-icon">💰</span> <span class="nav-text">RA Bills</span>
-        </a>
-        <a routerLink="/approvals" routerLinkActive="active" class="nav-item" title="Approvals">
-          <span class="nav-icon">✅</span> <span class="nav-text">Approvals</span><span class="nav-badge">0</span>
-        </a>
-        <a routerLink="/eot" routerLinkActive="active" class="nav-item" title="Time Extensions">
-          <span class="nav-icon">⏱</span> <span class="nav-text">Time Extensions</span>
-        </a>
+        <ng-container *ngIf="permissionService.canViewAny([PAGE.PROJECTS, PAGE.RA_BILLS, PAGE.APPROVALS, PAGE.TIME_EXTENSIONS])">
+          <div class="nav-section">Projects</div>
+          <a *ngIf="permissionService.canViewPage(PAGE.PROJECTS)" routerLink="/projects" routerLinkActive="active" class="nav-item" title="Projects">
+            <span class="nav-icon">🏗</span> <span class="nav-text">Projects</span>
+          </a>
+          <a *ngIf="permissionService.canViewPage(PAGE.RA_BILLS)" routerLink="/ra-bills" routerLinkActive="active" class="nav-item" title="RA Bills">
+            <span class="nav-icon">💰</span> <span class="nav-text">RA Bills</span>
+          </a>
+          <a *ngIf="permissionService.canViewPage(PAGE.APPROVALS)" routerLink="/approvals" routerLinkActive="active" class="nav-item" title="Approvals">
+            <span class="nav-icon">✅</span> <span class="nav-text">Approvals</span><span class="nav-badge">0</span>
+          </a>
+          <a *ngIf="permissionService.canViewPage(PAGE.TIME_EXTENSIONS)" routerLink="/eot" routerLinkActive="active" class="nav-item" title="Time Extensions">
+            <span class="nav-icon">⏱</span> <span class="nav-text">Time Extensions</span>
+          </a>
+        </ng-container>
 
-        <div class="nav-section">Field</div>
-        <a routerLink="/daily-tasks" routerLinkActive="active" class="nav-item" title="Daily Tasks">
-          <span class="nav-icon">📋</span> <span class="nav-text">Daily Tasks</span>
-        </a>
+        <ng-container *ngIf="permissionService.canViewPage(PAGE.DAILY_TASKS)">
+          <div class="nav-section">Field</div>
+          <a routerLink="/daily-tasks" routerLinkActive="active" class="nav-item" title="Daily Tasks">
+            <span class="nav-icon">📋</span> <span class="nav-text">Daily Tasks</span>
+          </a>
+        </ng-container>
 
-        <div class="nav-section">Finance</div>
-        <a routerLink="/completion" routerLinkActive="active" class="nav-item" title="Completion">
-          <span class="nav-icon">🎓</span> <span class="nav-text">Completion</span>
-        </a>
+        <ng-container *ngIf="permissionService.canViewPage(PAGE.COMPLETION)">
+          <div class="nav-section">Finance</div>
+          <a routerLink="/completion" routerLinkActive="active" class="nav-item" title="Completion">
+            <span class="nav-icon">🎓</span> <span class="nav-text">Completion</span>
+          </a>
+        </ng-container>
 
-        <div class="nav-section">Admin & Audit</div>
-        <a routerLink="/admin/users" routerLinkActive="active" class="nav-item" title="User Management">
-          <span class="nav-icon">👥</span> <span class="nav-text">User Management</span>
-        </a>
-        <a routerLink="/admin/roles" routerLinkActive="active" class="nav-item" title="Role Management">
-          <span class="nav-icon">🛡️</span> <span class="nav-text">Role Management</span>
-        </a>
-        <a routerLink="/admin/master-data" routerLinkActive="active" class="nav-item" title="Master Data">
-          <span class="nav-icon">🗂️</span> <span class="nav-text">Master Data</span>
-        </a>
-        <a routerLink="/admin/error-logs" routerLinkActive="active" class="nav-item" title="System Error Logs">
-          <span class="nav-icon">🚨</span> <span class="nav-text">System Error Logs</span>
-        </a>
-        <a *ngIf="authService.isSuperAdmin()" routerLink="/admin/email-settings" routerLinkActive="active" class="nav-item" title="Email & 2FA Settings">
-          <span class="nav-icon">📧</span> <span class="nav-text">Email &amp; 2FA</span>
-        </a>
-        <a routerLink="/settings" routerLinkActive="active" class="nav-item" title="Settings">
-          <span class="nav-icon">⚙️</span> <span class="nav-text">Settings</span>
-        </a>
+        <ng-container *ngIf="permissionService.canViewAny([PAGE.USER_MANAGEMENT, PAGE.ROLE_MANAGEMENT, PAGE.MASTER_DATA, PAGE.ERROR_LOGS, PAGE.EMAIL_SETTINGS, PAGE.SETTINGS])">
+          <div class="nav-section">Admin &amp; Audit</div>
+          <a *ngIf="permissionService.canViewPage(PAGE.USER_MANAGEMENT)" routerLink="/admin/users" routerLinkActive="active" class="nav-item" title="User Management">
+            <span class="nav-icon">👥</span> <span class="nav-text">User Management</span>
+          </a>
+          <a *ngIf="permissionService.canViewPage(PAGE.ROLE_MANAGEMENT)" routerLink="/admin/roles" routerLinkActive="active" class="nav-item" title="Role Management">
+            <span class="nav-icon">🛡️</span> <span class="nav-text">Role Management</span>
+          </a>
+          <a *ngIf="permissionService.canViewPage(PAGE.MASTER_DATA)" routerLink="/admin/master-data" routerLinkActive="active" class="nav-item" title="Master Data">
+            <span class="nav-icon">🗂️</span> <span class="nav-text">Master Data</span>
+          </a>
+          <a *ngIf="permissionService.canViewPage(PAGE.ERROR_LOGS)" routerLink="/admin/error-logs" routerLinkActive="active" class="nav-item" title="System Error Logs">
+            <span class="nav-icon">🚨</span> <span class="nav-text">System Error Logs</span>
+          </a>
+          <a *ngIf="permissionService.canViewPage(PAGE.EMAIL_SETTINGS)" routerLink="/admin/email-settings" routerLinkActive="active" class="nav-item" title="Email &amp; 2FA Settings">
+            <span class="nav-icon">📧</span> <span class="nav-text">Email &amp; 2FA</span>
+          </a>
+          <a *ngIf="permissionService.canViewPage(PAGE.SETTINGS)" routerLink="/settings" routerLinkActive="active" class="nav-item" title="Settings">
+            <span class="nav-icon">⚙️</span> <span class="nav-text">Settings</span>
+          </a>
+        </ng-container>
       </aside>
 
       <!-- Main Content Route -->

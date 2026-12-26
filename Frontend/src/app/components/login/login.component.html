@@ -22,15 +22,28 @@
   <div class="form-panel">
     <div class="form-container">
       <div class="form-header">
-        <div class="header-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <div class="header-icon" [class.otp-shield-icon]="isOtpStep">
+          <svg *ngIf="!isOtpStep" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
             <circle cx="12" cy="7" r="4"/>
           </svg>
+          <svg *ngIf="isOtpStep" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
         </div>
-        <h2>{{ isOtpStep ? 'Two-Factor Verification' : 'Sign In' }}</h2>
+        <h2>{{ isOtpStep ? 'Verify Your Login' : 'Sign In' }}</h2>
         <p *ngIf="!isOtpStep">Please enter your credentials to access the system</p>
-        <p *ngIf="isOtpStep">Enter the 6-digit OTP sent to <strong>{{ otpMaskedEmail }}</strong></p>
+        <div *ngIf="isOtpStep" class="otp-subtitle-block">
+          <p class="otp-desc">Enter the 6-digit code sent to</p>
+          <div class="otp-email-pill">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
+              <rect x="2" y="4" width="20" height="16" rx="2"/>
+              <path d="m22 7-10 6L2 7"/>
+            </svg>
+            <span>{{ otpMaskedEmail }}</span>
+          </div>
+        </div>
       </div>
       <form *ngIf="!isOtpStep" (ngSubmit)="onSubmit()">
         <div class="form-group">
@@ -87,31 +100,41 @@
         </div>
       </form>
 
-      <form *ngIf="isOtpStep" (ngSubmit)="onVerifyOtp()">
+      <form *ngIf="isOtpStep" (ngSubmit)="onVerifyOtp()" class="otp-form">
         <div class="form-group">
-          <label for="login-otp">6-Digit OTP Code</label>
-          <div class="input-wrapper">
-            <span class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            </span>
-            <input id="login-otp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"
-              [(ngModel)]="otpCode" name="otpCode" placeholder="Enter 6-digit code"
-              style="letter-spacing: 6px; font-weight: 700; font-size: 18px; text-align: center;" required>
+          <label for="otp-digit-0" class="otp-field-label">Verification Code</label>
+          <div class="otp-boxes-row" (paste)="onOtpPaste($event)">
+            <input #otpInput *ngFor="let i of otpIndices; trackBy: trackByIndex"
+              [id]="'otp-digit-' + i"
+              type="text"
+              inputmode="numeric"
+              maxlength="1"
+              [attr.autocomplete]="i === 0 ? 'one-time-code' : 'off'"
+              [attr.aria-label]="'OTP digit ' + (i + 1)"
+              class="otp-digit-box"
+              [class.filled]="otpDigits[i]"
+              [value]="otpDigits[i]"
+              (input)="onOtpDigitInput(i, $event)"
+              (keydown)="onOtpKeydown(i, $event)">
+          </div>
+          <div class="otp-expiry-hint">
+            Code expires in <strong>{{ otpExpiryMinutes }} minutes</strong>
           </div>
         </div>
 
-        <button type="submit" class="btn-primary" [disabled]="isLoading">
+        <button type="submit" class="btn-primary" [disabled]="isLoading || otpCode.length !== 6">
           <span *ngIf="!isLoading">Verify &amp; Sign In</span>
           <span *ngIf="isLoading" class="spinner"></span>
+          <svg *ngIf="!isLoading" class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
         </button>
 
-        <div class="form-actions" style="margin-top: 14px; justify-content: space-between;">
-          <button type="button" class="forgot-password" style="background: none; border: none; padding: 0; cursor: pointer;" (click)="backToCredentials()">
+        <div class="otp-actions-row">
+          <button type="button" class="otp-link-btn muted" (click)="backToCredentials()">
             ← Back to Sign In
           </button>
-          <button type="button" class="forgot-password" style="background: none; border: none; padding: 0; cursor: pointer;"
+          <button type="button" class="otp-link-btn"
             [disabled]="otpResendCooldown > 0 || isLoading" (click)="onResendOtp()">
-            {{ otpResendCooldown > 0 ? ('Resend OTP in ' + otpResendCooldown + 's') : 'Resend OTP' }}
+            {{ otpResendCooldown > 0 ? ('Resend in ' + otpResendCooldown + 's') : 'Resend OTP' }}
           </button>
         </div>
 

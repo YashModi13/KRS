@@ -35,6 +35,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
@@ -121,6 +122,7 @@ public class ProjectController {
      * Upload Projects Excel File with streaming batching and error details logging
      */
     @PostMapping("/upload")
+    @PreAuthorize("@rbac.can('PROJECTS', 'UPLOAD')")
     public ResponseEntity<ProjectUploadHistory> uploadProjectsExcel(@RequestParam("file") MultipartFile file, HttpServletRequest request) {
         String username = "system";
         try {
@@ -170,6 +172,7 @@ public class ProjectController {
      * Get Upload History records
      */
     @GetMapping("/upload-history")
+    @PreAuthorize("@rbac.canAny('PROJECTS', 'UPLOAD', 'PROJECTS', 'VIEW')")
     public ResponseEntity<List<ProjectUploadHistory>> getUploadHistory() {
         return ResponseEntity.ok(projectExcelService.getUploadHistory());
     }
@@ -178,6 +181,7 @@ public class ProjectController {
      * Download Excel Report for a specific Bulk Upload execution (ALL, SUCCESS, or FAILED rows)
      */
     @GetMapping("/upload-history/{id}/export")
+    @PreAuthorize("@rbac.canAny('PROJECTS', 'EXPORT', 'PROJECTS', 'UPLOAD')")
     public ResponseEntity<StreamingResponseBody> exportUploadHistoryExcel(
             @PathVariable Long id,
             @RequestParam(defaultValue = "ALL") String type,
@@ -203,6 +207,7 @@ public class ProjectController {
      * Download Excel Template
      */
     @GetMapping("/template")
+    @PreAuthorize("@rbac.canAny('PROJECTS', 'UPLOAD', 'PROJECTS', 'VIEW')")
     public ResponseEntity<StreamingResponseBody> downloadTemplate(HttpServletRequest request) {
         StreamingResponseBody responseBody = outputStream -> {
             try {
@@ -223,6 +228,7 @@ public class ProjectController {
      * Stream Export Projects Excel
      */
     @GetMapping("/export/excel")
+    @PreAuthorize("@rbac.can('PROJECTS', 'EXPORT')")
     public ResponseEntity<StreamingResponseBody> exportProjectsExcel() {
         StreamingResponseBody responseBody = outputStream -> {
             try {
@@ -246,6 +252,7 @@ public class ProjectController {
     }
 
     @GetMapping
+    @PreAuthorize("@rbac.can('PROJECTS', 'VIEW') or @rbac.can('DASHBOARD', 'VIEW') or @rbac.can('RA_BILLS', 'VIEW') or @rbac.can('APPROVALS', 'VIEW') or @rbac.can('TIME_EXTENSIONS', 'VIEW') or @rbac.can('COMPLETION', 'VIEW')")
     public Map<String, Object> getAllProjects(
             @RequestParam(defaultValue = "10") int limit,
             @RequestParam(defaultValue = "0") int offset,
@@ -652,6 +659,7 @@ public class ProjectController {
     }
 
     @GetMapping("/check-tender-id")
+    @PreAuthorize("@rbac.canAny('PROJECTS', 'CREATE', 'PROJECTS', 'EDIT')")
     public ResponseEntity<Map<String, Boolean>> checkTenderIdExists(
             @RequestParam String tenderId,
             @RequestParam(required = false) Long excludeId) {
@@ -684,6 +692,7 @@ public class ProjectController {
 
     @Transactional
     @PostMapping
+    @PreAuthorize("@rbac.can('PROJECTS', 'CREATE')")
     public ResponseEntity<Object> createProject(@RequestBody Project project) {
         ResponseEntity<Object> validationError = validateProjectHeader(project);
         if (validationError != null) {
@@ -738,6 +747,7 @@ public class ProjectController {
 
     @Transactional(readOnly = true)
     @GetMapping("/{id}")
+    @PreAuthorize("@rbac.can('PROJECTS', 'VIEW') or @rbac.can('DASHBOARD', 'VIEW') or @rbac.can('RA_BILLS', 'VIEW') or @rbac.can('APPROVALS', 'VIEW') or @rbac.can('TIME_EXTENSIONS', 'VIEW') or @rbac.can('COMPLETION', 'VIEW')")
     public ResponseEntity<Project> getProjectById(@PathVariable Long id) {
         return projectRepository.findById(id).map(project -> {
             // Touch lazy-loaded collections to initialize them within the transaction
@@ -749,6 +759,7 @@ public class ProjectController {
 
     @Transactional
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.can('PROJECTS', 'EDIT')")
     public ResponseEntity<Object> updateProject(@PathVariable Long id, @RequestBody Project projectDetails) {
         ResponseEntity<Object> validationError = validateProjectHeader(projectDetails);
         if (validationError != null) {
@@ -941,6 +952,7 @@ public class ProjectController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.can('PROJECTS', 'DELETE')")
     public ResponseEntity<Void> deleteProject(@PathVariable Long id) {
         return projectRepository.findById(id).map(project -> {
             projectRepository.delete(project);
@@ -986,6 +998,7 @@ public class ProjectController {
 
     @Transactional
     @PostMapping("/{id}/locations")
+    @PreAuthorize("@rbac.can('PROJECTS', 'EDIT')")
     public ResponseEntity<Object> addLocation(@PathVariable Long id, @RequestBody ProjectLocation location) {
         ResponseEntity<Object> validationError = validateLocationFields(location);
         if (validationError != null) {
@@ -1016,6 +1029,7 @@ public class ProjectController {
 
     @Transactional
     @PutMapping("/{id}/locations/{locationId}")
+    @PreAuthorize("@rbac.can('PROJECTS', 'EDIT')")
     public ResponseEntity<Object> updateLocation(
             @PathVariable Long id, 
             @PathVariable Long locationId, 
@@ -1052,6 +1066,7 @@ public class ProjectController {
 
     @Transactional
     @DeleteMapping("/{id}/locations/{locationId}")
+    @PreAuthorize("@rbac.can('PROJECTS', 'EDIT')")
     public ResponseEntity<Void> deleteLocation(@PathVariable Long id, @PathVariable Long locationId) {
         return projectRepository.findById(id).map(project -> {
             if (project.getLocations() != null) {

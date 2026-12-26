@@ -7,6 +7,7 @@ import { NotificationService, Notification } from './services/notification.servi
 import { ToastService, Toast } from './services/toast.service';
 import { ThemeService } from './services/theme.service';
 import { LoadingService } from './services/loading.service';
+import { PermissionService } from './services/permission.service';
 import { Constants } from './utils/constant';
 
 @Component({
@@ -21,7 +22,9 @@ export class AppComponent implements OnInit {
   toastService = inject(ToastService);
   themeService = inject(ThemeService);
   loadingService = inject(LoadingService);
+  permissionService = inject(PermissionService);
   router = inject(Router);
+  readonly PAGE = Constants.PAGE_KEYS;
 
   loadingMessage = Constants.LOADING.DEFAULT_MESSAGE;
 
@@ -96,6 +99,10 @@ export class AppComponent implements OnInit {
       const savedUserTheme = this.loggedInUser ? localStorage.getItem(`krs_theme_${this.loggedInUser}`) : null;
       this.themeService.applyUserTheme(savedUserTheme, this.loggedInUser);
 
+      if (!this.permissionService.isLoaded) {
+        this.permissionService.loadMyPermissions().subscribe();
+      }
+
       this.notificationService.unreadCount$.subscribe(count => this.unreadCount = count);
       this.notificationService.fetchUnreadCount();
       
@@ -109,6 +116,7 @@ export class AppComponent implements OnInit {
       this.loggedInRole = '';
       this.notifications = [];
       this.unreadCount = 0;
+      this.permissionService.clearPermissions();
       this.themeService.resetToDefaultTheme();
     }
   }
@@ -199,6 +207,7 @@ export class AppComponent implements OnInit {
 
   logout() {
     const username = this.authService.getUsername();
+    this.permissionService.clearPermissions();
     this.authService.logout();
     const msg = Constants.MESSAGES.SUCCESS.LOGOUT_SUCCESS.replace('{{USERNAME}}', username || 'User');
     this.toastService.success(msg);

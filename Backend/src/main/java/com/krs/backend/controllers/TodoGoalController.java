@@ -5,6 +5,7 @@ import com.krs.backend.models.User;
 import com.krs.backend.repositories.TodoGoalRepository;
 import com.krs.backend.repositories.UserRepository;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -35,11 +36,13 @@ public class TodoGoalController {
     }
 
     @GetMapping
+    @PreAuthorize("@rbac.canAny('DASHBOARD', 'VIEW', 'DAILY_TASKS', 'VIEW')")
     public ResponseEntity<List<TodoGoal>> getActiveTodos(@RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date) {
         return ResponseEntity.ok(todoGoalRepository.findActiveTodos(date));
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canAny('DASHBOARD', 'VIEW', 'DAILY_TASKS', 'CREATE')")
     public ResponseEntity<TodoGoal> createTodo(@RequestBody TodoGoal todo) {
         User currentUser = getCurrentUser();
         ZoneId zone = ZoneId.systemDefault();
@@ -51,6 +54,7 @@ public class TodoGoalController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.canAny('DASHBOARD', 'VIEW', 'DAILY_TASKS', 'EDIT')")
     public ResponseEntity<TodoGoal> updateTodo(@PathVariable Long id, @RequestBody TodoGoal todoDetails) {
         ZoneId zone = ZoneId.systemDefault();
         return todoGoalRepository.findById(id).map(todo -> {
@@ -74,6 +78,7 @@ public class TodoGoalController {
     }
     
     @PutMapping("/{id}/toggle-done")
+    @PreAuthorize("@rbac.canAny('DASHBOARD', 'VIEW', 'DAILY_TASKS', 'EDIT')")
     public ResponseEntity<TodoGoal> toggleDone(@PathVariable Long id, @RequestBody(required = false) java.util.Map<String, String> payload) {
         ZoneId zone = ZoneId.systemDefault();
         return todoGoalRepository.findById(id).map(todo -> {
@@ -96,6 +101,7 @@ public class TodoGoalController {
     }
     
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canAny('DASHBOARD', 'VIEW', 'DAILY_TASKS', 'DELETE')")
     public ResponseEntity<Void> deleteTodo(@PathVariable Long id) {
         ZoneId zone = ZoneId.systemDefault();
         return todoGoalRepository.findById(id).map(todo -> {

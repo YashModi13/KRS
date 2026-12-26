@@ -2,8 +2,17 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { UserService, Role } from '../../../services/user.service';
+import { PermissionService, RoleMatrixRow } from '../../../services/permission.service';
+import { Constants } from '../../../utils/constant';
 import { Subject } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
+
+interface RoleMatrixPageGroup {
+  pageName: string;
+  label: string;
+  routeUrl: string;
+  actions: Record<string, RoleMatrixRow>;
+}
 
 @Component({
   selector: 'app-role-management',
@@ -36,7 +45,23 @@ export class RoleManagementComponent implements OnInit {
   nameError: string | null = null;
   nameTimeout: any;
 
-  constructor(private userService: UserService) {}
+  // Role Permission Matrix Modal State
+  readonly actionOrder = Constants.RBAC.ACTION_ORDER;
+  readonly superAdminNote = Constants.RBAC.SUPER_ADMIN_NOTE;
+  readonly PAGE_KEY = Constants.PAGE_KEYS.ROLE_MANAGEMENT;
+  readonly ACTION = Constants.ACTION_KEYS;
+  permissionRole: Role | null = null;
+  roleMatrixGroups: RoleMatrixPageGroup[] = [];
+  roleMatrixRows: RoleMatrixRow[] = [];
+  roleMatrixProtected = false;
+  roleMatrixLoading = false;
+  roleMatrixSaving = false;
+  roleMatrixSearch = '';
+
+  constructor(
+    private userService: UserService,
+    public permissionService: PermissionService
+  ) {}
 
   ngOnInit() {
     this.filterSubject.pipe(
@@ -170,7 +195,105 @@ export class RoleManagementComponent implements OnInit {
   }
 
   editPermissions(role: Role) {
-    console.log('Edit permissions for role', role);
+    if (!role.id) return;
+    this.permissionRole = role;
+    this.roleMatrixLoading = true;
+    this.roleMatrixSearch = '';
+    this.roleMatrixRows = [];
+    this.roleMatrixGroups = [];
+    this.permissionService.getRolePermissionMatrix(role.id).subscribe({
+      next: res => {
+        this.roleMatrixProtected = Boolean(res.isProtected);
+        this.roleMatrixRows = (res.permissions || []).map(p => ({ ...p }));
+        this.rebuildRoleMatrixGroups();
+        this.roleMatrixLoading = false;
+      },
+      error: () => {
+        this.roleMatrixLoading = false;
+        this.permissionRole = null;
+      }
+    });
+  }
+
+  closePermissionsModal() {
+    this.permissionRole = null;
+    this.roleMatrixRows = [];
+    this.roleMatrixGroups = [];
+    this.roleMatrixProtected = false;
+    this.roleMatrixSearch = '';
+  }
+
+  private rebuildRoleMatrixGroups() {
+    const map = new Map<string, RoleMatrixPageGroup>();
+    for (const row of this.roleMatrixRows) {
+      let group = map.get(row.pageName);
+      if (!group) {
+        group = {
+          pageName: row.pageName,
+          label: Constants.RBAC.PAGE_LABELS[row.pageName] || row.pageName,
+          routeUrl: row.routeUrl,
+          actions: {}
+        };
+        map.set(row.pageName, group);
+      }
+      group.actions[row.actionName] = row;
+    }
+    this.roleMatrixGroups = Array.from(map.values());
+  }
+
+  get filteredRoleMatrixGroups(): RoleMatrixPageGroup[] {
+    const q = this.roleMatrixSearch.trim().toLowerCase();
+    if (!q) {
+      return this.roleMatrixGroups;
+    }
+    return this.roleMatrixGroups.filter(g =>
+      g.label.toLowerCase().includes(q) || g.pageName.toLowerCase().includes(q) || (g.routeUrl || '').toLowerCase().includes(q)
+    );
+  }
+
+  getGrantedCount(): number {
+    return this.roleMatrixRows.filter(r => r.isAllowed).length;
+  }
+
+  isGroupAllSelected(group: RoleMatrixPageGroup): boolean {
+    const items = Object.values(group.actions);
+    return items.length > 0 && items.every(i => i.isAllowed);
+  }
+
+  toggleGroupAll(group: RoleMatrixPageGroup) {
+    if (this.roleMatrixProtected) return;
+    const nextValue = !this.isGroupAllSelected(group);
+    Object.values(group.actions).forEach(item => {
+      item.isAllowed = nextValue;
+    });
+  }
+
+  setAllRolePermissions(allowed: boolean) {
+    if (this.roleMatrixProtected) return;
+    this.roleMatrixRows.forEach(row => {
+      row.isAllowed = allowed;
+    });
+  }
+
+  onToggleRolePermission(row: RoleMatrixRow) {
+    if (this.roleMatrixProtected) return;
+    row.isAllowed = !row.isAllowed;
+  }
+
+  saveRolePermissions() {
+    if (!this.permissionRole?.id || this.roleMatrixProtected || this.roleMatrixSaving) return;
+    this.roleMatrixSaving = true;
+    const grantedIds = this.roleMatrixRows.filter(r => r.isAllowed).map(r => r.pageActionId);
+    this.permissionService.saveRolePermissions(this.permissionRole.id, grantedIds).subscribe({
+      next: () => {
+        this.roleMatrixSaving = false;
+        this.permissionService.loadMyPermissions(true).subscribe();
+        this.closePermissionsModal();
+      },
+      error: () => {
+        this.roleMatrixSaving = false;
+      }
+    });
   }
   
   toggleActive(role: Role) {

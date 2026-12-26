@@ -40,5 +40,6 @@
     <include file="db/changelog/changes/v33_create_email_2fa_and_templates.sql" />
     <include file="db/changelog/changes/v34_update_default_sender_email.sql" />
     <include file="db/changelog/changes/v35_polish_email_templates.sql" />
+    <include file="db/changelog/changes/v36_seed_rbac_pages_actions_permissions.sql" />
 
 </databaseChangeLog>
