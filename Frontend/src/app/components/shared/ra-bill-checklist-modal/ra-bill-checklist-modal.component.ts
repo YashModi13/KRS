@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Project, RaBill, RaBillRateSettings } from '../../../services/project.service';
 import { RaBillService } from '../../../services/ra-bill.service';
 import { ToastService } from '../../../services/toast.service';
+import { PermissionService } from '../../../services/permission.service';
 import { IndianNumberDirective } from '../../../directives/indian-number.directive';
 import { Constants } from '../../../utils/constant';
 
@@ -17,6 +18,19 @@ import { Constants } from '../../../utils/constant';
 export class RaBillChecklistModalComponent implements OnChanges {
   private readonly raBillService = inject(RaBillService);
   private readonly toastService = inject(ToastService);
+  readonly permissionService = inject(PermissionService);
+
+  get canEditBill(): boolean {
+    return this.permissionService.can(Constants.PAGE_KEYS.RA_BILLS, Constants.ACTION_KEYS.EDIT);
+  }
+
+  get canUploadFile(): boolean {
+    return this.permissionService.can(Constants.PAGE_KEYS.RA_BILLS, Constants.ACTION_KEYS.UPLOAD);
+  }
+
+  get canDeleteFile(): boolean {
+    return this.permissionService.can(Constants.PAGE_KEYS.RA_BILLS, Constants.ACTION_KEYS.DELETE);
+  }
 
   @Input() visible = false;
   @Input() mode: 'create' | 'edit' | 'view' = 'create';

@@ -4,7 +4,7 @@
 <div class="card">
   <div class="card-hdr">
     <span>Time Extension Applications</span>
-    <button class="btn btn-primary">+ Apply New Extension</button>
+    <button *ngIf="permissionService.can(PAGE_KEY, ACTION.CREATE)" type="button" class="btn btn-primary">+ Apply New Extension</button>
   </div>
   <div class="card-body">
     <div class="table-wrapper">

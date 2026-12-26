@@ -14,7 +14,7 @@
         <button *ngIf="!isReadOnly" type="button" class="btn btn-secondary rab-btn-sm" (click)="recalculateFromGross()">
           Auto-Calculate GST &amp; Deductions
         </button>
-        <button *ngIf="isReadOnly" type="button" class="btn btn-primary rab-btn-sm" (click)="switchToEditMode()">
+        <button *ngIf="isReadOnly && canEditBill" type="button" class="btn btn-primary rab-btn-sm" (click)="switchToEditMode()">
           Edit Bill
         </button>
         <button type="button" class="btn btn-secondary rab-btn-sm" (click)="printChecklist()">
@@ -452,11 +452,11 @@
           </div>
 
           <div class="rab-upload-actions">
-            <input *ngIf="!isReadOnly" id="rabCopyFile" type="file" accept=".pdf,.png,.jpg,.jpeg" (change)="onFileSelected($event)" style="display: none;">
-            <label *ngIf="!isReadOnly" for="rabCopyFile" class="btn btn-secondary rab-btn-sm" style="cursor: pointer; margin: 0;">
+            <input *ngIf="!isReadOnly && canUploadFile" id="rabCopyFile" type="file" accept=".pdf,.png,.jpg,.jpeg" (change)="onFileSelected($event)" style="display: none;">
+            <label *ngIf="!isReadOnly && canUploadFile" for="rabCopyFile" class="btn btn-secondary rab-btn-sm" style="cursor: pointer; margin: 0;">
               {{ form.billFileName ? 'Replace File' : 'Choose PDF / Image' }}
             </label>
-            <button *ngIf="!isReadOnly && form.id && pendingFile" type="button" class="btn btn-primary rab-btn-sm" (click)="uploadFileImmediately()" [disabled]="isUploadingFile">
+            <button *ngIf="!isReadOnly && canUploadFile && form.id && pendingFile" type="button" class="btn btn-primary rab-btn-sm" (click)="uploadFileImmediately()" [disabled]="isUploadingFile">
               {{ isUploadingFile ? 'Uploading...' : 'Upload Now' }}
             </button>
             <button *ngIf="form.id && form.deptRaBillCopyFile" type="button" class="btn btn-secondary rab-btn-sm" (click)="openUploadedFile(true)">
@@ -465,7 +465,7 @@
             <button *ngIf="form.id && form.deptRaBillCopyFile" type="button" class="btn btn-secondary rab-btn-sm" (click)="openUploadedFile(false)">
               Download
             </button>
-            <button *ngIf="!isReadOnly && form.id && form.deptRaBillCopyFile" type="button" class="btn btn-secondary rab-btn-sm rab-btn-danger" (click)="removeUploadedFile()">
+            <button *ngIf="!isReadOnly && canDeleteFile && form.id && form.deptRaBillCopyFile" type="button" class="btn btn-secondary rab-btn-sm rab-btn-danger" (click)="removeUploadedFile()">
               Remove
             </button>
           </div>

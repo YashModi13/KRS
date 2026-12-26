@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MasterDataService, DepartmentMaster, RefPersonMaster, RelatedToMaster } from '../../../services/master-data.service';
 import { ToastService } from '../../../services/toast.service';
+import { PermissionService } from '../../../services/permission.service';
 import { Constants } from '../../../utils/constant';
 
 type MasterTab = 'department' | 'ref_person' | 'related_to';
@@ -39,9 +40,13 @@ export class MasterDataComponent implements OnInit {
   modalCityVillage: string = '';
   modalState: string = Constants.MASTER_DATA.DEFAULT_STATE;
 
+  readonly PAGE_KEY = Constants.PAGE_KEYS.MASTER_DATA;
+  readonly ACTION = Constants.ACTION_KEYS;
+
   constructor(
     private masterDataService: MasterDataService,
-    private toastService: ToastService
+    private toastService: ToastService,
+    public permissionService: PermissionService
   ) {}
 
   ngOnInit(): void {

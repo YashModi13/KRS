@@ -14,7 +14,7 @@
 
 <div class="tasks-container">
   <!-- Create Task Form Card -->
-  <div class="card create-task-card">
+  <div class="card create-task-card" *ngIf="permissionService.can(PAGE_KEY, ACTION.CREATE)">
     <div class="card-hdr">
       <span>➕ Create New Task / Note</span>
       <span class="date-tag">{{ currentDateString }}</span>
@@ -91,7 +91,7 @@
         <div *ngFor="let todo of todos" class="todo-item" [class.done-item]="todo.isDone">
           <div class="todo-header">
             <div class="todo-left">
-              <input type="checkbox" [checked]="todo.isDone" (change)="todo.isDone ? undoDone(todo) : startMarkDone(todo)" title="Toggle status" class="todo-checkbox">
+              <input type="checkbox" [checked]="todo.isDone" [disabled]="!permissionService.can(PAGE_KEY, ACTION.EDIT)" (change)="todo.isDone ? undoDone(todo) : startMarkDone(todo)" title="Toggle status" class="todo-checkbox">
               <span class="priority-badge" [ngClass]="todo.priority.toLowerCase()">{{ todo.priority }}</span>
               <span class="todo-title" [class.strikethrough]="todo.isDone">{{ isDescExpanded(todo) ? todo.taskDescription : shortDesc(todo.taskDescription) }}</span>
               <button *ngIf="todo.taskDescription.length > DESC_LIMIT" class="btn-more" (click)="toggleDesc(todo)">
@@ -100,9 +100,9 @@
             </div>
             
             <div class="todo-actions">
-              <button *ngIf="!todo.isDone && pendingDoneId !== todo.id" class="btn-done" (click)="startMarkDone(todo)">✓ Done</button>
-              <button *ngIf="!todo.isDone" class="btn-icon" (click)="moveNextDay(todo, $event)" title="Move to tomorrow">➡️</button>
-              <button class="btn-icon danger" (click)="deleteTodo(todo, $event)" title="Delete task">🗑️</button>
+              <button *ngIf="!todo.isDone && pendingDoneId !== todo.id && permissionService.can(PAGE_KEY, ACTION.EDIT)" type="button" class="btn-done" (click)="startMarkDone(todo)">✓ Done</button>
+              <button *ngIf="!todo.isDone && permissionService.can(PAGE_KEY, ACTION.EDIT)" type="button" class="btn-icon" (click)="moveNextDay(todo, $event)" title="Move to tomorrow">➡️</button>
+              <button *ngIf="permissionService.can(PAGE_KEY, ACTION.DELETE)" type="button" class="btn-icon danger" (click)="deleteTodo(todo, $event)" title="Delete task">🗑️</button>
             </div>
           </div>
 

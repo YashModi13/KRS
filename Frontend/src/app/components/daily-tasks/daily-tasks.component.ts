@@ -2,6 +2,8 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TodoService, TodoGoal } from '../../services/todo.service';
+import { PermissionService } from '../../services/permission.service';
+import { Constants } from '../../utils/constant';
 
 @Component({
   selector: 'app-daily-tasks',
@@ -33,8 +35,13 @@ export class DailyTasksComponent implements OnInit {
   pendingDoneNote: string = '';
 
   readonly PRIORITY_ORDER: Record<string, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+  readonly PAGE_KEY = Constants.PAGE_KEYS.DAILY_TASKS;
+  readonly ACTION = Constants.ACTION_KEYS;
 
-  constructor(private todoService: TodoService) {}
+  constructor(
+    private todoService: TodoService,
+    public permissionService: PermissionService
+  ) {}
 
   ngOnInit() {
     this.loadTodos();

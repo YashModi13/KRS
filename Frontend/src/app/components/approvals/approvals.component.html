@@ -2,35 +2,38 @@
 <p class="page-sub">Track extra work, excess amounts, and time extensions</p>
 
 <div class="card">
-  <div class="card-hdr">Approval Workflows</div>
+  <div class="card-hdr" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+    <span>Approval Workflows</span>
+    <span *ngIf="!canCreate" class="badge badge-info">👁 View Only</span>
+  </div>
   <div class="card-body">
     <div class="grid grid-2">
-      
+
       <div class="card inner-card">
         <div class="card-hdr inner-card-hdr">Extra Work / Excess Amount</div>
         <div class="card-body">
           <div class="form-group">
             <label for="approvalExcessAmount">Requested Excess Amount</label>
-            <input id="approvalExcessAmount" type="text" inputmode="decimal" appIndianNumber placeholder="Enter amount">
+            <input id="approvalExcessAmount" type="text" inputmode="decimal" appIndianNumber placeholder="Enter amount" [disabled]="!canCreate">
           </div>
-          <button type="button" class="btn btn-primary">Submit for Approval</button>
+          <button *ngIf="canCreate" type="button" class="btn btn-primary">Submit for Approval</button>
         </div>
       </div>
-      
+
       <div class="card inner-card">
         <div class="card-hdr inner-card-hdr">Time Limit Extension</div>
         <div class="card-body">
           <div class="form-group">
-            <label>Extension Up To Date</label>
-            <input type="date">
+            <label for="approvalExtDate">Extension Up To Date</label>
+            <input id="approvalExtDate" type="date" [disabled]="!canCreate">
           </div>
           <p class="info-note">
             * This data is also connected with the Ongoing Project panel.
           </p>
-          <button class="btn btn-primary">Request Extension</button>
+          <button *ngIf="canCreate" type="button" class="btn btn-primary">Request Extension</button>
         </div>
       </div>
-      
+
     </div>
   </div>
 </div>

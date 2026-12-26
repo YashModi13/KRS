@@ -31,6 +31,7 @@ export class ProjectsComponent implements OnInit {
   readonly permissionService = inject(PermissionService);
   readonly Constants = Constants;
   readonly PAGE_KEY = Constants.PAGE_KEYS.PROJECTS;
+  readonly RA_BILLS_PAGE = Constants.PAGE_KEYS.RA_BILLS;
   readonly ACTION = Constants.ACTION_KEYS;
 
   pageTitle = '';

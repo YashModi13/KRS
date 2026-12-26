@@ -39,7 +39,7 @@
           </select>
         </div>
 
-        <button class="btn btn-primary" (click)="openCreateModal()">
+        <button *ngIf="permissionService.can(PAGE_KEY, ACTION.CREATE)" type="button" class="btn btn-primary" (click)="openCreateModal()">
           <span>➕</span> Add New Record
         </button>
       </div>
@@ -61,7 +61,7 @@
             <th>State</th>
             <th style="width: 170px;">Created At</th>
             <th style="width: 170px;">Updated At</th>
-            <th style="width: 100px; text-align: center;">Actions</th>
+            <th *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" style="width: 100px; text-align: center;">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -71,14 +71,14 @@
             <td><span class="badge-state">{{item.state || 'Gujarat'}}</span></td>
             <td class="meta-cell">{{formatDate(item.createdAt)}}</td>
             <td class="meta-cell">{{formatDate(item.updatedAt)}}</td>
-            <td style="text-align: center;">
-              <button class="btn-action-edit" (click)="openEditModal(item)" title="Edit Record">
+            <td *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" style="text-align: center;">
+              <button type="button" class="btn-action-edit" (click)="openEditModal(item)" title="Edit Record">
                 ✏️ Edit
               </button>
             </td>
           </tr>
           <tr *ngIf="departmentItems.length === 0">
-            <td colspan="6" class="empty-cell">No Department Master records found.</td>
+            <td [attr.colspan]="permissionService.can(PAGE_KEY, ACTION.EDIT) ? 6 : 5" class="empty-cell">No Department Master records found.</td>
           </tr>
         </tbody>
       </table>
@@ -90,7 +90,7 @@
             <th>Ref Person Name</th>
             <th style="width: 200px;">Created At</th>
             <th style="width: 200px;">Updated At</th>
-            <th style="width: 100px; text-align: center;">Actions</th>
+            <th *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" style="width: 100px; text-align: center;">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -98,14 +98,14 @@
             <td class="name-cell"><strong>{{item.name}}</strong></td>
             <td class="meta-cell">{{formatDate(item.createdAt)}}</td>
             <td class="meta-cell">{{formatDate(item.updatedAt)}}</td>
-            <td style="text-align: center;">
-              <button class="btn-action-edit" (click)="openEditModal(item)" title="Edit Record">
+            <td *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" style="text-align: center;">
+              <button type="button" class="btn-action-edit" (click)="openEditModal(item)" title="Edit Record">
                 ✏️ Edit
               </button>
             </td>
           </tr>
           <tr *ngIf="refPersonItems.length === 0">
-            <td colspan="4" class="empty-cell">No Ref Person Master records found.</td>
+            <td [attr.colspan]="permissionService.can(PAGE_KEY, ACTION.EDIT) ? 4 : 3" class="empty-cell">No Ref Person Master records found.</td>
           </tr>
         </tbody>
       </table>
@@ -117,7 +117,7 @@
             <th>Related To Name</th>
             <th style="width: 200px;">Created At</th>
             <th style="width: 200px;">Updated At</th>
-            <th style="width: 100px; text-align: center;">Actions</th>
+            <th *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" style="width: 100px; text-align: center;">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -125,14 +125,14 @@
             <td class="name-cell"><strong>{{item.name}}</strong></td>
             <td class="meta-cell">{{formatDate(item.createdAt)}}</td>
             <td class="meta-cell">{{formatDate(item.updatedAt)}}</td>
-            <td style="text-align: center;">
-              <button class="btn-action-edit" (click)="openEditModal(item)" title="Edit Record">
+            <td *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" style="text-align: center;">
+              <button type="button" class="btn-action-edit" (click)="openEditModal(item)" title="Edit Record">
                 ✏️ Edit
               </button>
             </td>
           </tr>
           <tr *ngIf="relatedToItems.length === 0">
-            <td colspan="4" class="empty-cell">No Related To Master records found.</td>
+            <td [attr.colspan]="permissionService.can(PAGE_KEY, ACTION.EDIT) ? 4 : 3" class="empty-cell">No Related To Master records found.</td>
           </tr>
         </tbody>
       </table>

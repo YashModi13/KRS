@@ -59,6 +59,10 @@ export class SettingsComponent implements OnInit {
     });
   }
 
+  get canEdit(): boolean {
+    return this.permissionService.can(this.PAGE_KEY, this.ACTION.EDIT);
+  }
+
   get totalGstRate(): number {
     return (Number(this.rates.cgstRate) || 0) + (Number(this.rates.sgstRate) || 0);
   }

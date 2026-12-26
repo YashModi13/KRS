@@ -67,6 +67,21 @@ export class EmailSettingsComponent implements OnInit {
   logLimit = 20;
   logOffset = 0;
 
+  get canCreate(): boolean {
+    return this.authService.isSuperAdmin()
+      || this.permissionService.can(Constants.PAGE_KEYS.EMAIL_SETTINGS, Constants.ACTION_KEYS.CREATE);
+  }
+
+  get canEdit(): boolean {
+    return this.authService.isSuperAdmin()
+      || this.permissionService.can(Constants.PAGE_KEYS.EMAIL_SETTINGS, Constants.ACTION_KEYS.EDIT);
+  }
+
+  get canDelete(): boolean {
+    return this.authService.isSuperAdmin()
+      || this.permissionService.can(Constants.PAGE_KEYS.EMAIL_SETTINGS, Constants.ACTION_KEYS.DELETE);
+  }
+
   ngOnInit(): void {
     this.isAuthorized = this.authService.isSuperAdmin()
       || this.permissionService.can(Constants.PAGE_KEYS.EMAIL_SETTINGS, Constants.ACTION_KEYS.VIEW);

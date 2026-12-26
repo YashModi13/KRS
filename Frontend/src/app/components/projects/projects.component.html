@@ -449,7 +449,7 @@
     <button class="sitepro-tab" [class.active]="activeTab === 'locations'" (click)="setTab('locations')">
       🏫 Location Sub-sites ({{selectedProject.locations?.length || 0}})
     </button>
-    <button class="sitepro-tab" [class.active]="activeTab === 'rabills'" (click)="setTab('rabills')">
+    <button *ngIf="permissionService.canViewPage(RA_BILLS_PAGE)" class="sitepro-tab" [class.active]="activeTab === 'rabills'" (click)="setTab('rabills')">
       🧾 RA Bills & Payments ({{selectedProject.raBills?.length || 0}})
     </button>
     <button class="sitepro-tab" [class.active]="activeTab === 'approvals'" (click)="setTab('approvals')">
@@ -621,7 +621,7 @@
       <div class="card-hdr" style="display: flex; justify-content: space-between; align-items: center;">
         <span>🏫 Sub-site Locations & Dates (Min Location Start Date = Project Start Date, Max Location Closed Date =
           Project Closed Date)</span>
-        <button class="btn btn-primary btn-sm" (click)="openAddLocationModal()"
+        <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" type="button" class="btn btn-primary btn-sm" (click)="openAddLocationModal()"
           style="font-size: 12px; padding: 6px 14px;">+ Add Sub-site Location</button>
       </div>
       <div class="card-body" style="padding: 0;">
@@ -679,11 +679,11 @@
                   [ngClass]="loc.status === 'Completed' ? 'badge-completed' : 'badge-running'">{{loc.status ||
                   'Running'}}</span></td>
               <td class="text-center actions-cell">
-                <button type="button" class="btn-icon edit" title="Edit Sub-site Location"
+                <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" type="button" class="btn-icon edit" title="Edit Sub-site Location"
                   (click)="openEditLocationModal(loc, $event, i)">
                   ✏️
                 </button>
-                <button type="button" class="btn-icon del" title="Delete Location" (click)="deleteLocationSite(loc.id, i, $event)">
+                <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" type="button" class="btn-icon del" title="Delete Location" (click)="deleteLocationSite(loc.id, i, $event)">
                   🗑️
                 </button>
               </td>
@@ -699,7 +699,7 @@
   </div>
 
   <!-- TAB 3: RA BILLS & PAYMENTS -->
-  <div *ngIf="activeTab === 'rabills'">
+  <div *ngIf="activeTab === 'rabills' && permissionService.canViewPage(RA_BILLS_PAGE)">
     <div class="card">
       <div class="card-hdr" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
         <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
@@ -709,7 +709,7 @@
           <span class="sitepro-badge sitepro-badge-green">Net Paid: ₹{{getTotalRaPaid(selectedProject) | number:'1.0-0'}}</span>
           <span class="sitepro-badge sitepro-badge-amber">Withheld Bal: ₹{{getTotalRaWithheldBalance(selectedProject) | number:'1.0-0'}}</span>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" (click)="openAddRaBillModal()" style="font-size: 12px; padding: 6px 14px;">
+        <button *ngIf="permissionService.can(RA_BILLS_PAGE, ACTION.CREATE)" type="button" class="btn btn-primary btn-sm" (click)="openAddRaBillModal()" style="font-size: 12px; padding: 6px 14px;">
           + Submit RA Bill
         </button>
       </div>
@@ -752,7 +752,7 @@
                 <button *ngIf="bill.deptRaBillCopyFile" type="button" class="btn btn-secondary" style="padding: 4px 10px; font-size: 11px;" (click)="viewRaBillCopy(bill)">
                   View
                 </button>
-                <ng-container *ngIf="!bill.deptRaBillCopyFile">
+                <ng-container *ngIf="!bill.deptRaBillCopyFile && permissionService.can(RA_BILLS_PAGE, ACTION.UPLOAD)">
                   <input [id]="'projRaFile_' + bill.id" type="file" accept=".pdf,.png,.jpg,.jpeg" (change)="onProjectRaBillFileUpload(bill, $event)" style="display: none;">
                   <label [for]="'projRaFile_' + bill.id" class="btn btn-secondary" style="padding: 4px 10px; font-size: 11px; cursor: pointer; margin: 0;">
                     Upload
@@ -767,10 +767,10 @@
                   <button type="button" class="btn btn-secondary" style="padding: 4px 9px; font-size: 11px;" (click)="openRaBillChecklistModal(bill, 'view')" title="View / Print Pre-Audit Checklist">
                     Checklist
                   </button>
-                  <button type="button" class="btn btn-secondary" style="padding: 4px 9px; font-size: 11px;" (click)="openRaBillChecklistModal(bill, 'edit')" title="Edit RA Bill">
+                  <button *ngIf="permissionService.can(RA_BILLS_PAGE, ACTION.EDIT)" type="button" class="btn btn-secondary" style="padding: 4px 9px; font-size: 11px;" (click)="openRaBillChecklistModal(bill, 'edit')" title="Edit RA Bill">
                     Edit
                   </button>
-                  <button type="button" class="btn btn-secondary" style="padding: 4px 9px; font-size: 11px; color: #dc2626;" (click)="deleteRaBillRecord(bill)" title="Delete RA Bill">
+                  <button *ngIf="permissionService.can(RA_BILLS_PAGE, ACTION.DELETE)" type="button" class="btn btn-secondary" style="padding: 4px 9px; font-size: 11px; color: #dc2626;" (click)="deleteRaBillRecord(bill)" title="Delete RA Bill">
                     Del
                   </button>
                 </div>
@@ -918,7 +918,7 @@
     <div class="card">
       <div class="card-hdr" style="display: flex; justify-content: space-between; align-items: center;">
         <span>📁 Project Documents Repository (Tracked in database & stored in local folder)</span>
-        <button class="btn btn-primary btn-sm" (click)="openUploadModal()" style="font-size: 12px; padding: 6px 14px;">
+        <button *ngIf="permissionService.can(PAGE_KEY, ACTION.UPLOAD)" type="button" class="btn btn-primary btn-sm" (click)="openUploadModal()" style="font-size: 12px; padding: 6px 14px;">
           + Upload New Document
         </button>
       </div>
@@ -944,10 +944,10 @@
               </td>
               <td>👤 {{doc.createdBy || 'System Admin'}}</td>
               <td class="text-center actions-cell">
-                <button class="btn-icon edit" title="Download Document" (click)="downloadDocument(doc)">
+                <button type="button" class="btn-icon edit" title="Download Document" (click)="downloadDocument(doc)">
                   📥
                 </button>
-                <button class="btn-icon del" title="Delete Document" (click)="deleteDocument(doc.id, $event)">
+                <button *ngIf="permissionService.can(PAGE_KEY, ACTION.DELETE)" type="button" class="btn-icon del" title="Delete Document" (click)="deleteDocument(doc.id, $event)">
                   🗑️
                 </button>
               </td>

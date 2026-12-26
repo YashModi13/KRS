@@ -4,15 +4,19 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TodoService, TodoGoal } from '../../services/todo.service';
 import { ProjectService } from '../../services/project.service';
+import { PermissionService } from '../../services/permission.service';
+import { Constants } from '../../utils/constant';
+import { RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.css'
 })
 export class DashboardComponent implements OnInit {
+  readonly PAGE_DAILY_TASKS = Constants.PAGE_KEYS.DAILY_TASKS;
   todos: TodoGoal[] = [];
   newTodo: TodoGoal = { taskDescription: '', priority: 'MEDIUM', targetDate: '' };
   /** Date chosen in the Add form — defaults to today, no past dates allowed */
@@ -82,7 +86,8 @@ export class DashboardComponent implements OnInit {
 
   constructor(
     private todoService: TodoService,
-    private projectService: ProjectService
+    private projectService: ProjectService,
+    public permissionService: PermissionService
   ) {}
 
   ngOnInit() {

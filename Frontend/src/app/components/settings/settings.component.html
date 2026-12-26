@@ -2,29 +2,35 @@
 <p class="page-sub">Configure application preferences, email alerts, and default department rules</p>
 
 <div class="card" style="margin-bottom: 20px;">
-  <div class="card-hdr">General Preferences</div>
+  <div class="card-hdr" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+    <span>General Preferences</span>
+    <span *ngIf="!canEdit" class="badge badge-info">👁 View Only</span>
+  </div>
   <div class="card-body">
     <div class="grid grid-2">
       <div class="form-group">
         <label for="orgTitle">Organization / Department Title</label>
-        <input id="orgTitle" type="text" value="Gujarat PWD SSA Region">
+        <input id="orgTitle" type="text" value="Gujarat PWD SSA Region" [disabled]="!canEdit">
       </div>
       <div class="form-group">
         <label for="fiscalYear">Default Fiscal Year</label>
-        <select id="fiscalYear">
+        <select id="fiscalYear" [disabled]="!canEdit">
           <option selected>2026-2027</option>
           <option>2025-2026</option>
         </select>
       </div>
     </div>
-    <button type="button" class="btn btn-primary" style="margin-top: 10px;">Save Settings</button>
+    <button *ngIf="canEdit" type="button" class="btn btn-primary" style="margin-top: 10px;">Save Settings</button>
   </div>
 </div>
 
 <div class="card">
   <div class="card-hdr" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
     <span>Default RA Bill Deduction &amp; GST Rates (%)</span>
-    <span class="badge badge-info">Total GST: {{ totalGstRate }}%</span>
+    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+      <span *ngIf="!canEdit" class="badge badge-info">👁 View Only</span>
+      <span class="badge badge-info">Total GST: {{ totalGstRate }}%</span>
+    </div>
   </div>
   <div class="card-body">
     <p style="margin: 0 0 14px 0; font-size: 0.84rem; color: var(--muted);">
@@ -34,35 +40,35 @@
     <div class="grid grid-3">
       <div class="form-group">
         <label for="defCgst">CGST Rate (%)</label>
-        <input id="defCgst" type="number" step="0.1" min="0" [(ngModel)]="rates.cgstRate">
+        <input id="defCgst" type="number" step="0.1" min="0" [(ngModel)]="rates.cgstRate" [disabled]="!canEdit">
       </div>
       <div class="form-group">
         <label for="defSgst">SGST Rate (%)</label>
-        <input id="defSgst" type="number" step="0.1" min="0" [(ngModel)]="rates.sgstRate">
+        <input id="defSgst" type="number" step="0.1" min="0" [(ngModel)]="rates.sgstRate" [disabled]="!canEdit">
       </div>
       <div class="form-group">
         <label for="defRm">RM Rate (% of Gross)</label>
-        <input id="defRm" type="number" step="0.1" min="0" [(ngModel)]="rates.rmRate">
+        <input id="defRm" type="number" step="0.1" min="0" [(ngModel)]="rates.rmRate" [disabled]="!canEdit">
       </div>
       <div class="form-group">
         <label for="defTds">TDS Rate (% of Net Bill)</label>
-        <input id="defTds" type="number" step="0.1" min="0" [(ngModel)]="rates.tdsRate">
+        <input id="defTds" type="number" step="0.1" min="0" [(ngModel)]="rates.tdsRate" [disabled]="!canEdit">
       </div>
       <div class="form-group">
         <label for="defCess">Labour Cess (% of Gross)</label>
-        <input id="defCess" type="number" step="0.1" min="0" [(ngModel)]="rates.labourCessRate">
+        <input id="defCess" type="number" step="0.1" min="0" [(ngModel)]="rates.labourCessRate" [disabled]="!canEdit">
       </div>
       <div class="form-group">
         <label for="defCgstTds">CGST TDS (% of Net Bill)</label>
-        <input id="defCgstTds" type="number" step="0.1" min="0" [(ngModel)]="rates.cgstTdsRate">
+        <input id="defCgstTds" type="number" step="0.1" min="0" [(ngModel)]="rates.cgstTdsRate" [disabled]="!canEdit">
       </div>
       <div class="form-group">
         <label for="defSgstTds">SGST TDS (% of Net Bill)</label>
-        <input id="defSgstTds" type="number" step="0.1" min="0" [(ngModel)]="rates.sgstTdsRate">
+        <input id="defSgstTds" type="number" step="0.1" min="0" [(ngModel)]="rates.sgstTdsRate" [disabled]="!canEdit">
       </div>
     </div>
 
-    <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap;" *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)">
+    <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap;" *ngIf="canEdit">
       <button type="button" class="btn btn-primary" (click)="saveDefaultRates()" [disabled]="isSavingRates || isLoadingRates">
         {{ isSavingRates ? 'Saving...' : 'Save Default Rates' }}
       </button>
