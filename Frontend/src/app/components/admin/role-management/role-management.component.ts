@@ -16,8 +16,24 @@ import { debounceTime } from 'rxjs/operators';
 interface RoleMatrixPageGroup {
   pageName: string;
   label: string;
+  icon: string;
   routeUrl: string;
   actions: Record<string, RoleMatrixRow>;
+}
+
+interface CompareModuleGroup {
+  pageName: string;
+  label: string;
+  icon: string;
+  routeUrl: string;
+  rows: AllRolesMatrixRow[];
+  rowsByAction: Record<string, AllRolesMatrixRow>;
+}
+
+interface CompareSectionGroup {
+  key: string;
+  label: string;
+  modules: CompareModuleGroup[];
 }
 
 @Component({
@@ -32,7 +48,7 @@ export class RoleManagementComponent implements OnInit {
   totalRoles: number = 0;
   limit: number = 10;
   offset: number = 0;
-  
+
   editingRole: Role | null = null;
   isNew: boolean = false;
   openDropdownRoleName: string | null = null;
@@ -51,7 +67,7 @@ export class RoleManagementComponent implements OnInit {
   nameError: string | null = null;
   nameTimeout: any;
 
-  // Role Permission Matrix Modal State
+  // Single-Role Permission Matrix Modal State
   readonly actionOrder = Constants.RBAC.ACTION_ORDER;
   readonly superAdminNote = Constants.RBAC.SUPER_ADMIN_NOTE;
   readonly PAGE_KEY = Constants.PAGE_KEYS.ROLE_MANAGEMENT;
@@ -64,7 +80,7 @@ export class RoleManagementComponent implements OnInit {
   roleMatrixSaving = false;
   roleMatrixSearch = '';
 
-  // Page view tabs & Inline Role-wise Permissions Overview / Comparison Matrix
+  // Page view tabs & Inline Role-wise Permissions Overview / Grouped Matrix
   activeTab: 'roles' | 'matrix' = 'roles';
   roleSummaryMap: Record<number, RolePermissionSummaryItem> = {};
   totalSystemPermissions = 0;
@@ -72,9 +88,13 @@ export class RoleManagementComponent implements OnInit {
 
   compareRoles: AllRolesHeaderItem[] = [];
   compareRows: AllRolesMatrixRow[] = [];
-  compareOriginalSnapshot = '';
+  compareSections: CompareSectionGroup[] = [];
+  compareOriginalMap = new Map<string, boolean>();
   compareSearch = '';
   compareActionFilter = 'ALL';
+  compareViewMode: 'grouped' | 'focus' = 'grouped';
+  focusedRoleId: number | null = null;
+  collapsedSections = new Set<string>();
   compareLoading = false;
   compareSaving = false;
 
@@ -104,6 +124,27 @@ export class RoleManagementComponent implements OnInit {
     }
   }
 
+  setCompareViewMode(mode: 'grouped' | 'focus') {
+    this.compareViewMode = mode;
+    if (mode === 'focus' && !this.focusedRoleId && this.compareRoles.length > 0) {
+      const firstEditable = this.compareRoles.find(r => !r.isProtected);
+      this.focusedRoleId = (firstEditable || this.compareRoles[0]).roleId;
+    }
+  }
+
+  get focusedRole(): AllRolesHeaderItem | null {
+    if (!this.focusedRoleId) return null;
+    return this.compareRoles.find(r => r.roleId === this.focusedRoleId) || null;
+  }
+
+  get activeRolesCount(): number {
+    return this.roles.filter(r => r.isActive).length;
+  }
+
+  get editableRolesCount(): number {
+    return this.compareRoles.filter(r => !r.isProtected).length;
+  }
+
   loadRoleSummaries() {
     this.permissionService.getAllRolesPermissionSummary().subscribe({
       next: res => {
@@ -123,20 +164,59 @@ export class RoleManagementComponent implements OnInit {
     return this.roleSummaryMap[role.id] || null;
   }
 
+  getOrderedSummaryPages(summary: RolePermissionSummaryItem): string[] {
+    const order = Constants.RBAC.ROUTE_BY_PAGE.map(item => item.page);
+    return [...(summary.pages || [])].sort((a, b) => {
+      const ia = order.indexOf(a);
+      const ib = order.indexOf(b);
+      if (ia === -1 && ib === -1) return a.localeCompare(b);
+      if (ia === -1) return 1;
+      if (ib === -1) return -1;
+      return ia - ib;
+    });
+  }
+
+  getSummaryPercent(summary: RolePermissionSummaryItem): number {
+    if (summary.isProtected) return 100;
+    if (!summary.totalCount) return 0;
+    return Math.round((summary.grantedCount / summary.totalCount) * 100);
+  }
+
   getPageLabel(pageName: string): string {
     return Constants.RBAC.PAGE_LABELS[pageName] || pageName;
+  }
+
+  getPageIcon(pageName: string): string {
+    return Constants.RBAC.PAGE_ICONS[pageName] || '📄';
+  }
+
+  getShortActionLabel(actionName: string): string {
+    const map: Record<string, string> = {
+      VIEW: 'View',
+      CREATE: 'Create',
+      EDIT: 'Edit',
+      DELETE: 'Delete',
+      EXPORT: 'Export',
+      UPLOAD: 'Upload'
+    };
+    return map[actionName.toUpperCase()] || actionName;
   }
 
   loadCompareMatrix() {
     this.compareLoading = true;
     this.permissionService.getAllRolesPermissionMatrix().subscribe({
       next: res => {
-        this.compareRoles = res.roles || [];
+        this.compareRoles = this.sortRolesForDisplay(res.roles || []);
         this.compareRows = (res.permissions || []).map(row => ({
           ...row,
           roleAccess: { ...row.roleAccess }
         }));
-        this.compareOriginalSnapshot = this.buildCompareSnapshot();
+        this.captureOriginalMap();
+        this.rebuildCompareSections();
+        if (!this.focusedRoleId || !this.compareRoles.some(r => r.roleId === this.focusedRoleId)) {
+          const firstEditable = this.compareRoles.find(r => !r.isProtected);
+          this.focusedRoleId = firstEditable ? firstEditable.roleId : (this.compareRoles[0]?.roleId || null);
+        }
         this.compareLoading = false;
       },
       error: () => {
@@ -145,31 +225,159 @@ export class RoleManagementComponent implements OnInit {
     });
   }
 
-  private buildCompareSnapshot(): string {
-    return JSON.stringify(this.compareRows.map(r => [r.pageActionId, r.roleAccess]));
+  private sortRolesForDisplay(list: AllRolesHeaderItem[]): AllRolesHeaderItem[] {
+    return [...list].sort((a, b) => {
+      if (a.isProtected && !b.isProtected) return -1;
+      if (!a.isProtected && b.isProtected) return 1;
+      return (a.roleName || '').localeCompare(b.roleName || '');
+    });
+  }
+
+  private captureOriginalMap() {
+    const next = new Map<string, boolean>();
+    for (const row of this.compareRows) {
+      for (const role of this.compareRoles) {
+        if (role.isProtected) continue;
+        next.set(`${row.pageActionId}:${role.roleId}`, row.roleAccess[String(role.roleId)] === true);
+      }
+    }
+    this.compareOriginalMap = next;
+  }
+
+  get compareChangedCount(): number {
+    let changed = 0;
+    for (const row of this.compareRows) {
+      for (const role of this.compareRoles) {
+        if (role.isProtected) continue;
+        const orig = this.compareOriginalMap.get(`${row.pageActionId}:${role.roleId}`) === true;
+        const curr = row.roleAccess[String(role.roleId)] === true;
+        if (orig !== curr) changed++;
+      }
+    }
+    return changed;
   }
 
   get compareHasUnsavedChanges(): boolean {
-    return this.compareRows.length > 0 && this.buildCompareSnapshot() !== this.compareOriginalSnapshot;
+    return this.compareChangedCount > 0;
   }
 
-  get filteredCompareRows(): AllRolesMatrixRow[] {
+  private rebuildCompareSections() {
+    const moduleMap = new Map<string, CompareModuleGroup>();
+    for (const row of this.compareRows) {
+      let mod = moduleMap.get(row.pageName);
+      if (!mod) {
+        mod = {
+          pageName: row.pageName,
+          label: this.getPageLabel(row.pageName),
+          icon: this.getPageIcon(row.pageName),
+          routeUrl: row.routeUrl,
+          rows: [],
+          rowsByAction: {}
+        };
+        moduleMap.set(row.pageName, mod);
+      }
+      mod.rows.push(row);
+      mod.rowsByAction[row.actionName.toUpperCase()] = row;
+    }
+
+    const actionRank = (name: string) => {
+      const idx = (Constants.RBAC.ACTION_ORDER as readonly string[]).indexOf(name.toUpperCase());
+      return idx === -1 ? 99 : idx;
+    };
+
+    for (const mod of moduleMap.values()) {
+      mod.rows.sort((a, b) => actionRank(a.actionName) - actionRank(b.actionName));
+    }
+
+    const usedPages = new Set<string>();
+    const sections: CompareSectionGroup[] = [];
+
+    for (const sec of Constants.RBAC.MODULE_SECTIONS) {
+      const modules: CompareModuleGroup[] = [];
+      for (const page of sec.pages) {
+        const mod = moduleMap.get(page);
+        if (mod) {
+          modules.push(mod);
+          usedPages.add(page);
+        }
+      }
+      if (modules.length > 0) {
+        sections.push({ key: sec.key, label: sec.label, modules });
+      }
+    }
+
+    const remaining: CompareModuleGroup[] = [];
+    for (const [page, mod] of moduleMap.entries()) {
+      if (!usedPages.has(page)) {
+        remaining.push(mod);
+      }
+    }
+    if (remaining.length > 0) {
+      sections.push({ key: 'OTHER', label: 'Other Modules', modules: remaining });
+    }
+
+    this.compareSections = sections;
+  }
+
+  get filteredCompareSections(): CompareSectionGroup[] {
     const q = this.compareSearch.trim().toLowerCase();
     const action = this.compareActionFilter;
-    return this.compareRows.filter(row => {
-      const label = this.getPageLabel(row.pageName).toLowerCase();
-      const matchText = !q
-        || label.includes(q)
-        || row.pageName.toLowerCase().includes(q)
-        || (row.routeUrl || '').toLowerCase().includes(q)
-        || row.actionName.toLowerCase().includes(q);
-      const matchAction = action === 'ALL' || row.actionName.toUpperCase() === action;
-      return matchText && matchAction;
-    });
+
+    return this.compareSections
+      .map(sec => {
+        const modules = sec.modules
+          .map(mod => {
+            const textMatch = !q
+              || mod.label.toLowerCase().includes(q)
+              || mod.pageName.toLowerCase().includes(q)
+              || (mod.routeUrl || '').toLowerCase().includes(q)
+              || mod.rows.some(r => r.actionName.toLowerCase().includes(q));
+            if (!textMatch) return null;
+
+            const filteredRows = action === 'ALL'
+              ? mod.rows
+              : mod.rows.filter(r => r.actionName.toUpperCase() === action);
+            if (filteredRows.length === 0) return null;
+
+            return { ...mod, rows: filteredRows };
+          })
+          .filter((m): m is CompareModuleGroup => m !== null);
+
+        if (modules.length === 0) return null;
+        return { ...sec, modules };
+      })
+      .filter((s): s is CompareSectionGroup => s !== null);
+  }
+
+  toggleSection(key: string) {
+    if (this.collapsedSections.has(key)) {
+      this.collapsedSections.delete(key);
+    } else {
+      this.collapsedSections.add(key);
+    }
+  }
+
+  isSectionCollapsed(key: string): boolean {
+    return this.collapsedSections.has(key);
+  }
+
+  expandAllSections() {
+    this.collapsedSections.clear();
+  }
+
+  collapseAllSections() {
+    this.compareSections.forEach(s => this.collapsedSections.add(s.key));
   }
 
   isCompareChecked(row: AllRolesMatrixRow, roleId: number): boolean {
     return row.roleAccess[String(roleId)] === true;
+  }
+
+  isCompareCellDirty(row: AllRolesMatrixRow, roleId: number): boolean {
+    if (!this.compareOriginalMap.has(`${row.pageActionId}:${roleId}`)) return false;
+    const orig = this.compareOriginalMap.get(`${row.pageActionId}:${roleId}`) === true;
+    const curr = row.roleAccess[String(roleId)] === true;
+    return orig !== curr;
   }
 
   toggleCompareCell(row: AllRolesMatrixRow, role: AllRolesHeaderItem) {
@@ -180,13 +388,64 @@ export class RoleManagementComponent implements OnInit {
     row.roleAccess[key] = !row.roleAccess[key];
   }
 
+  isModuleAllForRole(mod: CompareModuleGroup, role: AllRolesHeaderItem): boolean {
+    if (role.isProtected) return true;
+    const key = String(role.roleId);
+    return mod.rows.length > 0 && mod.rows.every(r => r.roleAccess[key] === true);
+  }
+
+  isModulePartialForRole(mod: CompareModuleGroup, role: AllRolesHeaderItem): boolean {
+    if (role.isProtected) return false;
+    const key = String(role.roleId);
+    const count = mod.rows.filter(r => r.roleAccess[key] === true).length;
+    return count > 0 && count < mod.rows.length;
+  }
+
+  getModuleGrantedCountForRole(mod: CompareModuleGroup, roleId: number): number {
+    const key = String(roleId);
+    return mod.rows.filter(r => r.roleAccess[key] === true).length;
+  }
+
+  toggleModuleAllForRole(mod: CompareModuleGroup, role: AllRolesHeaderItem) {
+    if (role.isProtected || !this.permissionService.can(this.PAGE_KEY, this.ACTION.EDIT)) {
+      return;
+    }
+    const key = String(role.roleId);
+    const nextValue = !this.isModuleAllForRole(mod, role);
+    mod.rows.forEach(r => {
+      r.roleAccess[key] = nextValue;
+    });
+  }
+
+  setRoleAllPermissions(role: AllRolesHeaderItem, allowed: boolean) {
+    if (role.isProtected || !this.permissionService.can(this.PAGE_KEY, this.ACTION.EDIT)) {
+      return;
+    }
+    const key = String(role.roleId);
+    this.compareRows.forEach(r => {
+      r.roleAccess[key] = allowed;
+    });
+  }
+
   getCompareRoleGrantedCount(roleId: number): number {
     const key = String(roleId);
     return this.compareRows.filter(row => row.roleAccess[key] === true).length;
   }
 
+  getCompareRolePercent(role: AllRolesHeaderItem): number {
+    if (role.isProtected) return 100;
+    if (this.compareRows.length === 0) return 0;
+    return Math.round((this.getCompareRoleGrantedCount(role.roleId) / this.compareRows.length) * 100);
+  }
+
   resetCompareChanges() {
-    this.loadCompareMatrix();
+    for (const row of this.compareRows) {
+      for (const role of this.compareRoles) {
+        if (role.isProtected) continue;
+        const orig = this.compareOriginalMap.get(`${row.pageActionId}:${role.roleId}`) === true;
+        row.roleAccess[String(role.roleId)] = orig;
+      }
+    }
   }
 
   saveCompareMatrix() {
@@ -195,9 +454,7 @@ export class RoleManagementComponent implements OnInit {
     }
     const payload: Record<string, number[]> = {};
     for (const role of this.compareRoles) {
-      if (role.isProtected) {
-        continue;
-      }
+      if (role.isProtected) continue;
       const key = String(role.roleId);
       payload[key] = this.compareRows
         .filter(row => row.roleAccess[key] === true)
@@ -206,12 +463,13 @@ export class RoleManagementComponent implements OnInit {
     this.compareSaving = true;
     this.permissionService.saveAllRolesPermissionMatrix(payload).subscribe({
       next: res => {
-        this.compareRoles = res.roles || [];
+        this.compareRoles = this.sortRolesForDisplay(res.roles || []);
         this.compareRows = (res.permissions || []).map(row => ({
           ...row,
           roleAccess: { ...row.roleAccess }
         }));
-        this.compareOriginalSnapshot = this.buildCompareSnapshot();
+        this.captureOriginalMap();
+        this.rebuildCompareSections();
         this.compareSaving = false;
         this.loadRoleSummaries();
         this.permissionService.loadMyPermissions(true).subscribe();
@@ -292,12 +550,12 @@ export class RoleManagementComponent implements OnInit {
     clearTimeout(this.nameTimeout);
     this.nameError = null;
     this.isNameValidating = false;
-    
+
     if (!this.editingRole?.name || this.editingRole.name.trim() === '') {
       this.nameError = 'Role name is required';
       return;
     }
-    
+
     this.isNameValidating = true;
     this.nameTimeout = setTimeout(() => {
       this.userService.checkRoleNameExists(this.editingRole!.name, this.editingRole!.id).subscribe(exists => {
@@ -311,7 +569,7 @@ export class RoleManagementComponent implements OnInit {
 
   saveRole() {
     if (!this.editingRole || this.nameError || this.isNameValidating) return;
-    
+
     if (this.isNew) {
       this.userService.createRole(this.editingRole).subscribe(() => {
         this.filters = { name: '', description: '', status: '' };
@@ -332,11 +590,7 @@ export class RoleManagementComponent implements OnInit {
 
   toggleDropdown(roleName: string, event: Event) {
     event.stopPropagation();
-    if (this.openDropdownRoleName === roleName) {
-      this.openDropdownRoleName = null;
-    } else {
-      this.openDropdownRoleName = roleName;
-    }
+    this.openDropdownRoleName = this.openDropdownRoleName === roleName ? null : roleName;
   }
 
   closeDropdown() {
@@ -379,7 +633,8 @@ export class RoleManagementComponent implements OnInit {
       if (!group) {
         group = {
           pageName: row.pageName,
-          label: Constants.RBAC.PAGE_LABELS[row.pageName] || row.pageName,
+          label: this.getPageLabel(row.pageName),
+          icon: this.getPageIcon(row.pageName),
           routeUrl: row.routeUrl,
           actions: {}
         };
@@ -387,7 +642,16 @@ export class RoleManagementComponent implements OnInit {
       }
       group.actions[row.actionName] = row;
     }
-    this.roleMatrixGroups = Array.from(map.values());
+
+    const order = Constants.RBAC.ROUTE_BY_PAGE.map(item => item.page);
+    this.roleMatrixGroups = Array.from(map.values()).sort((a, b) => {
+      const ia = order.indexOf(a.pageName);
+      const ib = order.indexOf(b.pageName);
+      if (ia === -1 && ib === -1) return a.label.localeCompare(b.label);
+      if (ia === -1) return 1;
+      if (ib === -1) return -1;
+      return ia - ib;
+    });
   }
 
   get filteredRoleMatrixGroups(): RoleMatrixPageGroup[] {
@@ -448,7 +712,7 @@ export class RoleManagementComponent implements OnInit {
       }
     });
   }
-  
+
   toggleActive(role: Role) {
     if (!role.id) return;
     const newStatus = !role.isActive;
@@ -457,4 +721,3 @@ export class RoleManagementComponent implements OnInit {
     });
   }
 }
-

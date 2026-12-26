@@ -1,10 +1,49 @@
-<div class="header-flex" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 12px; flex-wrap: wrap;">
+<div class="rm-page-header">
   <div>
     <h1 class="page-title">Role Management</h1>
-    <p class="page-sub">Manage roles and configure backend-enforced page &amp; module permissions</p>
+    <p class="page-sub">Manage system roles and control backend-enforced access across every module</p>
   </div>
-  <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-    <button *ngIf="permissionService.can(PAGE_KEY, ACTION.CREATE)" type="button" class="btn btn-primary btn-add" (click)="createRole()">+ Add Role</button>
+  <div class="rm-header-actions">
+    <button
+      *ngIf="permissionService.can(PAGE_KEY, ACTION.CREATE)"
+      type="button"
+      class="btn btn-primary btn-add"
+      (click)="createRole()"
+    >
+      + Add Role
+    </button>
+  </div>
+</div>
+
+<!-- Compact KPI Summary Strip -->
+<div class="rm-kpi-strip">
+  <div class="rm-kpi-card">
+    <div class="rm-kpi-icon blue">🛡️</div>
+    <div>
+      <div class="rm-kpi-value">{{ totalRoles }}</div>
+      <div class="rm-kpi-label">Total Roles</div>
+    </div>
+  </div>
+  <div class="rm-kpi-card">
+    <div class="rm-kpi-icon green">✅</div>
+    <div>
+      <div class="rm-kpi-value">{{ activeRolesCount }}</div>
+      <div class="rm-kpi-label">Active Roles</div>
+    </div>
+  </div>
+  <div class="rm-kpi-card">
+    <div class="rm-kpi-icon purple">🗂️</div>
+    <div>
+      <div class="rm-kpi-value">{{ totalSystemPages || 13 }}</div>
+      <div class="rm-kpi-label">Protected Modules</div>
+    </div>
+  </div>
+  <div class="rm-kpi-card">
+    <div class="rm-kpi-icon amber">🔐</div>
+    <div>
+      <div class="rm-kpi-value">{{ totalSystemPermissions || 40 }}</div>
+      <div class="rm-kpi-label">Permission Rules</div>
+    </div>
   </div>
 </div>
 
@@ -18,7 +57,7 @@
     [attr.aria-selected]="activeTab === 'roles'"
     (click)="switchTab('roles')"
   >
-    🛡️ Roles &amp; Permissions Summary
+    <span>🛡️</span> Roles Overview
   </button>
   <button
     type="button"
@@ -28,33 +67,41 @@
     [attr.aria-selected]="activeTab === 'matrix'"
     (click)="switchTab('matrix')"
   >
-    🔐 Compare &amp; Edit Permission Matrix
+    <span>🎛️</span> Permission Matrix
+    <span *ngIf="compareHasUnsavedChanges" class="rm-tab-dot" title="Unsaved changes"></span>
   </button>
 </div>
 
+<!-- ================= TAB 1: ROLES OVERVIEW ================= -->
 <div class="card p-0" *ngIf="activeTab === 'roles'" (click)="closeDropdown()" style="overflow: visible;">
   <div class="table-responsive">
     <table class="master-table">
       <thead>
         <tr>
-          <th (click)="toggleSort('name')" class="sortable-header" style="width: 18%;">
-            Name
+          <th (click)="toggleSort('name')" class="sortable-header" style="width: 17%;">
+            Role
             <span *ngIf="sortColumn === 'name'" class="sort-icon">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
           </th>
-          <th (click)="toggleSort('description')" class="sortable-header" style="width: 24%;">
+          <th (click)="toggleSort('description')" class="sortable-header" style="width: 22%;">
             Description
             <span *ngIf="sortColumn === 'description'" class="sort-icon">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
           </th>
-          <th style="width: 34%;">Permissions (Module Access)</th>
-          <th style="width: 12%;">Status</th>
-          <th class="text-center" style="width: 12%;">Actions</th>
+          <th style="width: 38%;">Module Access Summary</th>
+          <th class="text-center" style="width: 10%;">Status</th>
+          <th class="text-center" style="width: 13%;">Actions</th>
         </tr>
         <tr class="filter-row">
-          <td><input type="text" class="col-filter" placeholder="Search Role..." [(ngModel)]="filters.name" (input)="onFilterChange()"></td>
-          <td><input type="text" class="col-filter" placeholder="Search Description..." [(ngModel)]="filters.description" (input)="onFilterChange()"></td>
-          <td><span class="rm-filter-hint">Click any role badge to view or edit permissions</span></td>
           <td>
-            <select class="col-filter" [(ngModel)]="filters.status" (change)="onFilterChange()">
+            <input type="text" class="col-filter" placeholder="Search role..." [(ngModel)]="filters.name" (input)="onFilterChange()" aria-label="Search role">
+          </td>
+          <td>
+            <input type="text" class="col-filter" placeholder="Search description..." [(ngModel)]="filters.description" (input)="onFilterChange()" aria-label="Search description">
+          </td>
+          <td>
+            <span class="rm-filter-hint">Click <strong>Manage</strong> or switch to <strong>Permission Matrix</strong> to customize</span>
+          </td>
+          <td>
+            <select class="col-filter" [(ngModel)]="filters.status" (change)="onFilterChange()" aria-label="Filter status">
               <option value="">All</option>
               <option [ngValue]="true">Active</option>
               <option [ngValue]="false">Inactive</option>
@@ -64,60 +111,89 @@
         </tr>
       </thead>
       <tbody>
-        <tr *ngFor="let role of roles" class="clickable-row">
+        <tr *ngFor="let role of roles" class="rm-role-row">
           <td>
-            <div class="main-text font-weight-600">{{role.name}}</div>
+            <div class="rm-role-name-wrap">
+              <span class="rm-role-avatar" [class.super]="role.name === 'SUPER_ADMIN'" [class.admin]="role.name === 'ADMIN'">
+                {{ role.name === 'SUPER_ADMIN' ? '👑' : (role.name === 'ADMIN' ? '🛡️' : '👤') }}
+              </span>
+              <div>
+                <div class="main-text font-weight-600">{{ role.name }}</div>
+                <div *ngIf="role.name === 'SUPER_ADMIN'" class="rm-role-tag">Protected</div>
+              </div>
+            </div>
           </td>
           <td>
-            <div class="text-sm font-weight-500 rm-desc-text">{{role.description}}</div>
+            <div class="text-sm font-weight-500 rm-desc-text">{{ role.description || '—' }}</div>
           </td>
           <td>
             <ng-container *ngIf="getRoleSummary(role) as summary; else loadingPermSummary">
-              <div class="rm-perm-summary">
-                <button
-                  type="button"
-                  class="rm-perm-count-btn"
-                  [class.full-access]="summary.isProtected"
-                  (click)="editPermissions(role)"
-                  [title]="'View / edit permissions for ' + role.name"
-                >
-                  <span *ngIf="summary.isProtected">🛡️ Full Access ({{ summary.grantedCount }}/{{ summary.totalCount }})</span>
-                  <span *ngIf="!summary.isProtected">🔒 {{ summary.grantedCount }}/{{ summary.totalCount }} · {{ summary.pageCount }}/{{ summary.totalPages }} pages</span>
-                </button>
+              <div class="rm-summary-cell">
+                <div class="rm-progress-row">
+                  <div class="rm-progress-track">
+                    <div
+                      class="rm-progress-fill"
+                      [class.full]="summary.isProtected || getSummaryPercent(summary) === 100"
+                      [class.low]="!summary.isProtected && getSummaryPercent(summary) < 40"
+                      [style.width.%]="getSummaryPercent(summary)"
+                    ></div>
+                  </div>
+                  <span class="rm-progress-text" [class.full]="summary.isProtected">
+                    {{ summary.isProtected ? 'Full Access' : (summary.grantedCount + '/' + summary.totalCount + ' (' + getSummaryPercent(summary) + '%)') }}
+                  </span>
+                </div>
+                <div class="rm-page-chips" *ngIf="summary.isProtected">
+                  <span class="rm-page-chip full">All {{ summary.totalPages }} modules &amp; actions unlocked</span>
+                </div>
                 <div class="rm-page-chips" *ngIf="!summary.isProtected && summary.pages.length > 0">
-                  <span class="rm-page-chip" *ngFor="let p of summary.pages.slice(0, 3)">{{ getPageLabel(p) }}</span>
-                  <span class="rm-page-chip more" *ngIf="summary.pages.length > 3">+{{ summary.pages.length - 3 }} more</span>
+                  <span class="rm-page-chip" *ngFor="let p of getOrderedSummaryPages(summary).slice(0, 4)">
+                    {{ getPageIcon(p) }} {{ getPageLabel(p) }}
+                  </span>
+                  <span class="rm-page-chip more" *ngIf="summary.pages.length > 4">
+                    +{{ summary.pages.length - 4 }} more
+                  </span>
                 </div>
                 <div class="rm-page-chips" *ngIf="!summary.isProtected && summary.pages.length === 0">
-                  <span class="rm-page-chip none">No pages granted</span>
+                  <span class="rm-page-chip none">No modules assigned yet</span>
                 </div>
               </div>
             </ng-container>
             <ng-template #loadingPermSummary>
-              <span class="rm-filter-hint">Loading...</span>
+              <span class="rm-filter-hint">Loading access summary...</span>
             </ng-template>
           </td>
-          <td>
-            <span class="badge" [ngClass]="{'badge-completed': role.isActive, 'badge-overdue': !role.isActive}">
-              {{role.isActive ? 'Active' : 'Inactive'}}
+          <td class="text-center">
+            <span class="rm-status-pill" [class.active]="role.isActive" [class.inactive]="!role.isActive">
+              <span class="rm-status-dot"></span>
+              {{ role.isActive ? 'Active' : 'Inactive' }}
             </span>
           </td>
           <td class="text-center actions-cell">
-            <div style="position: relative; display: inline-block;">
-              <button type="button" class="btn-icon" (click)="toggleDropdown(role.name, $event)" title="Options">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+            <div class="rm-row-actions">
+              <button
+                type="button"
+                class="rm-manage-btn"
+                (click)="editPermissions(role)"
+                [title]="'View or edit permissions for ' + role.name"
+              >
+                🔒 {{ role.name === 'SUPER_ADMIN' ? 'View' : 'Manage' }}
               </button>
-              <div class="dropdown-menu" *ngIf="openDropdownRoleName === role.name" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
-                <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" type="button" class="dropdown-item" (click)="editRole(role); closeDropdown()">
-                  <span class="icon">✏️</span> Edit Role
+              <div style="position: relative; display: inline-block;">
+                <button type="button" class="btn-icon" (click)="toggleDropdown(role.name, $event)" title="More options">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
                 </button>
-                <button type="button" class="dropdown-item" (click)="editPermissions(role); closeDropdown()">
-                  <span class="icon">🔒</span> Permissions
-                </button>
-                <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" type="button" class="dropdown-item" (click)="toggleActive(role); closeDropdown()">
-                  <span class="icon">{{role.isActive ? '❌' : '✅'}}</span> 
-                  {{role.isActive ? 'Deactivate' : 'Activate'}}
-                </button>
+                <div class="dropdown-menu" *ngIf="openDropdownRoleName === role.name" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+                  <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" type="button" class="dropdown-item" (click)="editRole(role); closeDropdown()">
+                    <span class="icon">✏️</span> Edit Role
+                  </button>
+                  <button type="button" class="dropdown-item" (click)="editPermissions(role); closeDropdown()">
+                    <span class="icon">🔒</span> Permissions
+                  </button>
+                  <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT) && role.name !== 'SUPER_ADMIN'" type="button" class="dropdown-item" (click)="toggleActive(role); closeDropdown()">
+                    <span class="icon">{{ role.isActive ? '⛔' : '✅' }}</span>
+                    {{ role.isActive ? 'Deactivate' : 'Activate' }}
+                  </button>
+                </div>
               </div>
             </div>
           </td>
@@ -128,155 +204,330 @@
       </tbody>
     </table>
   </div>
-  
-  <div class="pagination-bar" style="display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-top: 1px solid #e1e8ed;">
-    <div class="limit-selector" style="display: flex; align-items: center; gap: 10px;">
-      <span style="font-size: 13px; color: #64748b; font-weight: 500;">Rows per page:</span>
-      <select [ngModel]="limit" (ngModelChange)="changePageLimit($event)" class="col-filter" style="padding: 6px 10px; width: auto; font-weight: 500;">
+
+  <div class="pagination-bar">
+    <div class="limit-selector">
+      <span class="rm-pg-label">Rows per page:</span>
+      <select [ngModel]="limit" (ngModelChange)="changePageLimit($event)" class="col-filter rm-pg-select" aria-label="Rows per page">
         <option [ngValue]="10">10</option>
         <option [ngValue]="25">25</option>
         <option [ngValue]="50">50</option>
         <option [ngValue]="100">100</option>
       </select>
     </div>
-    
-    <div class="page-controls" style="display: flex; align-items: center; gap: 20px;">
-      <span style="font-size: 13px; color: #64748b; font-weight: 500;">Showing {{totalRoles === 0 ? 0 : offset + 1}} - {{ (offset + limit) > totalRoles ? totalRoles : (offset + limit) }} of {{totalRoles}}</span>
+
+    <div class="page-controls">
+      <span class="rm-pg-label">Showing {{ totalRoles === 0 ? 0 : offset + 1 }} – {{ (offset + limit) > totalRoles ? totalRoles : (offset + limit) }} of {{ totalRoles }}</span>
       <div style="display: flex; gap: 8px;">
-        <button type="button" class="btn btn-secondary" [disabled]="offset === 0" (click)="prevPage()" style="padding: 6px 12px; font-weight: 600;" [style.opacity]="offset === 0 ? '0.5' : '1'">Previous</button>
-        <button type="button" class="btn btn-secondary" [disabled]="offset + limit >= totalRoles" (click)="nextPage()" style="padding: 6px 12px; font-weight: 600;" [style.opacity]="offset + limit >= totalRoles ? '0.5' : '1'">Next</button>
+        <button type="button" class="btn btn-secondary rm-pg-btn" [disabled]="offset === 0" (click)="prevPage()">Previous</button>
+        <button type="button" class="btn btn-secondary rm-pg-btn" [disabled]="offset + limit >= totalRoles" (click)="nextPage()">Next</button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- Inline Role Comparison & Edit Permission Matrix Tab -->
-<div class="card rm-compare-card" *ngIf="activeTab === 'matrix'">
-  <div class="rm-compare-toolbar">
-    <div class="rm-compare-filters">
-      <input
-        type="text"
-        class="col-filter rbac-search"
-        placeholder="Search module, route, or action..."
-        [(ngModel)]="compareSearch"
-        aria-label="Search module, route, or action"
-      >
+<!-- ================= TAB 2: GROUPED PERMISSION MATRIX ================= -->
+<div class="card rm-matrix-card" *ngIf="activeTab === 'matrix'">
+  <!-- Clean Control Toolbar -->
+  <div class="rm-matrix-toolbar">
+    <div class="rm-matrix-search-group">
+      <div class="rm-search-box">
+        <span class="rm-search-icon">🔍</span>
+        <input
+          type="text"
+          class="col-filter rm-search-input"
+          placeholder="Search module or action (e.g. Projects, Delete)..."
+          [(ngModel)]="compareSearch"
+          aria-label="Search module or action"
+        >
+        <button *ngIf="compareSearch" type="button" class="rm-clear-search" (click)="compareSearch = ''" title="Clear search">✕</button>
+      </div>
+
       <select class="col-filter rm-action-select" [(ngModel)]="compareActionFilter" aria-label="Filter by action">
         <option value="ALL">All Actions</option>
         <option *ngFor="let act of actionOrder" [value]="act">{{ act }}</option>
       </select>
     </div>
 
-    <div class="rm-compare-actions">
-      <span *ngIf="compareHasUnsavedChanges" class="rm-unsaved-badge">Unsaved changes</span>
-      <button
-        *ngIf="compareHasUnsavedChanges"
-        type="button"
-        class="btn-secondary rbac-sm-btn"
-        (click)="resetCompareChanges()"
-      >
-        Reset
-      </button>
-      <button
-        *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)"
-        type="button"
-        class="btn-primary rbac-sm-btn"
-        [disabled]="!compareHasUnsavedChanges || compareSaving || compareLoading"
-        (click)="saveCompareMatrix()"
-      >
-        {{ compareSaving ? 'Saving...' : 'Save All Changes' }}
-      </button>
+    <div class="rm-matrix-controls">
+      <div class="rm-mode-toggle" role="group" aria-label="Matrix layout mode">
+        <button type="button" class="rm-mode-btn" [class.active]="compareViewMode === 'grouped'" (click)="setCompareViewMode('grouped')">
+          Compare All Roles
+        </button>
+        <button type="button" class="rm-mode-btn" [class.active]="compareViewMode === 'focus'" (click)="setCompareViewMode('focus')">
+          Single Role Grid
+        </button>
+      </div>
+
+      <div class="rm-collapse-btns" *ngIf="compareViewMode === 'grouped'">
+        <button type="button" class="rm-ghost-btn" (click)="expandAllSections()">Expand All</button>
+        <button type="button" class="rm-ghost-btn" (click)="collapseAllSections()">Collapse</button>
+      </div>
     </div>
   </div>
 
-  <div class="rbac-protected-banner" style="margin: 0 0 14px 0;">
-    🛡️ {{ superAdminNote }}
+  <!-- Quick Legend & Protection Note -->
+  <div class="rm-matrix-info-bar">
+    <div class="rm-legend">
+      <span class="rm-legend-pill on">✓ Allowed</span>
+      <span class="rm-legend-pill off">Denied</span>
+      <span class="rm-legend-pill locked">🔒 SUPER_ADMIN Always On</span>
+      <span class="rm-legend-pill dirty">Modified (unsaved)</span>
+    </div>
+    <div class="rm-hint-text" *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)">
+      Click any action pill to toggle permission, or click <strong>All</strong> on a module to toggle all its actions.
+    </div>
   </div>
 
-  <div *ngIf="compareLoading" class="rbac-loading">Loading role permission comparison matrix...</div>
+  <div *ngIf="compareLoading" class="rbac-loading">Loading grouped permission matrix...</div>
 
-  <div class="rbac-table-wrap rm-compare-wrap" *ngIf="!compareLoading">
-    <table class="rbac-matrix-table">
-      <thead>
-        <tr>
-          <th class="rbac-page-col">Module / Page</th>
-          <th class="text-center" style="width: 110px;">Action</th>
-          <th *ngFor="let r of compareRoles" class="text-center rm-role-col">
-            <div class="rm-role-hdr-name">{{ r.roleName }}</div>
-            <div class="rm-role-hdr-count">
-              {{ r.isProtected ? 'Full Access' : (getCompareRoleGrantedCount(r.roleId) + ' / ' + compareRows.length) }}
+  <!-- ==== SUB-VIEW A: GROUPED SIDE-BY-SIDE COMPARISON (1 ROW PER MODULE) ==== -->
+  <div *ngIf="!compareLoading && compareViewMode === 'grouped'" class="rm-grouped-container">
+    <!-- Sticky Role Column Header -->
+    <div class="rm-grouped-grid rm-grouped-header" [style.--role-count]="compareRoles.length">
+      <div class="rm-gh-module">Module / Page</div>
+      <div *ngFor="let r of compareRoles" class="rm-gh-role" [class.protected]="r.isProtected">
+        <div class="rm-gh-role-top">
+          <span class="rm-gh-role-name">
+            {{ r.isProtected ? '👑' : (r.roleName === 'ADMIN' ? '🛡️' : '👤') }} {{ r.roleName }}
+          </span>
+          <span class="rm-gh-role-pct" [class.full]="r.isProtected">
+            {{ r.isProtected ? 'Full Access' : (getCompareRoleGrantedCount(r.roleId) + '/' + compareRows.length) }}
+          </span>
+        </div>
+        <div class="rm-gh-role-bar">
+          <div class="rm-gh-role-bar-fill" [class.full]="r.isProtected" [style.width.%]="getCompareRolePercent(r)"></div>
+        </div>
+        <div class="rm-gh-quick-actions" *ngIf="!r.isProtected && permissionService.can(PAGE_KEY, ACTION.EDIT)">
+          <button type="button" class="rm-tiny-link" (click)="setRoleAllPermissions(r, true)">Grant all</button>
+          <span class="rm-tiny-sep">·</span>
+          <button type="button" class="rm-tiny-link danger" (click)="setRoleAllPermissions(r, false)">Clear all</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Collapsible Sections -->
+    <div *ngFor="let sec of filteredCompareSections" class="rm-section-block">
+      <button
+        type="button"
+        class="rm-section-header"
+        (click)="toggleSection(sec.key)"
+        [attr.aria-expanded]="!isSectionCollapsed(sec.key)"
+      >
+        <span class="rm-section-chevron" [class.collapsed]="isSectionCollapsed(sec.key)">▾</span>
+        <span class="rm-section-title">{{ sec.label }}</span>
+        <span class="rm-section-count">{{ sec.modules.length }} {{ sec.modules.length === 1 ? 'module' : 'modules' }}</span>
+      </button>
+
+      <div class="rm-section-body" *ngIf="!isSectionCollapsed(sec.key)">
+        <div
+          *ngFor="let mod of sec.modules"
+          class="rm-grouped-grid rm-module-row"
+          [style.--role-count]="compareRoles.length"
+        >
+          <!-- Module Identity -->
+          <div class="rm-mod-info">
+            <span class="rm-mod-icon">{{ mod.icon }}</span>
+            <div>
+              <div class="rm-mod-name">{{ mod.label }}</div>
+              <div class="rm-mod-route">{{ mod.routeUrl }}</div>
             </div>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let row of filteredCompareRows">
-          <td class="rbac-page-cell">
-            <div class="rbac-page-name">{{ getPageLabel(row.pageName) }}</div>
-            <div class="rbac-page-route">{{ row.routeUrl }}</div>
-          </td>
-          <td class="text-center">
-            <span class="rm-action-badge" [ngClass]="'act-' + row.actionName.toLowerCase()">{{ row.actionName }}</span>
-          </td>
-          <td *ngFor="let r of compareRoles" class="text-center">
-            <label class="rbac-check-wrap" [for]="'cmp-' + row.pageActionId + '-' + r.roleId" [attr.aria-label]="r.roleName + ' ' + row.pageName + ' ' + row.actionName">
-              <input
-                [id]="'cmp-' + row.pageActionId + '-' + r.roleId"
-                type="checkbox"
-                [checked]="isCompareChecked(row, r.roleId)"
-                [disabled]="r.isProtected || !permissionService.can(PAGE_KEY, ACTION.EDIT)"
-                (change)="toggleCompareCell(row, r)"
-              >
-            </label>
-          </td>
-        </tr>
-        <tr *ngIf="filteredCompareRows.length === 0">
-          <td [attr.colspan]="2 + compareRoles.length" class="text-center rbac-empty">No permissions match your filters.</td>
-        </tr>
-      </tbody>
-    </table>
+          </div>
+
+          <!-- Per-Role Action Toggle Pills -->
+          <div *ngFor="let r of compareRoles" class="rm-role-pills-cell" [class.protected]="r.isProtected">
+            <div class="rm-pills-wrap">
+              <ng-container *ngFor="let row of mod.rows">
+                <button
+                  *ngIf="!r.isProtected"
+                  type="button"
+                  class="rm-action-pill"
+                  [class.on]="isCompareChecked(row, r.roleId)"
+                  [class.dirty]="isCompareCellDirty(row, r.roleId)"
+                  [disabled]="!permissionService.can(PAGE_KEY, ACTION.EDIT)"
+                  (click)="toggleCompareCell(row, r)"
+                  [title]="(isCompareChecked(row, r.roleId) ? 'Allowed — click to revoke ' : 'Denied — click to allow ') + mod.label + ' ' + row.actionName + ' for ' + r.roleName"
+                >
+                  <span class="rm-pill-icon">{{ isCompareChecked(row, r.roleId) ? '✓' : '＋' }}</span>
+                  {{ getShortActionLabel(row.actionName) }}
+                </button>
+                <span
+                  *ngIf="r.isProtected"
+                  class="rm-action-pill locked"
+                  [title]="r.roleName + ' always has full access'"
+                >
+                  <span class="rm-pill-icon">✓</span>
+                  {{ getShortActionLabel(row.actionName) }}
+                </span>
+              </ng-container>
+            </div>
+            <button
+              *ngIf="!r.isProtected && permissionService.can(PAGE_KEY, ACTION.EDIT) && mod.rows.length > 1"
+              type="button"
+              class="rm-mod-all-btn"
+              [class.all-on]="isModuleAllForRole(mod, r)"
+              [class.partial]="isModulePartialForRole(mod, r)"
+              (click)="toggleModuleAllForRole(mod, r)"
+              [title]="'Toggle all ' + mod.label + ' actions for ' + r.roleName"
+            >
+              {{ isModuleAllForRole(mod, r) ? 'All ✓' : (getModuleGrantedCountForRole(mod, r.roleId) + '/' + mod.rows.length) }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div *ngIf="filteredCompareSections.length === 0" class="rbac-empty">
+      No modules match "{{ compareSearch }}". Try clearing your filter.
+    </div>
+  </div>
+
+  <!-- ==== SUB-VIEW B: SINGLE ROLE FOCUS CHECKBOX GRID ==== -->
+  <div *ngIf="!compareLoading && compareViewMode === 'focus' && focusedRole as fRole" class="rm-focus-container">
+    <div class="rm-focus-role-bar">
+      <div class="rm-focus-role-pills">
+        <button
+          *ngFor="let r of compareRoles"
+          type="button"
+          class="rm-focus-role-pill"
+          [class.active]="r.roleId === fRole.roleId"
+          (click)="focusedRoleId = r.roleId"
+        >
+          {{ r.isProtected ? '👑' : (r.roleName === 'ADMIN' ? '🛡️' : '👤') }}
+          {{ r.roleName }}
+          <span class="rm-focus-pill-count">
+            {{ r.isProtected ? 'Full' : (getCompareRoleGrantedCount(r.roleId) + '/' + compareRows.length) }}
+          </span>
+        </button>
+      </div>
+      <div class="rm-focus-bulk" *ngIf="!fRole.isProtected && permissionService.can(PAGE_KEY, ACTION.EDIT)">
+        <button type="button" class="btn-secondary rbac-sm-btn" (click)="setRoleAllPermissions(fRole, true)">Select All</button>
+        <button type="button" class="btn-secondary rbac-sm-btn" (click)="setRoleAllPermissions(fRole, false)">Clear All</button>
+      </div>
+    </div>
+
+    <div *ngIf="fRole.isProtected" class="rbac-protected-banner" style="margin-bottom: 12px;">
+      🛡️ {{ superAdminNote }}
+    </div>
+
+    <div class="rbac-table-wrap">
+      <table class="rbac-matrix-table">
+        <thead>
+          <tr>
+            <th class="rbac-page-col">Module / Page</th>
+            <th *ngFor="let act of actionOrder" class="text-center">{{ act }}</th>
+            <th class="text-center">Module</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngFor="let sec of filteredCompareSections">
+            <tr class="rm-focus-section-row">
+              <td colspan="8">{{ sec.label }}</td>
+            </tr>
+            <tr *ngFor="let mod of sec.modules">
+              <td class="rbac-page-cell">
+                <div class="rm-mod-info">
+                  <span class="rm-mod-icon sm">{{ mod.icon }}</span>
+                  <div>
+                    <div class="rbac-page-name">{{ mod.label }}</div>
+                    <div class="rbac-page-route">{{ mod.routeUrl }}</div>
+                  </div>
+                </div>
+              </td>
+              <td *ngFor="let act of actionOrder" class="text-center">
+                <ng-container *ngIf="mod.rowsByAction[act] as cell; else naFocusCell">
+                  <label class="rbac-check-wrap" [class.dirty-ring]="!fRole.isProtected && isCompareCellDirty(cell, fRole.roleId)" [for]="'foc-' + cell.pageActionId + '-' + fRole.roleId">
+                    <input
+                      [id]="'foc-' + cell.pageActionId + '-' + fRole.roleId"
+                      type="checkbox"
+                      [checked]="isCompareChecked(cell, fRole.roleId)"
+                      [disabled]="fRole.isProtected || !permissionService.can(PAGE_KEY, ACTION.EDIT)"
+                      (change)="toggleCompareCell(cell, fRole)"
+                    >
+                  </label>
+                </ng-container>
+                <ng-template #naFocusCell><span class="rbac-na">—</span></ng-template>
+              </td>
+              <td class="text-center">
+                <button
+                  type="button"
+                  class="rbac-row-all-btn"
+                  [class.all-on]="isModuleAllForRole(mod, fRole)"
+                  [disabled]="fRole.isProtected || !permissionService.can(PAGE_KEY, ACTION.EDIT)"
+                  (click)="toggleModuleAllForRole(mod, fRole)"
+                >
+                  {{ fRole.isProtected ? 'Locked' : (isModuleAllForRole(mod, fRole) ? 'All ✓' : 'Toggle') }}
+                </button>
+              </td>
+            </tr>
+          </ng-container>
+        </tbody>
+      </table>
+    </div>
   </div>
 </div>
 
-<!-- Add/Edit Role Modal (Premium Design) -->
+<!-- Sticky Save Bar (Appears Whenever Unsaved Matrix Changes Exist) -->
+<div class="rm-sticky-save-bar" *ngIf="activeTab === 'matrix' && compareHasUnsavedChanges && permissionService.can(PAGE_KEY, ACTION.EDIT)">
+  <div class="rm-save-bar-info">
+    <span class="rm-save-pulse"></span>
+    <strong>{{ compareChangedCount }}</strong> unsaved permission {{ compareChangedCount === 1 ? 'change' : 'changes' }}
+  </div>
+  <div class="rm-save-bar-actions">
+    <button type="button" class="btn-secondary rbac-sm-btn" (click)="resetCompareChanges()" [disabled]="compareSaving">
+      Discard Changes
+    </button>
+    <button type="button" class="btn-primary rbac-sm-btn" (click)="saveCompareMatrix()" [disabled]="compareSaving">
+      {{ compareSaving ? 'Saving...' : 'Save All Changes' }}
+    </button>
+  </div>
+</div>
+
+<!-- Add/Edit Role Modal -->
 <div class="modal-overlay" *ngIf="editingRole">
-  <div class="krs-modal card" style="width: 500px; padding: 40px; border-radius: 20px; background: white; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); position: relative;" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
-    <div style="margin-bottom: 30px; border-bottom: 1px solid #f1f5f9; padding-bottom: 20px;">
-      <h3 style="margin: 0 0 8px 0; font-size: 28px; font-weight: 700; color: #0f172a;">{{ isNew ? 'Create New Role' : 'Edit Role' }}</h3>
-      <p style="margin: 0; color: #64748b; font-size: 16px;">{{ isNew ? 'Add a new role to the system.' : 'Update the details of this role.' }}</p>
-    </div>
-    
-    <div class="form-group" style="margin-bottom: 24px;">
-      <label for="role-name" style="font-weight: 600; color: #334155; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; display: block;">Role Name</label>
-      <input type="text" id="role-name" [(ngModel)]="editingRole.name" (input)="validateName()" class="form-control" placeholder="e.g. MANAGER" style="height: 48px; border-radius: 8px; font-size: 16px;" [ngStyle]="{'border-color': nameError ? '#dc2626' : '#cbd5e1'}">
-      <div *ngIf="nameError" style="color: #dc2626; font-size: 13px; margin-top: 4px; font-weight: 500;">{{nameError}}</div>
-      <div *ngIf="isNameValidating" style="color: #64748b; font-size: 13px; margin-top: 4px;">Validating...</div>
+  <div class="krs-modal card" style="width: 500px; padding: 36px; border-radius: 18px; position: relative;" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <div style="margin-bottom: 24px; border-bottom: 1px solid var(--border); padding-bottom: 16px;">
+      <h3 style="margin: 0 0 6px 0; font-size: 24px; font-weight: 700; color: var(--text);">{{ isNew ? 'Create New Role' : 'Edit Role' }}</h3>
+      <p style="margin: 0; color: var(--muted); font-size: 14px;">{{ isNew ? 'Add a new role to the system.' : 'Update the details of this role.' }}</p>
     </div>
 
-    <div class="form-group" style="margin-bottom: 32px;">
-      <label for="role-desc" style="font-weight: 600; color: #334155; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; display: block;">Description</label>
-      <textarea id="role-desc" [(ngModel)]="editingRole.description" class="form-control" placeholder="Provide a brief description of what this role can do" style="min-height: 100px; border-radius: 8px; font-size: 16px; resize: vertical;"></textarea>
+    <div class="form-group" style="margin-bottom: 20px;">
+      <label for="role-name">Role Name</label>
+      <input type="text" id="role-name" [(ngModel)]="editingRole.name" (input)="validateName()" class="form-control" placeholder="e.g. MANAGER" style="height: 44px; font-size: 15px;" [ngStyle]="{'border-color': nameError ? '#dc2626' : ''}">
+      <div *ngIf="nameError" style="color: #dc2626; font-size: 13px; margin-top: 4px; font-weight: 500;">{{ nameError }}</div>
+      <div *ngIf="isNameValidating" style="color: var(--muted); font-size: 13px; margin-top: 4px;">Validating...</div>
     </div>
 
-    <div style="display: flex; justify-content: flex-end; gap: 16px;">
-      <button class="btn-secondary" (click)="cancelEdit()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;">Cancel</button>
-      <button class="btn-primary" (click)="saveRole()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;" 
-              [disabled]="nameError || isNameValidating || !editingRole.name" 
-              [style.opacity]="(nameError || isNameValidating || !editingRole.name) ? '0.5' : '1'" 
-              [style.cursor]="(nameError || isNameValidating || !editingRole.name) ? 'not-allowed' : 'pointer'">
+    <div class="form-group" style="margin-bottom: 28px;">
+      <label for="role-desc">Description</label>
+      <textarea id="role-desc" [(ngModel)]="editingRole.description" class="form-control" placeholder="Provide a brief description of what this role can do" style="min-height: 92px; font-size: 15px; resize: vertical;"></textarea>
+    </div>
+
+    <div style="display: flex; justify-content: flex-end; gap: 12px;">
+      <button type="button" class="btn-secondary" (click)="cancelEdit()">Cancel</button>
+      <button
+        type="button"
+        class="btn-primary"
+        (click)="saveRole()"
+        [disabled]="nameError || isNameValidating || !editingRole.name"
+      >
         {{ isNew ? 'Create Role' : 'Save Changes' }}
       </button>
     </div>
   </div>
 </div>
 
-<!-- Role Permission Matrix Modal -->
+<!-- Single-Role Permission Matrix Modal -->
 <div class="modal-overlay" *ngIf="permissionRole" (click)="closePermissionsModal()">
   <div class="rbac-modal card" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
     <div class="rbac-modal-header">
       <div>
-        <h3 class="rbac-modal-title">🔒 Role Permissions — {{ permissionRole.name }}</h3>
-        <p class="rbac-modal-sub">Backend-enforced module and action access matrix ({{ getGrantedCount() }} / {{ roleMatrixRows.length }} enabled)</p>
+        <h3 class="rbac-modal-title">
+          {{ permissionRole.name === 'SUPER_ADMIN' ? '👑' : '🔒' }} {{ permissionRole.name }} Permissions
+        </h3>
+        <p class="rbac-modal-sub">
+          {{ roleMatrixProtected ? 'Protected role — always has unrestricted access' : (getGrantedCount() + ' of ' + roleMatrixRows.length + ' permissions enabled') }}
+        </p>
       </div>
       <button type="button" class="btn-icon rbac-close-btn" (click)="closePermissionsModal()" title="Close">✕</button>
     </div>
@@ -307,8 +558,13 @@
         <tbody>
           <tr *ngFor="let group of filteredRoleMatrixGroups">
             <td class="rbac-page-cell">
-              <div class="rbac-page-name">{{ group.label }}</div>
-              <div class="rbac-page-route">{{ group.routeUrl }}</div>
+              <div class="rm-mod-info">
+                <span class="rm-mod-icon sm">{{ group.icon }}</span>
+                <div>
+                  <div class="rbac-page-name">{{ group.label }}</div>
+                  <div class="rbac-page-route">{{ group.routeUrl }}</div>
+                </div>
+              </div>
             </td>
             <td *ngFor="let act of actionOrder" class="text-center">
               <ng-container *ngIf="group.actions[act] as cell; else naCell">
@@ -332,7 +588,7 @@
                 [disabled]="roleMatrixProtected || !permissionService.can(PAGE_KEY, ACTION.EDIT)"
                 (click)="toggleGroupAll(group)"
               >
-                {{ isGroupAllSelected(group) ? 'All ✓' : 'Toggle' }}
+                {{ roleMatrixProtected ? 'Locked' : (isGroupAllSelected(group) ? 'All ✓' : 'Toggle') }}
               </button>
             </td>
           </tr>
@@ -357,4 +613,3 @@
     </div>
   </div>
 </div>
-

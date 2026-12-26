@@ -122,6 +122,28 @@ export const Constants = {
       EMAIL_SETTINGS: 'Email & 2FA Settings',
       SETTINGS: 'Settings'
     } as Record<string, string>,
+    PAGE_ICONS: {
+      DASHBOARD: '📊',
+      PROJECTS: '🏗',
+      RA_BILLS: '💰',
+      APPROVALS: '✅',
+      TIME_EXTENSIONS: '⏱',
+      DAILY_TASKS: '📋',
+      COMPLETION: '🎓',
+      USER_MANAGEMENT: '👥',
+      ROLE_MANAGEMENT: '🛡️',
+      MASTER_DATA: '🗂️',
+      ERROR_LOGS: '🚨',
+      EMAIL_SETTINGS: '📧',
+      SETTINGS: '⚙️'
+    } as Record<string, string>,
+    MODULE_SECTIONS: [
+      { key: 'OVERVIEW', label: 'Overview', pages: ['DASHBOARD'] },
+      { key: 'PROJECTS', label: 'Projects & Billing', pages: ['PROJECTS', 'RA_BILLS', 'APPROVALS', 'TIME_EXTENSIONS'] },
+      { key: 'FIELD', label: 'Field Operations', pages: ['DAILY_TASKS'] },
+      { key: 'FINANCE', label: 'Finance', pages: ['COMPLETION'] },
+      { key: 'ADMIN', label: 'Admin, Audit & Settings', pages: ['USER_MANAGEMENT', 'ROLE_MANAGEMENT', 'MASTER_DATA', 'ERROR_LOGS', 'EMAIL_SETTINGS', 'SETTINGS'] }
+    ] as ReadonlyArray<{ key: string; label: string; pages: readonly string[] }>,
     ACTION_ORDER: ['VIEW', 'CREATE', 'EDIT', 'DELETE', 'EXPORT', 'UPLOAD'] as const,
     ROUTE_BY_PAGE: [
       { page: 'DASHBOARD', route: '/dashboard' },
