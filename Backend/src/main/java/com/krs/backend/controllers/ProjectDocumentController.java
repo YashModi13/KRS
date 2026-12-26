@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.net.URLConnection;
 import java.security.Principal;
 import java.util.HashMap;
 import java.util.List;
@@ -46,26 +47,37 @@ public class ProjectDocumentController {
             String currentUser = principal != null ? principal.getName() : "System Admin";
             ProjectDocument uploadedDoc = documentService.uploadDocument(projectId, file, documentName, notes, currentUser);
             return ResponseEntity.ok(uploadedDoc);
+        } catch (IllegalArgumentException e) {
+            String msg = e.getMessage() != null ? e.getMessage() : "Invalid document upload request";
+            return ResponseEntity.badRequest().body(Map.of("error", msg, "message", msg));
         } catch (IOException e) {
-            Map<String, String> err = new HashMap<>();
-            err.put("error", "Failed to upload document: " + e.getMessage());
-            return ResponseEntity.internalServerError().body(err);
+            String msg = "Failed to upload document: " + e.getMessage();
+            return ResponseEntity.internalServerError().body(Map.of("error", msg, "message", msg));
         }
     }
 
     @GetMapping("/documents/download/{documentId}")
     @PreAuthorize("@rbac.can('PROJECTS', 'VIEW')")
-    public ResponseEntity<Resource> downloadDocument(@PathVariable Long documentId) {
+    public ResponseEntity<Resource> downloadDocument(
+            @PathVariable Long documentId,
+            @RequestParam(defaultValue = "false") boolean inline) {
         try {
             ProjectDocument doc = documentService.getDocumentById(documentId);
             Resource resource = documentService.loadDocumentAsResource(documentId);
-
-            String contentDisposition = "attachment; filename=\"" + doc.getDocumentName() + "\"";
+            String downloadName = (doc.getFileName() != null && !doc.getFileName().isBlank())
+                    ? doc.getFileName()
+                    : doc.getDocumentName();
+            String safeFilename = (downloadName != null ? downloadName : "document").replace("\"", "'");
+            String guessedType = URLConnection.guessContentTypeFromName(safeFilename);
+            String contentType = (guessedType != null && !guessedType.isBlank())
+                    ? guessedType
+                    : MediaType.APPLICATION_OCTET_STREAM_VALUE;
+            String disposition = (inline ? "inline" : "attachment") + "; filename=\"" + safeFilename + "\"";
             return ResponseEntity.ok()
-                    .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                    .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition)
+                    .contentType(MediaType.parseMediaType(contentType))
+                    .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
                     .body(resource);
-        } catch (Exception e) {
+        } catch (IOException | IllegalArgumentException e) {
             return ResponseEntity.notFound().build();
         }
     }

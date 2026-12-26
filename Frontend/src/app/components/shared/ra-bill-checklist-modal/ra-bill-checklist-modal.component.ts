@@ -479,7 +479,12 @@ export class RaBillChecklistModalComponent implements OnChanges {
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
+    if (file.size > Constants.FILE_UPLOAD.MAX_SIZE_BYTES) {
+      this.toastService.error(Constants.FILE_UPLOAD.TOO_LARGE_MSG);
+      return;
+    }
     this.pendingFile = file;
   }
 
@@ -497,14 +502,31 @@ export class RaBillChecklistModalComponent implements OnChanges {
       },
       error: () => {
         this.isUploadingFile = false;
-        this.toastService.error('Failed to upload RA bill copy');
       }
     });
   }
 
   openUploadedFile(inline: boolean): void {
     if (!this.form.id) return;
-    window.open(this.raBillService.getDownloadUrl(this.form.id, inline), '_blank');
+    this.raBillService.downloadBillCopy(this.form.id, inline).subscribe({
+      next: (blob) => {
+        const typedBlob = this.form.billFileContentType
+          ? new Blob([blob], { type: this.form.billFileContentType })
+          : blob;
+        const blobUrl = URL.createObjectURL(typedBlob);
+        if (inline) {
+          window.open(blobUrl, '_blank');
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+          return;
+        }
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = this.form.billFileName || 'ra-bill-copy.pdf';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+      },
+      error: () => this.toastService.error(Constants.FILE_UPLOAD.DOWNLOAD_FAILED_MSG)
+    });
   }
 
   removeUploadedFile(): void {

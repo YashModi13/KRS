@@ -5,6 +5,7 @@ import com.krs.backend.models.ProjectDocument;
 import com.krs.backend.repositories.ProjectDocumentRepository;
 import com.krs.backend.repositories.ProjectRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
@@ -13,9 +14,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.net.MalformedURLException;
-import java.nio.file.Path;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
@@ -27,13 +27,23 @@ public class ProjectDocumentService {
 
     private final ProjectDocumentRepository documentRepository;
     private final ProjectRepository projectRepository;
+    private final S3StorageService s3StorageService;
 
     @Value("${file.upload-dir:uploads/documents}")
     private String uploadDir;
 
-    public ProjectDocumentService(ProjectDocumentRepository documentRepository, ProjectRepository projectRepository) {
+    @Value("${aws.s3.documents-prefix:documents}")
+    private String documentsS3Prefix;
+
+    @Value("${app.messages.validation.file-empty:Uploaded file cannot be empty.}")
+    private String fileEmptyMsg;
+
+    public ProjectDocumentService(ProjectDocumentRepository documentRepository,
+                                  ProjectRepository projectRepository,
+                                  S3StorageService s3StorageService) {
         this.documentRepository = documentRepository;
         this.projectRepository = projectRepository;
+        this.s3StorageService = s3StorageService;
     }
 
     public List<ProjectDocument> getDocumentsByProjectId(Long projectId) {
@@ -45,10 +55,11 @@ public class ProjectDocumentService {
                 .orElseThrow(() -> new IllegalArgumentException("Project not found with id: " + projectId));
 
         if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("Uploaded file cannot be empty");
+            throw new IllegalArgumentException(fileEmptyMsg);
         }
 
-        String originalFilename = StringUtils.cleanPath(file.getOriginalFilename());
+        String rawName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "document";
+        String originalFilename = extractBaseFilename(rawName);
         String finalDocName = (documentName != null && !documentName.trim().isEmpty())
                 ? documentName.trim()
                 : originalFilename;
@@ -57,60 +68,73 @@ public class ProjectDocumentService {
                 ? currentUser.trim().replaceAll("[^a-zA-Z0-9]", "_")
                 : "user";
 
-        String nameWithoutExt = originalFilename;
-        String extension = "";
-        int dotIndex = originalFilename.lastIndexOf('.');
-        if (dotIndex > 0) {
-            nameWithoutExt = originalFilename.substring(0, dotIndex);
-            extension = originalFilename.substring(dotIndex);
-        }
-
-        long timestamp = System.currentTimeMillis();
-        String baseStoredName = userPrefix + "_" + timestamp + "_" + nameWithoutExt;
-        String candidateFileName = baseStoredName + extension;
-
-        Path storageDirectory = Paths.get(uploadDir).toAbsolutePath().normalize();
-        Files.createDirectories(storageDirectory);
-
-        int duplicateCounter = 1;
-        while (Files.exists(storageDirectory.resolve(candidateFileName))) {
-            candidateFileName = baseStoredName + "_" + duplicateCounter + extension;
-            duplicateCounter++;
-        }
-
-        Path targetLocation = storageDirectory.resolve(candidateFileName);
-        Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);
+        String sanitizedFileName = originalFilename.replaceAll("[^a-zA-Z0-9._-]", "_");
+        String storedFileName = "project_" + projectId + "_" + userPrefix + "_" + System.currentTimeMillis() + "_" + sanitizedFileName;
+        String storedPath = storeDocumentFile(storedFileName, file);
 
         ZoneId zone = ZoneId.systemDefault();
+        String actor = currentUser != null ? currentUser : "System Admin";
         ProjectDocument doc = ProjectDocument.builder()
                 .project(project)
-                .documentName(finalDocName)
-                .fileName(candidateFileName)
+                .documentName(finalDocName.length() > 255 ? finalDocName.substring(0, 255) : finalDocName)
+                .fileName(originalFilename.length() > 255 ? originalFilename.substring(0, 255) : originalFilename)
                 .notes(notes)
-                .locationPath(targetLocation.toString())
+                .locationPath(storedPath)
                 .uploadedDate(LocalDateTime.now(zone))
                 .createdDate(LocalDateTime.now(zone))
-                .createdBy(currentUser != null ? currentUser : "System Admin")
+                .createdBy(actor)
                 .updateDate(LocalDateTime.now(zone))
-                .updatedBy(currentUser != null ? currentUser : "System Admin")
+                .updatedBy(actor)
                 .isActive(true)
                 .build();
 
         return documentRepository.save(doc);
     }
 
-    public Resource loadDocumentAsResource(Long documentId) throws FileNotFoundException, MalformedURLException {
-        ProjectDocument doc = documentRepository.findById(documentId)
-                .orElseThrow(() -> new IllegalArgumentException("Document not found with id: " + documentId));
+    private String storeDocumentFile(String storedFileName, MultipartFile file) throws IOException {
+        if (s3StorageService.isEnabled()) {
+            String key = s3StorageService.buildSafeKey(documentsS3Prefix, storedFileName);
+            return s3StorageService.uploadObject(key, file.getInputStream(), file.getSize(), file.getContentType());
+        }
+        Path storageDirectory = Paths.get(uploadDir).toAbsolutePath().normalize();
+        Files.createDirectories(storageDirectory);
 
-        Path filePath = Paths.get(doc.getLocationPath()).normalize();
+        String candidateFileName = storedFileName;
+        int duplicateCounter = 1;
+        while (Files.exists(storageDirectory.resolve(candidateFileName))) {
+            candidateFileName = duplicateCounter + "_" + storedFileName;
+            duplicateCounter++;
+        }
+
+        Path targetLocation = storageDirectory.resolve(candidateFileName);
+        Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);
+        return targetLocation.toString();
+    }
+
+    private String extractBaseFilename(String rawName) {
+        String cleaned = StringUtils.cleanPath(rawName);
+        int lastSlash = Math.max(cleaned.lastIndexOf('/'), cleaned.lastIndexOf('\\'));
+        String baseName = lastSlash >= 0 ? cleaned.substring(lastSlash + 1) : cleaned;
+        return baseName.isBlank() ? "document" : baseName;
+    }
+
+    public Resource loadDocumentAsResource(Long documentId) throws IOException {
+        ProjectDocument doc = getDocumentById(documentId);
+        String storedPath = doc.getLocationPath();
+        if (storedPath == null || storedPath.isBlank()) {
+            throw new FileNotFoundException("No storage path found for document: " + doc.getFileName());
+        }
+        if (s3StorageService.isS3Reference(storedPath)) {
+            String key = s3StorageService.extractKey(storedPath);
+            return new InputStreamResource(s3StorageService.openObjectStream(key));
+        }
+
+        Path filePath = Paths.get(storedPath).normalize();
         Resource resource = new UrlResource(filePath.toUri());
-
         if (resource.exists() && resource.isReadable()) {
             return resource;
-        } else {
-            throw new FileNotFoundException("File not found or not readable: " + doc.getFileName());
         }
+        throw new FileNotFoundException("File not found or not readable: " + doc.getFileName());
     }
 
     public ProjectDocument getDocumentById(Long documentId) {
@@ -120,6 +144,10 @@ public class ProjectDocumentService {
 
     public void deleteDocument(Long documentId, String currentUser) {
         ProjectDocument doc = getDocumentById(documentId);
+        String storedPath = doc.getLocationPath();
+        if (storedPath != null && s3StorageService.isS3Reference(storedPath)) {
+            s3StorageService.deleteObject(s3StorageService.extractKey(storedPath));
+        }
         doc.setIsActive(false);
         doc.setUpdateDate(LocalDateTime.now(ZoneId.systemDefault()));
         doc.setUpdatedBy(currentUser != null ? currentUser : "System Admin");

@@ -787,12 +787,19 @@ export class ProjectsComponent implements OnInit {
   }
 
   onFileSelected(event: any) {
-    if (event.target.files && event.target.files.length > 0) {
-      const file = event.target.files[0];
-      this.selectedFileToUpload = file;
-      if (!this.uploadDocumentName && file) {
-        this.uploadDocumentName = file.name;
-      }
+    const input = event.target as HTMLInputElement;
+    const file = input?.files?.[0];
+    if (input) {
+      input.value = '';
+    }
+    if (!file) return;
+    if (file.size > Constants.FILE_UPLOAD.MAX_SIZE_BYTES) {
+      this.toastService.error(Constants.FILE_UPLOAD.TOO_LARGE_MSG);
+      return;
+    }
+    this.selectedFileToUpload = file;
+    if (!this.uploadDocumentName) {
+      this.uploadDocumentName = file.name;
     }
   }
 
@@ -821,8 +828,17 @@ export class ProjectsComponent implements OnInit {
 
   downloadDocument(doc: ProjectDocument) {
     if (!doc.id) return;
-    const downloadUrl = this.projectService.getDownloadDocumentUrl(doc.id);
-    window.open(downloadUrl, '_blank');
+    this.projectService.downloadProjectDocument(doc.id, false).subscribe({
+      next: (blob) => {
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = doc.fileName || doc.documentName || 'document';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+      },
+      error: () => this.toastService.error(Constants.FILE_UPLOAD.DOWNLOAD_FAILED_MSG)
+    });
   }
 
   deleteDocument(docId: number | undefined, event: Event) {
@@ -941,20 +957,37 @@ export class ProjectsComponent implements OnInit {
 
   viewRaBillCopy(bill: RaBill): void {
     if (!bill.id) return;
-    window.open(this.raBillService.getDownloadUrl(bill.id, true), '_blank');
+    this.raBillService.downloadBillCopy(bill.id, true).subscribe({
+      next: (blob) => {
+        const typedBlob = bill.billFileContentType
+          ? new Blob([blob], { type: bill.billFileContentType })
+          : blob;
+        const blobUrl = URL.createObjectURL(typedBlob);
+        window.open(blobUrl, '_blank');
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      },
+      error: () => this.toastService.error(Constants.FILE_UPLOAD.DOWNLOAD_FAILED_MSG)
+    });
   }
 
   onProjectRaBillFileUpload(bill: RaBill, event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
+    input.value = '';
     if (!file || !bill.id) return;
+    if (file.size > Constants.FILE_UPLOAD.MAX_SIZE_BYTES) {
+      this.toastService.error(Constants.FILE_UPLOAD.TOO_LARGE_MSG);
+      return;
+    }
     this.raBillService.uploadBillCopy(bill.id, file).subscribe({
       next: () => {
         if (this.selectedProject?.id) {
           this.reloadSelectedProjectRaBills(this.selectedProject.id);
         }
       },
-      error: () => this.toastService.error('Failed to upload RA bill copy')
+      error: () => {
+        // Error toast already shown by KrsService
+      }
     });
   }
 

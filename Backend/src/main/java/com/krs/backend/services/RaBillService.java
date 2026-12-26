@@ -10,6 +10,7 @@ import com.krs.backend.repositories.RaBillRateSettingsRepository;
 import com.krs.backend.repositories.RaBillRepository;
 import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
@@ -21,7 +22,6 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -57,9 +57,16 @@ public class RaBillService {
     private final DepartmentMasterService departmentMasterService;
     private final DepositService depositService;
     private final ApprovalRepository approvalRepository;
+    private final S3StorageService s3StorageService;
 
     @Value("${app.messages.validation.withheld-release-date-required:Withheld Release Date is required when Withheld Status is Released.}")
     private String withheldReleaseDateRequiredMsg;
+
+    @Value("${app.messages.validation.file-empty:Uploaded file cannot be empty.}")
+    private String fileEmptyMsg;
+
+    @Value("${aws.s3.ra-bills-prefix:ra-bills}")
+    private String raBillsS3Prefix;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -72,13 +79,15 @@ public class RaBillService {
                          RaBillRateSettingsRepository rateSettingsRepository,
                          DepartmentMasterService departmentMasterService,
                          DepositService depositService,
-                         ApprovalRepository approvalRepository) {
+                         ApprovalRepository approvalRepository,
+                         S3StorageService s3StorageService) {
         this.raBillRepository = raBillRepository;
         this.projectRepository = projectRepository;
         this.rateSettingsRepository = rateSettingsRepository;
         this.departmentMasterService = departmentMasterService;
         this.depositService = depositService;
         this.approvalRepository = approvalRepository;
+        this.s3StorageService = s3StorageService;
     }
 
     @Transactional(readOnly = true)
@@ -517,36 +526,58 @@ public class RaBillService {
         RaBill bill = raBillRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("RA Bill not found with id: " + id));
         if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("Uploaded file cannot be empty");
+            throw new IllegalArgumentException(fileEmptyMsg);
         }
 
         String rawName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "ra_bill_copy.pdf";
-        String originalFilename = StringUtils.cleanPath(rawName);
+        String originalFilename = extractBaseFilename(rawName);
         String sanitized = originalFilename.replaceAll("[^a-zA-Z0-9._-]", "_");
         long projectId = bill.getProject() != null && bill.getProject().getId() != null ? bill.getProject().getId() : 0L;
         String storedName = "project_" + projectId + "_bill_" + id + "_" + System.currentTimeMillis() + "_" + sanitized;
+        String contentType = file.getContentType();
 
-        Path storageDir = Paths.get(uploadDir).toAbsolutePath().normalize();
-        Files.createDirectories(storageDir);
-        Path targetPath = storageDir.resolve(storedName);
-        Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
+        String storedReference = storeBillFile(storedName, file, contentType);
 
         deleteStoredFileIfExists(bill.getDeptRaBillCopyFile());
-        bill.setDeptRaBillCopyFile(targetPath.toString());
-        bill.setBillFileName(originalFilename);
-        bill.setBillFileContentType(file.getContentType());
+        bill.setDeptRaBillCopyFile(storedReference);
+        bill.setBillFileName(originalFilename.length() > 500 ? originalFilename.substring(0, 500) : originalFilename);
+        bill.setBillFileContentType(contentType);
         raBillRepository.save(bill);
         return getRaBillById(id);
     }
 
+    private String storeBillFile(String storedName, MultipartFile file, String contentType) throws IOException {
+        if (s3StorageService.isEnabled()) {
+            String key = s3StorageService.buildSafeKey(raBillsS3Prefix, storedName);
+            return s3StorageService.uploadObject(key, file.getInputStream(), file.getSize(), contentType);
+        }
+        Path storageDir = Paths.get(uploadDir).toAbsolutePath().normalize();
+        Files.createDirectories(storageDir);
+        Path targetPath = storageDir.resolve(storedName);
+        Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
+        return targetPath.toString();
+    }
+
+    private String extractBaseFilename(String rawName) {
+        String cleaned = StringUtils.cleanPath(rawName);
+        int lastSlash = Math.max(cleaned.lastIndexOf('/'), cleaned.lastIndexOf('\\'));
+        String baseName = lastSlash >= 0 ? cleaned.substring(lastSlash + 1) : cleaned;
+        return baseName.isBlank() ? "ra_bill_copy.pdf" : baseName;
+    }
+
     @Transactional(readOnly = true)
-    public Resource loadBillCopyAsResource(Long id) throws FileNotFoundException, MalformedURLException {
+    public Resource loadBillCopyAsResource(Long id) throws IOException {
         RaBill bill = raBillRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("RA Bill not found with id: " + id));
-        if (!hasText(bill.getDeptRaBillCopyFile())) {
+        String storedPath = bill.getDeptRaBillCopyFile();
+        if (!hasText(storedPath)) {
             throw new FileNotFoundException("No file uploaded for RA Bill id: " + id);
         }
-        Path filePath = Paths.get(bill.getDeptRaBillCopyFile()).normalize();
+        if (s3StorageService.isS3Reference(storedPath)) {
+            String key = s3StorageService.extractKey(storedPath);
+            return new InputStreamResource(s3StorageService.openObjectStream(key));
+        }
+        Path filePath = Paths.get(storedPath).normalize();
         Resource resource = new UrlResource(filePath.toUri());
         if (resource.exists() && resource.isReadable()) {
             return resource;
@@ -851,6 +882,10 @@ public class RaBillService {
 
     private void deleteStoredFileIfExists(String pathStr) {
         if (!hasText(pathStr)) {
+            return;
+        }
+        if (s3StorageService.isS3Reference(pathStr)) {
+            s3StorageService.deleteObject(s3StorageService.extractKey(pathStr));
             return;
         }
         try {

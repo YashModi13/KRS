@@ -458,16 +458,33 @@ export class RaBillsComponent implements OnInit {
 
   viewBillCopy(bill: RaBill): void {
     if (!bill.id) return;
-    window.open(this.raBillService.getDownloadUrl(bill.id, true), '_blank');
+    this.raBillService.downloadBillCopy(bill.id, true).subscribe({
+      next: (blob) => {
+        const typedBlob = bill.billFileContentType
+          ? new Blob([blob], { type: bill.billFileContentType })
+          : blob;
+        const blobUrl = URL.createObjectURL(typedBlob);
+        window.open(blobUrl, '_blank');
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      },
+      error: () => this.toastService.error(Constants.FILE_UPLOAD.DOWNLOAD_FAILED_MSG)
+    });
   }
 
   onInlineFileUpload(bill: RaBill, event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
+    input.value = '';
     if (!file || !bill.id) return;
+    if (file.size > Constants.FILE_UPLOAD.MAX_SIZE_BYTES) {
+      this.toastService.error(Constants.FILE_UPLOAD.TOO_LARGE_MSG);
+      return;
+    }
     this.raBillService.uploadBillCopy(bill.id, file).subscribe({
       next: () => this.refreshAfterChange(),
-      error: () => this.toastService.error('Failed to upload RA bill copy')
+      error: () => {
+        // Error toast already shown by KrsService
+      }
     });
   }
 

@@ -206,6 +206,12 @@ export const Constants = {
       TOTAL_COST_OF_WO: 'Total Cost of W.O.'
     }
   },
+  FILE_UPLOAD: {
+    MAX_SIZE_MB: 25,
+    MAX_SIZE_BYTES: 25 * 1024 * 1024,
+    TOO_LARGE_MSG: 'File size exceeds the maximum allowed limit (25 MB).',
+    DOWNLOAD_FAILED_MSG: 'Failed to open or download file.'
+  },
   EMAIL_ADMIN: {
     DEFAULT_DAILY_LIMIT: 300,
     TABS: {

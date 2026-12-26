@@ -4,11 +4,13 @@ import com.krs.backend.services.SystemErrorLogService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -21,6 +23,19 @@ import java.util.Map;
 public class GlobalExceptionHandler {
 
     private final SystemErrorLogService systemErrorLogService;
+
+    @Value("${spring.servlet.multipart.max-file-size:25MB}")
+    private String maxUploadFileSize;
+
+    @Value("${app.messages.validation.file-too-large:Uploaded file is too large. Maximum allowed size is %s.}")
+    private String fileTooLargeMsg;
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex, HttpServletRequest request) {
+        String message = String.format(fileTooLargeMsg, maxUploadFileSize);
+        systemErrorLogService.logError(ex.getClass().getSimpleName(), message, ex, request, HttpStatus.PAYLOAD_TOO_LARGE.value());
+        return buildErrorResponse(HttpStatus.PAYLOAD_TOO_LARGE, "Payload Too Large", message, request);
+    }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalArgumentException(IllegalArgumentException ex, HttpServletRequest request) {

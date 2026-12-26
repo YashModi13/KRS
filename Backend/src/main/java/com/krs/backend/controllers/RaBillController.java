@@ -129,7 +129,8 @@ public class RaBillController {
             String msg = e.getMessage() != null ? e.getMessage() : "Invalid RA Bill request";
             return ResponseEntity.badRequest().body(Map.of("error", msg, "message", msg));
         } catch (IOException e) {
-            return ResponseEntity.internalServerError().body(Map.of("error", "Failed to upload RA bill copy: " + e.getMessage()));
+            String msg = "Failed to upload RA bill copy: " + e.getMessage();
+            return ResponseEntity.internalServerError().body(Map.of("error", msg, "message", msg));
         }
     }
 
@@ -142,15 +143,16 @@ public class RaBillController {
             RaBill bill = raBillService.getRaBillById(id);
             Resource resource = raBillService.loadBillCopyAsResource(id);
             String filename = bill.getBillFileName() != null ? bill.getBillFileName() : "ra-bill-copy.pdf";
+            String safeFilename = filename.replace("\"", "'");
             String contentType = bill.getBillFileContentType() != null && !bill.getBillFileContentType().isBlank()
                     ? bill.getBillFileContentType()
                     : MediaType.APPLICATION_OCTET_STREAM_VALUE;
-            String disposition = (inline ? "inline" : "attachment") + "; filename=\"" + filename + "\"";
+            String disposition = (inline ? "inline" : "attachment") + "; filename=\"" + safeFilename + "\"";
             return ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType(contentType))
                     .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
                     .body(resource);
-        } catch (Exception e) {
+        } catch (IOException | IllegalArgumentException e) {
             return ResponseEntity.notFound().build();
         }
     }

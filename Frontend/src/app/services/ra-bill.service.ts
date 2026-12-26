@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { KrsService } from './krs.service';
 import { RaBill, RaBillRateSettings } from './project.service';
@@ -46,6 +46,7 @@ export interface RaBillActiveProjectsResponse {
 @Injectable({ providedIn: 'root' })
 export class RaBillService {
   private readonly krsService = inject(KrsService);
+  private readonly http = inject(HttpClient);
 
   getActiveProjectsWithBills(paramsObj: { scope?: string; search?: string; limit?: number; offset?: number }): Observable<RaBillActiveProjectsResponse> {
     let params = new HttpParams()
@@ -126,6 +127,10 @@ export class RaBillService {
 
   getDownloadUrl(id: number, inline: boolean = false): string {
     return `${RestUrl.API_BASE_URL}${RestUrl.RA_BILLS.DOWNLOAD(id)}${inline ? '?inline=true' : ''}`;
+  }
+
+  downloadBillCopy(id: number, inline: boolean = false): Observable<Blob> {
+    return this.http.get(this.getDownloadUrl(id, inline), { responseType: 'blob' });
   }
 
   getDefaultRates(): Observable<RaBillRateSettings> {

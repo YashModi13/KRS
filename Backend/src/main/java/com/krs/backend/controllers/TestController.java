@@ -66,7 +66,7 @@ public class TestController {
             );
 
             response.put("status", "SUCCESS");
-            response.put("bucket", "assets");
+            response.put("bucket", s3StorageService.getBucketName());
             response.put("fileKey", key);
             response.put("presignedUrl", presignedUrl);
             return ResponseEntity.ok(response);

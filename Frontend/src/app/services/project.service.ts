@@ -287,8 +287,12 @@ export class ProjectService {
     return this.krsService.post<ProjectDocument>(RestUrl.PROJECT_DOCUMENT_UPLOAD(projectId), formData, 'Document uploaded successfully');
   }
 
-  getDownloadDocumentUrl(documentId: number): string {
-    return `${RestUrl.API_BASE_URL}${RestUrl.PROJECT_DOCUMENT_DOWNLOAD(documentId)}`;
+  getDownloadDocumentUrl(documentId: number, inline: boolean = false): string {
+    return `${RestUrl.API_BASE_URL}${RestUrl.PROJECT_DOCUMENT_DOWNLOAD(documentId)}${inline ? '?inline=true' : ''}`;
+  }
+
+  downloadProjectDocument(documentId: number, inline: boolean = false): Observable<Blob> {
+    return this.http.get(this.getDownloadDocumentUrl(documentId, inline), { responseType: 'blob' });
   }
 
   deleteProjectDocument(documentId: number): Observable<any> {
