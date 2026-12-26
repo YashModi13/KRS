@@ -259,8 +259,8 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
 3. **RA Bill Pre-Audit Checklist**:
    - Uses `tenderedCost` (falling back to `estimatedTenderCost`) as the base contract cost (`Cost of W.O.`).
    - When creating a new RA Bill, if `project.workCompletedAmount > 0` and `grossBillAmount` is unset, `grossBillAmount` pre-fills from `workCompletedAmount` and auto-calculates GST/deductions/net payment.
-   - On **Final Bill** (`isFinalBill = true`), the **Withheld** row is hidden, `withheldAmount` is set to `0` and excluded from deductions (while **Withheld Release** remains shown).
-   - Remarks label is simplified to **Remarks** (both in the modal and print view).
+   - On **Final Bill** (`isFinalBill = true`), the **Withheld** row is hidden, `withheldAmount` is set to `0` and excluded from deductions (while **Withheld Release** remains shown). If the entered **Withheld Release** amount does not match the available withheld balance (`previousWithheldBalance`), a non-blocking amber warning row displays below it (`Constants.MESSAGES.VALIDATION.WITHHELD_RELEASE_*`).
+   - Remarks label is simplified to **Remarks** (both in the modal and print view); the **DIST. ACCOUNT OFFICER** / **AUDIT OFFICER** signature footer row is removed.
    - Enforces Gross Bill Amount > 0, valid base contract cost > 0, Security Deposit ≤ contract cost, and cumulative billed amount ≤ contract cost.
    - Default percentage rates (`CGST`, `SGST`, `RM`, `TDS`, `Labour Cess`, `CGST TDS`, `SGST TDS`) persist in `ra_bill_rate_settings`.
 4. **Master Data Normalization**:
@@ -289,6 +289,9 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
 ## 8. Recent Updates Log
 
 - **2026-12-26:**
+  - Moved the **Sub-Location-wise Time Limits** card from Step 3 to **Step 4: Location Sub-Sites** (right above the Details of Location table) in `projects.component.html`, removing the redundant Step 4 jump button and updating helper texts.
+  - Added non-blocking inline warning below **Withheld Release** on Final Bills when the entered amount does not match the available withheld balance (`ra-bill-checklist-modal`, `constant.ts`).
+  - Removed **DIST. ACCOUNT OFFICER** and **AUDIT OFFICER** signature row from the RA Bill Checklist modal and print view.
   - Enforced minimum **Step 1: Tender Header** save requirements (**Department Name** and **Tender ID**) on both frontend (`projects.component.{ts,html,css}`, `constant.ts`) and backend (`ProjectController.java`, `application.properties`).
   - Audit & hardening pass:
     - Fixed RA Bill `grossBillAmount` pre-fill so 2nd+ RA bills subtract `amountPaidUptoPreviousBills` instead of duplicating `workCompletedAmount`, ran `ensureDefaultRateValues()` before `recalculateFromGross()`, and recalculated when default rates load.

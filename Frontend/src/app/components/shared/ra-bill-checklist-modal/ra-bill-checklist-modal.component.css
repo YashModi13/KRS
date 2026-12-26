@@ -510,3 +510,30 @@
   border-color: rgba(248, 113, 113, 0.5);
   color: #fecaca; /* NOSONAR */
 }
+
+.rab-input-warning {
+  border-color: #f59e0b !important;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25) !important;
+}
+
+.rab-warning-row td {
+  background: rgba(245, 158, 11, 0.1);
+  border-top: none;
+  padding-top: 6px;
+  padding-bottom: 8px;
+}
+
+.rab-inline-warning {
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: #92400e; /* NOSONAR */
+  line-height: 1.4;
+}
+
+:host-context([data-theme="dark"]) .rab-warning-row td {
+  background: rgba(120, 53, 15, 0.35);
+}
+
+:host-context([data-theme="dark"]) .rab-inline-warning {
+  color: #fde68a; /* NOSONAR */
+}

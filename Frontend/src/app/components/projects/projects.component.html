@@ -1364,173 +1364,6 @@
         </div>
       </div>
 
-      <!-- Sub-Location-wise Time Limits Summary & Rollup -->
-      <div class="tl-section-card">
-        <!-- Header -->
-        <div class="tl-section-header">
-          <div class="tl-header-title-group">
-            <div class="tl-header-icon">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"></circle>
-                <polyline points="12 6 12 12 16 14"></polyline>
-              </svg>
-            </div>
-            <div>
-              <h4 class="tl-header-title">Sub-Location-wise Time Limits</h4>
-              <p class="tl-header-subtitle">Each sub-site can have a different time limit in Step 4. The project's overall Time Limit automatically uses the <strong>maximum</strong> sub-site timeline.</p>
-            </div>
-          </div>
-
-          <button type="button" class="btn btn-primary tl-add-btn" (click)="setFormStep(4)">
-            Manage in Step 4 (Sub-Sites) →
-          </button>
-        </div>
-
-        <!-- Legacy Project-Level Time Limit Notice (if no sub-site time limits configured yet) -->
-        <div *ngIf="hasLegacyProjectTimeLimit(projectData)" class="tl-legacy-banner">
-          <span>ℹ️</span>
-          <div>
-            <strong>Legacy Project-Level Time Limit Detected:</strong>
-            <span style="margin-left: 6px;">{{ projectData.timeLimit }}</span>
-            <div style="font-size: 0.78rem; margin-top: 3px; opacity: 0.85;">
-              Edit a sub-site below (or in Step 4) and click <strong>"Copy Legacy Time Limit"</strong> to move it to sub-location level.
-            </div>
-          </div>
-        </div>
-
-        <!-- Read-only Rollup Table of Sub-Site Time Limits -->
-        <div class="tl-table-container">
-          <table class="tl-master-table">
-            <thead>
-              <tr>
-                <th class="text-center" style="width: 50px;">#</th>
-                <th>SUB-SITE / SCHOOL</th>
-                <th style="width: 130px;">START DATE</th>
-                <th>SCOPE-WISE TIME LIMITS</th>
-                <th class="text-center" style="width: 140px;">TOTAL TIME</th>
-                <th class="text-center" style="width: 140px;">CLOSED DATE</th>
-                <th class="text-center" style="width: 80px;">EDIT</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let loc of projectData.locations; let i = index" class="tl-row" [class.tl-row-max]="isMaxTimeLimitLocation(projectData, i)">
-                <td class="text-center tl-index-cell">{{ i + 1 }}</td>
-                <td>
-                  <div class="tl-site-name">
-                    <strong style="color: var(--text);">{{ getLocationDisplayName(loc) }}</strong>
-                    <span *ngIf="isMaxTimeLimitLocation(projectData, i)" class="tl-max-badge" style="margin-left: 6px;" title="Sets the overall project timeline">
-                      MAX
-                    </span>
-                  </div>
-                  <div style="font-size: 11px; color: var(--muted);" *ngIf="loc.block || loc.schoolId">
-                    {{ loc.block && loc.block !== getLocationDisplayName(loc) ? loc.block : '' }}<span *ngIf="loc.block && loc.block !== getLocationDisplayName(loc) && loc.schoolId"> • </span><span *ngIf="loc.schoolId">ID: {{ loc.schoolId }}</span>
-                  </div>
-                </td>
-                <td>{{ loc.startDate ? (loc.startDate | date:'dd MMM yyyy') : 'Not Set' }}</td>
-                <td style="max-width: 320px; white-space: normal;">
-                  <span *ngIf="hasLocationTimeLimits(loc)" style="color: var(--text); font-size: 0.825rem;">
-                    {{ getLocationScopeSummary(loc) }}
-                  </span>
-                  <span *ngIf="!hasLocationTimeLimits(loc)" class="tl-empty-pill">Not configured</span>
-                </td>
-                <td class="text-center">
-                  <span *ngIf="hasLocationTimeLimits(loc)" class="tl-calc-pill">
-                    ⏱️ {{ getLocationTimeLimitBadge(loc) || 'Set' }}
-                  </span>
-                  <span *ngIf="!hasLocationTimeLimits(loc)" style="color: var(--muted);">—</span>
-                </td>
-                <td class="text-center">
-                  <span *ngIf="loc.closedDate" style="font-weight: 700; color: #16a34a;">
-                    {{ loc.closedDate | date:'dd MMM yyyy' }}
-                  </span>
-                  <span *ngIf="!loc.closedDate" style="color: var(--muted);">—</span>
-                </td>
-                <td class="text-center">
-                  <button type="button" class="btn-icon edit" title="Configure Time Limit for Sub-Site"
-                    (click)="openEditLocationModal(loc, $event, i)" style="margin: 0 auto;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                    </svg>
-                  </button>
-                </td>
-              </tr>
-              <tr *ngIf="!projectData.locations || projectData.locations.length === 0">
-                <td colspan="7" class="tl-empty-state">
-                  ℹ️ No sub-site locations added yet. Go to <strong>Step 4: Location Sub-Sites</strong> to add schools/sites and configure their time limits.
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Rollup Target Close Date Calculation Dashboard Grid -->
-        <div class="tl-dashboard-grid">
-          <div class="tl-dash-card tl-dash-formula-card">
-            <div class="tl-dash-card-header">
-              <span class="tl-dash-badge">MAX TIMELINE RULE</span>
-              <span class="tl-formula-code">Project Time Limit = Max(Sub-Site Time Limits)</span>
-            </div>
-            <div class="tl-dash-card-body">
-              <div class="tl-stat-group">
-                <span class="tl-stat-label">Project Time Limit (Max):</span>
-                <span class="tl-stat-value-gold" *ngIf="getMaxTimeLimitLocationInfo(projectData) as maxInfo">
-                  {{ maxInfo.durationLabel }}
-                  <span class="tl-stat-sub">
-                    from {{ getLocationDisplayName(maxInfo.location) }} ({{ getSubLocationCountWithTimeLimits(projectData) }}/{{ projectData.locations?.length || 0 }} sites set)
-                  </span>
-                </span>
-                <span class="tl-stat-value-gold" *ngIf="!getMaxTimeLimitLocationInfo(projectData)">
-                  Not Set
-                  <span class="tl-stat-sub">{{ getSubLocationCountWithTimeLimits(projectData) }} / {{ projectData.locations?.length || 0 }} sub-sites configured</span>
-                </span>
-              </div>
-              <div class="tl-stat-group">
-                <span class="tl-stat-label">Work Order Start Date (Min):</span>
-                <span class="tl-stat-value-white tl-date-inline">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.85;">
-                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                    <line x1="16" y1="2" x2="16" y2="6"></line>
-                    <line x1="8" y1="2" x2="8" y2="6"></line>
-                    <line x1="3" y1="10" x2="21" y2="10"></line>
-                  </svg>
-                  {{ projectData.workOrderDate ? (projectData.workOrderDate | date:'dd MMM yyyy') : 'Not Set' }}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div class="tl-dash-card tl-dash-target-card">
-            <div class="tl-dash-card-header">
-              <span class="tl-dash-badge green">OVERALL TARGET COMPLETION DATE (MAX)</span>
-            </div>
-            <div class="tl-dash-card-body align-center">
-              <div *ngIf="getTargetCloseDate()" class="tl-target-date-emerald">
-                <span>🎯 {{ getFormattedTargetCloseDate() }}</span>
-              </div>
-              <div *ngIf="!getTargetCloseDate()" class="tl-target-date-warning">
-                <span>⚠️ Configure sub-site start date & time limits in Step 4</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Read-only Summary Bar for Tender Database -->
-        <div class="tl-summary-container">
-          <label for="projTimeLimit" class="tl-summary-label">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-              <polyline points="14 2 14 8 20 8"></polyline>
-              <line x1="16" y1="13" x2="8" y2="13"></line>
-              <line x1="16" y1="17" x2="8" y2="17"></line>
-            </svg>
-            Project Time Limit — Max of Sub-Sites (Auto-saved to Tender Database)
-          </label>
-          <input id="projTimeLimit" type="text" class="tl-summary-input" [(ngModel)]="projectData.timeLimit" readonly>
-        </div>
-      </div>
-
       <!-- Defects Liability Period Field -->
       <div class="form-group" style="margin-top: 15px;">
         <label for="projDefectsLiabilityPeriod">Defects Liability Period (DLP)</label>
@@ -1549,6 +1382,169 @@
             <input id="projSecurityDepositAmount" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.securityDepositAmount" placeholder="14,49,000.00">
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Sub-Location-wise Time Limits Summary & Rollup (Step 4) -->
+    <div class="tl-section-card" *ngIf="formStep === 4 || formViewMode === 'full'" style="margin-top: 20px;">
+      <!-- Header -->
+      <div class="tl-section-header">
+        <div class="tl-header-title-group">
+          <div class="tl-header-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+          </div>
+          <div>
+            <h4 class="tl-header-title">Sub-Location-wise Time Limits</h4>
+            <p class="tl-header-subtitle">Each sub-site below can have a different time limit. The project's overall Time Limit automatically uses the <strong>maximum</strong> sub-site timeline.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Legacy Project-Level Time Limit Notice (if no sub-site time limits configured yet) -->
+      <div *ngIf="hasLegacyProjectTimeLimit(projectData)" class="tl-legacy-banner">
+        <span>ℹ️</span>
+        <div>
+          <strong>Legacy Project-Level Time Limit Detected:</strong>
+          <span style="margin-left: 6px;">{{ projectData.timeLimit }}</span>
+          <div style="font-size: 0.78rem; margin-top: 3px; opacity: 0.85;">
+            Edit a sub-site below and click <strong>"Copy Legacy Time Limit"</strong> to move it to sub-location level.
+          </div>
+        </div>
+      </div>
+
+      <!-- Read-only Rollup Table of Sub-Site Time Limits -->
+      <div class="tl-table-container">
+        <table class="tl-master-table">
+          <thead>
+            <tr>
+              <th class="text-center" style="width: 50px;">#</th>
+              <th>SUB-SITE / SCHOOL</th>
+              <th style="width: 130px;">START DATE</th>
+              <th>SCOPE-WISE TIME LIMITS</th>
+              <th class="text-center" style="width: 140px;">TOTAL TIME</th>
+              <th class="text-center" style="width: 140px;">CLOSED DATE</th>
+              <th class="text-center" style="width: 80px;">EDIT</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let loc of projectData.locations; let i = index" class="tl-row" [class.tl-row-max]="isMaxTimeLimitLocation(projectData, i)">
+              <td class="text-center tl-index-cell">{{ i + 1 }}</td>
+              <td>
+                <div class="tl-site-name">
+                  <strong style="color: var(--text);">{{ getLocationDisplayName(loc) }}</strong>
+                  <span *ngIf="isMaxTimeLimitLocation(projectData, i)" class="tl-max-badge" style="margin-left: 6px;" title="Sets the overall project timeline">
+                    MAX
+                  </span>
+                </div>
+                <div style="font-size: 11px; color: var(--muted);" *ngIf="loc.block || loc.schoolId">
+                  {{ loc.block && loc.block !== getLocationDisplayName(loc) ? loc.block : '' }}<span *ngIf="loc.block && loc.block !== getLocationDisplayName(loc) && loc.schoolId"> • </span><span *ngIf="loc.schoolId">ID: {{ loc.schoolId }}</span>
+                </div>
+              </td>
+              <td>{{ loc.startDate ? (loc.startDate | date:'dd MMM yyyy') : 'Not Set' }}</td>
+              <td style="max-width: 320px; white-space: normal;">
+                <span *ngIf="hasLocationTimeLimits(loc)" style="color: var(--text); font-size: 0.825rem;">
+                  {{ getLocationScopeSummary(loc) }}
+                </span>
+                <span *ngIf="!hasLocationTimeLimits(loc)" class="tl-empty-pill">Not configured</span>
+              </td>
+              <td class="text-center">
+                <span *ngIf="hasLocationTimeLimits(loc)" class="tl-calc-pill">
+                  ⏱️ {{ getLocationTimeLimitBadge(loc) || 'Set' }}
+                </span>
+                <span *ngIf="!hasLocationTimeLimits(loc)" style="color: var(--muted);">—</span>
+              </td>
+              <td class="text-center">
+                <span *ngIf="loc.closedDate" style="font-weight: 700; color: #16a34a;">
+                  {{ loc.closedDate | date:'dd MMM yyyy' }}
+                </span>
+                <span *ngIf="!loc.closedDate" style="color: var(--muted);">—</span>
+              </td>
+              <td class="text-center">
+                <button type="button" class="btn-icon edit" title="Configure Time Limit for Sub-Site"
+                  (click)="openEditLocationModal(loc, $event, i)" style="margin: 0 auto;">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                  </svg>
+                </button>
+              </td>
+            </tr>
+            <tr *ngIf="!projectData.locations || projectData.locations.length === 0">
+              <td colspan="7" class="tl-empty-state">
+                ℹ️ No sub-site locations added yet. Click <strong>+ Add Location Sub-Site</strong> below to add schools/sites and configure their time limits.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Rollup Target Close Date Calculation Dashboard Grid -->
+      <div class="tl-dashboard-grid">
+        <div class="tl-dash-card tl-dash-formula-card">
+          <div class="tl-dash-card-header">
+            <span class="tl-dash-badge">MAX TIMELINE RULE</span>
+            <span class="tl-formula-code">Project Time Limit = Max(Sub-Site Time Limits)</span>
+          </div>
+          <div class="tl-dash-card-body">
+            <div class="tl-stat-group">
+              <span class="tl-stat-label">Project Time Limit (Max):</span>
+              <span class="tl-stat-value-gold" *ngIf="getMaxTimeLimitLocationInfo(projectData) as maxInfo">
+                {{ maxInfo.durationLabel }}
+                <span class="tl-stat-sub">
+                  from {{ getLocationDisplayName(maxInfo.location) }} ({{ getSubLocationCountWithTimeLimits(projectData) }}/{{ projectData.locations?.length || 0 }} sites set)
+                </span>
+              </span>
+              <span class="tl-stat-value-gold" *ngIf="!getMaxTimeLimitLocationInfo(projectData)">
+                Not Set
+                <span class="tl-stat-sub">{{ getSubLocationCountWithTimeLimits(projectData) }} / {{ projectData.locations?.length || 0 }} sub-sites configured</span>
+              </span>
+            </div>
+            <div class="tl-stat-group">
+              <span class="tl-stat-label">Work Order Start Date (Min):</span>
+              <span class="tl-stat-value-white tl-date-inline">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.85;">
+                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                  <line x1="16" y1="2" x2="16" y2="6"></line>
+                  <line x1="8" y1="2" x2="8" y2="6"></line>
+                  <line x1="3" y1="10" x2="21" y2="10"></line>
+                </svg>
+                {{ projectData.workOrderDate ? (projectData.workOrderDate | date:'dd MMM yyyy') : 'Not Set' }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="tl-dash-card tl-dash-target-card">
+          <div class="tl-dash-card-header">
+            <span class="tl-dash-badge green">OVERALL TARGET COMPLETION DATE (MAX)</span>
+          </div>
+          <div class="tl-dash-card-body align-center">
+            <div *ngIf="getTargetCloseDate()" class="tl-target-date-emerald">
+              <span>🎯 {{ getFormattedTargetCloseDate() }}</span>
+            </div>
+            <div *ngIf="!getTargetCloseDate()" class="tl-target-date-warning">
+              <span>⚠️ Configure sub-site start date &amp; time limits below</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Read-only Summary Bar for Tender Database -->
+      <div class="tl-summary-container">
+        <label for="projTimeLimit" class="tl-summary-label">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" y1="13" x2="8" y2="13"></line>
+            <line x1="16" y1="17" x2="8" y2="17"></line>
+          </svg>
+          Project Time Limit — Max of Sub-Sites (Auto-saved to Tender Database)
+        </label>
+        <input id="projTimeLimit" type="text" class="tl-summary-input" [(ngModel)]="projectData.timeLimit" readonly>
       </div>
     </div>
 

@@ -89,7 +89,9 @@ export const Constants = {
       LOCATION_BLOCK_REQUIRED: "Block / Taluka is required.",
       LOCATION_SCHOOL_ID_REQUIRED: "School ID is required.",
       LOCATION_SCHOOL_NAME_REQUIRED: "School Name is required.",
-      LOCATION_REQUIRED_FIELDS: "Please fill the required sub-site fields: Block, School ID, and School Name."
+      LOCATION_REQUIRED_FIELDS: "Please fill the required sub-site fields: Block, School ID, and School Name.",
+      WITHHELD_RELEASE_MISMATCH: "Warning: Entered Withheld Release (₹{{ENTERED}}) does not match Available Withheld (₹{{AVAILABLE}}). Difference: ₹{{DIFF}} pending.",
+      WITHHELD_RELEASE_EXCEEDS: "Warning: Entered Withheld Release (₹{{ENTERED}}) exceeds Available Withheld (₹{{AVAILABLE}}) by ₹{{DIFF}}."
     }
   }
 };

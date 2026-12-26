@@ -5,6 +5,7 @@ import { Project, RaBill, RaBillRateSettings } from '../../../services/project.s
 import { RaBillService } from '../../../services/ra-bill.service';
 import { ToastService } from '../../../services/toast.service';
 import { IndianNumberDirective } from '../../../directives/indian-number.directive';
+import { Constants } from '../../../utils/constant';
 
 @Component({
   selector: 'app-ra-bill-checklist-modal',
@@ -279,6 +280,32 @@ export class RaBillChecklistModalComponent implements OnChanges {
     return this.projectContractCost > 0 && num > this.projectContractCost;
   }
 
+  get isWithheldReleaseMismatch(): boolean {
+    if (!this.form.isFinalBill || this.isReadOnly) {
+      return false;
+    }
+    const entered = Math.round(Number(this.form.withheldRelease) || 0);
+    const available = Math.round(Number(this.previousWithheldBalance) || 0);
+    return entered !== available;
+  }
+
+  get withheldReleaseWarningMessage(): string {
+    if (!this.isWithheldReleaseMismatch) {
+      return '';
+    }
+    const entered = Math.round(Number(this.form.withheldRelease) || 0);
+    const available = Math.round(Number(this.previousWithheldBalance) || 0);
+    const diff = Math.abs(entered - available);
+    const fmt = (v: number) => v.toLocaleString(Constants.APP.LOCALE, { maximumFractionDigits: 2 });
+    const tpl = entered > available
+      ? Constants.MESSAGES.VALIDATION.WITHHELD_RELEASE_EXCEEDS
+      : Constants.MESSAGES.VALIDATION.WITHHELD_RELEASE_MISMATCH;
+    return tpl
+      .replace('{{ENTERED}}', fmt(entered))
+      .replace('{{AVAILABLE}}', fmt(available))
+      .replace('{{DIFF}}', fmt(diff));
+  }
+
   get validationErrorMessage(): string {
     if (this.isGrossAmountInvalid) {
       const gross = Number(this.form.grossBillAmount);
@@ -534,7 +561,6 @@ export class RaBillChecklistModalComponent implements OnChanges {
   .num { text-align: right; font-variant-numeric: tabular-nums; }
   .bold-row td { font-weight: bold; }
   .right-lbl { text-align: right; font-weight: bold; }
-  .sigs { display: flex; justify-content: space-between; margin-top: 64px; font-weight: bold; font-size: 12px; }
   @media print { body { padding: 8px 14px; } }
 </style></head><body>
 <h2>${esc(title)}</h2>
@@ -577,10 +603,6 @@ export class RaBillChecklistModalComponent implements OnChanges {
   ${withheldReleaseRow}
   <tr><td></td><td>Remarks</td><td class="colon"></td><td>${esc(f.preAuditRemarks)}</td></tr>
 </table>
-<div class="sigs">
-  <span>DIST. ACCOUNT OFFICER</span>
-  <span>AUDIT OFFICER</span>
-</div>
 </body></html>`;
 
     const printWin = window.open('', '_blank', 'width=900,height=1000');

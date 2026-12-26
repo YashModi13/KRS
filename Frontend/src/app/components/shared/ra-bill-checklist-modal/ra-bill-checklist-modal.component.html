@@ -393,7 +393,17 @@
               </td>
               <td class="col-colon"></td>
               <td class="col-val">
-                <input id="rabWithheldRelease" type="text" inputmode="decimal" appIndianNumber class="rab-cell-input rab-num strong" [(ngModel)]="form.withheldRelease" [disabled]="isReadOnly">
+                <input id="rabWithheldRelease" type="text" inputmode="decimal" appIndianNumber class="rab-cell-input rab-num strong"
+                  [class.rab-input-warning]="isWithheldReleaseMismatch"
+                  [(ngModel)]="form.withheldRelease" [disabled]="isReadOnly">
+              </td>
+            </tr>
+            <tr *ngIf="isWithheldReleaseMismatch" class="rab-warning-row">
+              <td class="col-sr"></td>
+              <td colspan="3">
+                <div class="rab-inline-warning" role="alert">
+                  ⚠️ {{ withheldReleaseWarningMessage }}
+                </div>
               </td>
             </tr>
             <tr>
@@ -406,11 +416,6 @@
             </tr>
           </tbody>
         </table>
-
-        <div class="rab-signature-row">
-          <span>DIST. ACCOUNT OFFICER</span>
-          <span>AUDIT OFFICER</span>
-        </div>
       </div>
 
       <!-- Tracking & Dept Copy Upload Section -->
