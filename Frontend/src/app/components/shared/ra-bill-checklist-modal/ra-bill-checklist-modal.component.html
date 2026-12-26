@@ -398,6 +398,27 @@
                   [(ngModel)]="form.withheldRelease" [disabled]="isReadOnly">
               </td>
             </tr>
+            <tr *ngIf="form.isFinalBill || (form.withheldRelease || 0) > 0">
+              <td class="col-sr"></td>
+              <td class="col-lbl"><label for="rabWithheldStatus"><strong>Withheld Status</strong></label></td>
+              <td class="col-colon">:</td>
+              <td class="col-val">
+                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                  <select id="rabWithheldStatus" class="rab-cell-input" style="max-width: 180px;"
+                    [(ngModel)]="form.withheldStatus" (change)="onWithheldStatusChange()" [disabled]="isReadOnly">
+                    <option *ngFor="let st of withheldStatusOptions" [value]="st">{{ st }}</option>
+                  </select>
+                  <ng-container *ngIf="form.withheldStatus === 'Released'">
+                    <label for="rabWithheldRelDate" style="font-size: 12px; font-weight: 700; white-space: nowrap;">Release Date *:</label>
+                    <input id="rabWithheldRelDate" type="date" class="rab-cell-input" style="max-width: 170px;"
+                      [(ngModel)]="form.withheldReleaseDate" [disabled]="isReadOnly">
+                  </ng-container>
+                  <span *ngIf="form.withheldStatus !== 'Released'" style="font-size: 11.5px; color: #b45309; font-weight: 600;">
+                    Amount remains pending
+                  </span>
+                </div>
+              </td>
+            </tr>
             <tr *ngIf="isWithheldReleaseMismatch" class="rab-warning-row">
               <td class="col-sr"></td>
               <td colspan="3">

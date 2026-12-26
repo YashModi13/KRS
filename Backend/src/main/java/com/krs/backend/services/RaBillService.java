@@ -53,6 +53,10 @@ public class RaBillService {
     private final ProjectRepository projectRepository;
     private final RaBillRateSettingsRepository rateSettingsRepository;
     private final DepartmentMasterService departmentMasterService;
+    private final DepositService depositService;
+
+    @Value("${app.messages.validation.withheld-release-date-required:Withheld Release Date is required when Withheld Status is Released.}")
+    private String withheldReleaseDateRequiredMsg;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -63,11 +67,13 @@ public class RaBillService {
     public RaBillService(RaBillRepository raBillRepository,
                          ProjectRepository projectRepository,
                          RaBillRateSettingsRepository rateSettingsRepository,
-                         DepartmentMasterService departmentMasterService) {
+                         DepartmentMasterService departmentMasterService,
+                         DepositService depositService) {
         this.raBillRepository = raBillRepository;
         this.projectRepository = projectRepository;
         this.rateSettingsRepository = rateSettingsRepository;
         this.departmentMasterService = departmentMasterService;
+        this.depositService = depositService;
     }
 
     @Transactional(readOnly = true)
@@ -408,6 +414,7 @@ public class RaBillService {
 
         RaBill saved = raBillRepository.save(bill);
         recalculateProjectCumulativeChain(projectId);
+        depositService.syncFromProject(project);
         return getRaBillById(saved.getId());
     }
 
@@ -426,6 +433,7 @@ public class RaBillService {
         raBillRepository.save(bill);
         if (project != null && project.getId() != null) {
             recalculateProjectCumulativeChain(project.getId());
+            depositService.syncFromProject(project);
         }
         return getRaBillById(id);
     }
@@ -495,6 +503,7 @@ public class RaBillService {
         raBillRepository.delete(bill);
         if (projectId != null) {
             recalculateProjectCumulativeChain(projectId);
+            projectRepository.findById(projectId).ifPresent(depositService::syncFromProject);
         }
     }
 
@@ -656,6 +665,22 @@ public class RaBillService {
 
         target.setWithheldAmount(isFinal ? BigDecimal.ZERO : safeAmount(incoming.getWithheldAmount()));
         target.setWithheldRelease(safeAmount(incoming.getWithheldRelease()));
+        String wStatus = hasText(incoming.getWithheldStatus()) ? incoming.getWithheldStatus().trim() : "Not Released";
+        if ("Released".equalsIgnoreCase(wStatus)) {
+            if (incoming.getWithheldReleaseDate() == null) {
+                throw new IllegalArgumentException(withheldReleaseDateRequiredMsg);
+            }
+            target.setWithheldStatus("Released");
+            target.setWithheldReleaseDate(incoming.getWithheldReleaseDate());
+            if (project != null) {
+                project.setWithheldStatus("Released");
+                project.setWithheldReleaseDate(incoming.getWithheldReleaseDate());
+                projectRepository.save(project);
+            }
+        } else {
+            target.setWithheldStatus("Not Released");
+            target.setWithheldReleaseDate(null);
+        }
         target.setLiquidityDamage(safeAmount(incoming.getLiquidityDamage()));
         target.setNetPayment(incoming.getNetPayment());
 

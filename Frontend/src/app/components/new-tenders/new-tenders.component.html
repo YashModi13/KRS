@@ -1,0 +1,268 @@
+<div class="nt-header">
+  <div>
+    <h1 class="page-title">📝 New Tender Pipeline</h1>
+    <p class="page-sub">Enter every new tender here first. Awarded tenders move automatically to Projects while staying counted in Award %.</p>
+  </div>
+  <button *ngIf="canCreate" type="button" class="btn btn-primary" (click)="openCreateModal()">
+    + Add New Tender
+  </button>
+</div>
+
+<!-- KPI Summary Strip -->
+<div class="nt-kpi-grid">
+  <div class="nt-kpi-card blue">
+    <div class="nt-kpi-label">Total Tenders Filled</div>
+    <div class="nt-kpi-val">{{ summary.totalFilled }}</div>
+  </div>
+  <div class="nt-kpi-card green">
+    <div class="nt-kpi-label">Awarded</div>
+    <div class="nt-kpi-val">{{ summary.awarded }}</div>
+  </div>
+  <div class="nt-kpi-card red">
+    <div class="nt-kpi-label">Not Awarded</div>
+    <div class="nt-kpi-val">{{ summary.notAwarded }}</div>
+  </div>
+  <div class="nt-kpi-card amber">
+    <div class="nt-kpi-label">Result Pending</div>
+    <div class="nt-kpi-val">{{ summary.resultPending }}</div>
+  </div>
+  <div class="nt-kpi-card purple">
+    <div class="nt-kpi-label">Award %</div>
+    <div class="nt-kpi-val">{{ summary.awardPercentage | number:'1.0-2' }}%</div>
+  </div>
+</div>
+
+<!-- Filter Toolbar -->
+<div class="card nt-table-card">
+  <div class="nt-toolbar">
+    <input
+      type="text"
+      class="nt-search"
+      [(ngModel)]="searchQuery"
+      placeholder="Search Tender ID, Department, Package, Work, Position..."
+      aria-label="Search tenders"
+    >
+    <div class="nt-filter-pills">
+      <button type="button" class="nt-pill" [class.active]="resultFilter === 'ALL'" (click)="resultFilter = 'ALL'">All</button>
+      <button type="button" class="nt-pill" [class.active]="resultFilter === 'Result Pending'" (click)="resultFilter = 'Result Pending'">Result Pending</button>
+      <button type="button" class="nt-pill" [class.active]="resultFilter === 'Awarded'" (click)="resultFilter = 'Awarded'">Awarded</button>
+      <button type="button" class="nt-pill" [class.active]="resultFilter === 'Not Awarded'" (click)="resultFilter = 'Not Awarded'">Not Awarded</button>
+    </div>
+  </div>
+
+  <div class="table-responsive">
+    <table class="nt-table">
+      <thead>
+        <tr>
+          <th>Tender ID</th>
+          <th>Department &amp; Work</th>
+          <th>Package / Notice</th>
+          <th>Est. Cost / Quoted</th>
+          <th>EMD &amp; Status</th>
+          <th>Result / Position</th>
+          <th class="text-center">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let t of filteredTenders">
+          <td>
+            <div class="nt-strong">#{{ t.tenderId }}</div>
+            <div class="nt-sub">{{ t.dateOfSub ? (t.dateOfSub | date:'dd MMM yyyy') : '—' }}</div>
+          </td>
+          <td>
+            <div class="nt-strong">{{ t.departmentName }}</div>
+            <div class="nt-sub nt-clip" [title]="t.nameOfWork || ''">{{ t.nameOfWork || '—' }}</div>
+          </td>
+          <td>{{ t.noticeNo || t.packageNo || '—' }}</td>
+          <td>
+            <div class="nt-strong">₹{{ (t.estimatedTenderCost || 0) | number:'1.0-0' }}</div>
+            <div class="nt-sub" *ngIf="t.tenderedCost">Quoted: ₹{{ t.tenderedCost | number:'1.0-0' }} ({{ t.aboveBelowPercentage || 0 }}%)</div>
+          </td>
+          <td>
+            <div class="nt-strong">₹{{ (t.emdAmt || 0) | number:'1.0-0' }}</div>
+            <span class="nt-emd-badge" [class.released]="t.emdStatus === 'Released'" [class.na]="t.emdStatus === 'NA'">
+              {{ t.emdStatus || 'Pending' }}
+            </span>
+          </td>
+          <td>
+            <span [ngClass]="getResultClass(t.tenderResult)">{{ t.tenderResult || 'Result Pending' }}</span>
+            <div class="nt-pos-chip" *ngIf="t.tenderResult === 'Not Awarded' && t.ourPosition">Position: {{ t.ourPosition }}</div>
+            <button *ngIf="t.awardedProjectId" type="button" class="nt-proj-link" (click)="goToProjects()">
+              → Moved to Projects (#{{ t.awardedProjectId }})
+            </button>
+          </td>
+          <td class="text-center">
+            <div class="nt-actions">
+              <button
+                *ngIf="canEdit && !t.awardedProjectId && t.tenderResult !== 'Not Awarded'"
+                type="button"
+                class="nt-btn-award"
+                (click)="awardAndMove(t)"
+                title="Mark Awarded and move all data to Projects"
+              >
+                🏆 Award
+              </button>
+              <button *ngIf="canEdit" type="button" class="btn-icon edit" (click)="openEditModal(t)" title="Edit Tender">✏️</button>
+              <button *ngIf="canDelete" type="button" class="btn-icon del" (click)="deleteTender(t)" title="Delete Tender">🗑️</button>
+            </div>
+          </td>
+        </tr>
+        <tr *ngIf="!isLoading && filteredTenders.length === 0">
+          <td colspan="7" class="nt-empty">No tenders found. Click <strong>+ Add New Tender</strong> to enter your first tender.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add / Edit New Tender Modal -->
+<div *ngIf="showModal" class="nt-modal-overlay" (click)="closeModal()">
+  <div class="nt-modal-card" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <div class="nt-modal-hdr">
+      <h3>{{ isEditMode ? 'Edit Tender' : 'Add New Tender' }}</h3>
+      <button type="button" class="nt-close-btn" (click)="closeModal()" title="Close">✕</button>
+    </div>
+
+    <div class="nt-modal-body">
+      <div class="nt-section-title">1. Tender Header</div>
+      <div class="nt-grid-3">
+        <div class="form-group">
+          <label for="ntDept">Department Name *</label>
+          <input id="ntDept" list="ntDeptList" type="text" [(ngModel)]="form.departmentName" placeholder="Select or type department">
+          <datalist id="ntDeptList">
+            <option *ngFor="let d of departments" [value]="d.name"></option>
+          </datalist>
+        </div>
+        <div class="form-group">
+          <label for="ntTenderId">Tender ID *</label>
+          <input id="ntTenderId" type="text" [(ngModel)]="form.tenderId" placeholder="E.g. 125497">
+        </div>
+        <div class="form-group">
+          <label for="ntDateSub">Submission Date</label>
+          <input id="ntDateSub" type="date" [(ngModel)]="form.dateOfSub">
+        </div>
+        <div class="form-group">
+          <label for="ntNotice">Package / Notice No.</label>
+          <input id="ntNotice" type="text" [(ngModel)]="form.noticeNo" placeholder="E.g. SS/SOE/DEV/4338">
+        </div>
+        <div class="form-group">
+          <label for="ntRelated">Related To</label>
+          <input id="ntRelated" list="ntRelList" type="text" [(ngModel)]="form.relatedTo" placeholder="Select or type">
+          <datalist id="ntRelList">
+            <option *ngFor="let r of relatedTos" [value]="r.name"></option>
+          </datalist>
+        </div>
+        <div class="form-group">
+          <label for="ntRef">Reference Person</label>
+          <input id="ntRef" list="ntRefList" type="text" [(ngModel)]="form.refPerson" placeholder="Select or type">
+          <datalist id="ntRefList">
+            <option *ngFor="let r of refPersons" [value]="r.name"></option>
+          </datalist>
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-top: 10px;">
+        <label for="ntWork">Name of Work</label>
+        <textarea id="ntWork" rows="2" [(ngModel)]="form.nameOfWork" placeholder="Describe the tender work..."></textarea>
+      </div>
+
+      <div class="nt-section-title" style="margin-top: 18px;">2. TF, EMD &amp; Cost</div>
+      <!-- TF Row with DD in Favour of -->
+      <div class="nt-grid-3">
+        <div class="form-group">
+          <label for="ntTfNo">DD No. / Tender Fee Receipt</label>
+          <input id="ntTfNo" type="text" [(ngModel)]="form.tenderFeeNo" placeholder="E.g. 033612">
+        </div>
+        <div class="form-group">
+          <label for="ntTfAmt">Tender Fee Amt (₹)</label>
+          <input id="ntTfAmt" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="form.tenderFee" placeholder="E.g. 3,600.00">
+        </div>
+        <div class="form-group">
+          <label for="ntTfFavour">DD in Favour of (Name / Department Name)</label>
+          <input id="ntTfFavour" type="text" [(ngModel)]="form.tfDdInFavourOf" placeholder="E.g. Executive Engineer PWD">
+        </div>
+      </div>
+
+      <!-- EMD Row with DD in Favour of -->
+      <div class="nt-grid-3" style="margin-top: 10px;">
+        <div class="form-group">
+          <label for="ntEmdNo">EMD FDR / Transaction No.</label>
+          <input id="ntEmdNo" type="text" [(ngModel)]="form.emdNo" placeholder="E.g. FDR No / NA">
+        </div>
+        <div class="form-group">
+          <label for="ntEmdAmt">EMD Amt (₹)</label>
+          <input id="ntEmdAmt" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="form.emdAmt" placeholder="E.g. 1,00,000.00">
+        </div>
+        <div class="form-group">
+          <label for="ntEmdFavour">DD in Favour of (Name / Department Name)</label>
+          <input id="ntEmdFavour" type="text" [(ngModel)]="form.emdDdInFavourOf" placeholder="E.g. Executive Engineer PWD">
+        </div>
+      </div>
+
+      <!-- EMD Status & Dates -->
+      <div class="nt-grid-3" style="margin-top: 10px;">
+        <div class="form-group">
+          <label for="ntEmdStatus">EMD Status</label>
+          <select id="ntEmdStatus" [(ngModel)]="form.emdStatus" (change)="onEmdStatusChange()">
+            <option *ngFor="let st of emdStatusOptions" [value]="st">{{ st }}</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="ntEmdValDate">EMD Validity Date</label>
+          <input id="ntEmdValDate" type="date" [(ngModel)]="form.emdValidityDate" [disabled]="form.emdStatus === 'NA'">
+        </div>
+        <div class="form-group">
+          <label for="ntEmdRelDate">EMD Release Date {{ form.emdStatus === 'Released' ? '*' : '' }}</label>
+          <input id="ntEmdRelDate" type="date" [(ngModel)]="form.emdReleaseDate" [disabled]="form.emdStatus !== 'Released'">
+        </div>
+      </div>
+
+      <!-- Costs -->
+      <div class="nt-grid-3" style="margin-top: 10px;">
+        <div class="form-group">
+          <label for="ntEstCost">Estimated Tender Cost (₹)</label>
+          <input id="ntEstCost" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="form.estimatedTenderCost" (ngModelChange)="onCostChange()">
+        </div>
+        <div class="form-group">
+          <label for="ntTedCost">Tendered / Quoted Cost (₹)</label>
+          <input id="ntTedCost" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="form.tenderedCost" (ngModelChange)="onCostChange()">
+        </div>
+        <div class="form-group">
+          <label for="ntPct">Above / Below % (+/-)</label>
+          <input id="ntPct" type="number" step="0.01" [(ngModel)]="form.aboveBelowPercentage" (ngModelChange)="onPctChange()">
+        </div>
+      </div>
+
+      <div class="nt-section-title" style="margin-top: 18px;">3. Tender Result</div>
+      <div class="nt-grid-3">
+        <div class="form-group">
+          <label for="ntResult">Tender Result</label>
+          <select id="ntResult" [(ngModel)]="form.tenderResult" (change)="onResultChange()" [disabled]="!!form.awardedProjectId">
+            <option *ngFor="let opt of resultOptions" [value]="opt">{{ opt }}</option>
+          </select>
+        </div>
+        <div class="form-group" *ngIf="form.tenderResult === 'Not Awarded'">
+          <label for="ntPos">Our Position</label>
+          <select id="ntPos" [(ngModel)]="form.ourPosition">
+            <option value="">Select Position</option>
+            <option *ngFor="let p of positionOptions" [value]="p">{{ p }}</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="ntRemarks">Remarks</label>
+          <input id="ntRemarks" type="text" [(ngModel)]="form.remarks" placeholder="Optional notes">
+        </div>
+      </div>
+      <div *ngIf="form.tenderResult === 'Awarded' && !form.awardedProjectId" class="nt-info-note">
+        🏆 Saving with status <strong>Awarded</strong> will automatically copy all details into <strong>Projects</strong> while keeping this tender in the Award % count.
+      </div>
+    </div>
+
+    <div class="nt-modal-ftr">
+      <button type="button" class="btn btn-secondary" (click)="closeModal()">Cancel</button>
+      <button type="button" class="btn btn-primary" (click)="saveTender()" [disabled]="isSaving">
+        {{ isSaving ? 'Saving...' : (isEditMode ? 'Update Tender' : 'Save Tender') }}
+      </button>
+    </div>
+  </div>
+</div>

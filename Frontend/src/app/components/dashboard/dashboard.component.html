@@ -76,7 +76,16 @@
         <div class="sitepro-alert-msg">{{ a.msg }}</div>
         <div class="sitepro-alert-sub">{{ a.project }}</div>
       </div>
-      <div *ngIf="siteproAlerts.length === 0" class="sitepro-empty-state">
+      <div *ngFor="let la of liabilityAlerts" class="sitepro-alert-item"
+        [style.borderLeft]="'3px solid ' + (la.alertLevel === 'OVERDUE' ? '#ef4444' : (la.alertLevel === 'DUE' ? '#f59e0b' : '#3b82f6'))">
+        <div class="sitepro-alert-msg">
+          {{ la.depositType === 'SD' ? 'SD' : 'RM' }} · {{ getAlertLabel(la.alertLevel) }}
+        </div>
+        <div class="sitepro-alert-sub">
+          {{ la.projectName }} · ₹{{ la.amount | number:'1.0-0' }} · End: {{ la.liabilityEndDate | date:'dd MMM yyyy' }}
+        </div>
+      </div>
+      <div *ngIf="siteproAlerts.length === 0 && liabilityAlerts.length === 0" class="sitepro-empty-state">
         No active alerts 🎉
       </div>
     </div>

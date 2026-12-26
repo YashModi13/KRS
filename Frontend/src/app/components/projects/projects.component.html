@@ -471,14 +471,23 @@
 
     <!-- KPI Summary Grid Cards -->
     <div class="sitepro-kpi-grid">
-      <!-- Card 1: Tender & Contract Value -->
+      <!-- Card 1: Tender Amount + Additional Amount + Total EST Amount -->
       <div class="sitepro-kpi-card">
-        <div class="sitepro-kpi-lbl">Awarded Tender Value</div>
+        <div class="sitepro-kpi-lbl">Total EST Amount (Incl. Approvals)</div>
         <div class="sitepro-kpi-val" style="color: #2563eb;">
-          ₹{{(selectedProject.tenderedCost || selectedProject.estimatedTenderCost || 0) | number:'1.0-0'}}
+          ₹{{ getProjectTotalEstAmount(selectedProject) | number:'1.0-0' }}
         </div>
-        <div
-          style="font-size: 12px; display: flex; justify-content: space-between; align-items: center; margin-top: 8px;">
+        <div style="font-size: 11.5px; color: var(--muted); margin-top: 6px; display: flex; flex-direction: column; gap: 3px;">
+          <div style="display: flex; justify-content: space-between;">
+            <span>Tender Amount:</span>
+            <strong style="color: var(--text);">₹{{ getProjectTenderAmount(selectedProject) | number:'1.0-0' }}</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between;">
+            <span>Additional Amount (Manjuri):</span>
+            <strong style="color: #16a34a;">+ ₹{{ getProjectAdditionalAmount(selectedProject) | number:'1.0-0' }}</strong>
+          </div>
+        </div>
+        <div style="font-size: 11.5px; display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--border);">
           <span style="color: var(--muted);">Est: ₹{{selectedProject.estimatedTenderCost | number:'1.0-0'}}</span>
           <span class="variance-pill" [ngClass]="getVariance(selectedProject).cls"
             [title]="getVariance(selectedProject).tip">
@@ -535,7 +544,14 @@
         </div>
         <div style="display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap;">
           <span class="sitepro-badge sitepro-badge-amber">SD: {{selectedProject.sdReturnStatus || 'Pending'}}</span>
-          <span class="sitepro-badge sitepro-badge-blue">EMD: {{selectedProject.emdReturnStatus || 'Pending'}}</span>
+          <span class="sitepro-badge sitepro-badge-blue">EMD: {{selectedProject.emdStatus || selectedProject.emdReturnStatus || 'Pending'}}</span>
+          <span class="sitepro-badge" [ngClass]="selectedProject.withheldStatus === 'Released' ? 'sitepro-badge-green' : 'sitepro-badge-amber'">
+            Withheld: {{selectedProject.withheldStatus || 'Not Released'}}
+          </span>
+        </div>
+        <div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--border); font-size: 11.5px;">
+          <div><strong>Liability End:</strong> {{ getLiabilityInfo(selectedProject).displayEndDate }}</div>
+          <div style="color: #2563eb; font-weight: 700;">{{ getLiabilityInfo(selectedProject).remainingText }}</div>
         </div>
       </div>
     </div>
@@ -568,11 +584,22 @@
           <div class="detail-item"><strong>Related To:</strong> {{selectedProject.relatedTo || 'N/A'}}</div>
           <div class="detail-item"><strong>Reference Person:</strong> {{selectedProject.refPerson || 'N/A'}}</div>
           <div class="detail-item"><strong>Tender Fee:</strong> ₹{{selectedProject.tenderFee ?
-            (selectedProject.tenderFee | number) : 'N/A'}} (Fee No: {{selectedProject.tenderFeeNo || 'N/A'}})</div>
+            (selectedProject.tenderFee | number) : 'N/A'}} (Fee No: {{selectedProject.tenderFeeNo || 'N/A'}})<span *ngIf="selectedProject.tfDdInFavourOf"> · DD in favour of: <em>{{selectedProject.tfDdInFavourOf}}</em></span></div>
           <div class="detail-item"><strong>EMD Amount:</strong> ₹{{selectedProject.emdAmt ? (selectedProject.emdAmt |
-            number) : 'N/A'}} (EMD No: {{selectedProject.emdNo || 'N/A'}})</div>
-          <div class="detail-item"><strong>EMD Return Status:</strong> <span
-              class="badge badge-green">{{selectedProject.emdReturnStatus || 'N/A'}}</span></div>
+            number) : 'N/A'}} (EMD No: {{selectedProject.emdNo || 'N/A'}})<span *ngIf="selectedProject.emdDdInFavourOf"> · DD in favour of: <em>{{selectedProject.emdDdInFavourOf}}</em></span></div>
+          <div class="detail-item">
+            <strong>EMD Status:</strong>
+            <span class="badge badge-green">{{selectedProject.emdStatus || selectedProject.emdReturnStatus || 'Pending'}}</span>
+            <span *ngIf="selectedProject.emdValidityDate"> · Valid Till: {{selectedProject.emdValidityDate | date:'dd MMM yyyy'}}</span>
+            <span *ngIf="selectedProject.emdReleaseDate"> · Released: {{selectedProject.emdReleaseDate | date:'dd MMM yyyy'}}</span>
+          </div>
+          <div class="detail-item">
+            <strong>Withheld Status:</strong>
+            <span class="badge" [ngClass]="selectedProject.withheldStatus === 'Released' ? 'badge-completed' : 'badge-running'">
+              {{selectedProject.withheldStatus || 'Not Released'}}
+            </span>
+            <span *ngIf="selectedProject.withheldReleaseDate"> · Released: {{selectedProject.withheldReleaseDate | date:'dd MMM yyyy'}}</span>
+          </div>
         </div>
       </div>
 
@@ -790,7 +817,65 @@
   <!-- TAB 4: APPROVALS & MANJURI -->
   <div *ngIf="activeTab === 'approvals'">
     <div class="card">
-      <div class="card-hdr">📋 Approvals, Manjuri & Time Extension Sanctions</div>
+      <div class="card-hdr" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <span>📋 Approvals, Manjuri &amp; Additional Amounts</span>
+          <span class="sitepro-badge sitepro-badge-blue">Tender: ₹{{ getProjectTenderAmount(selectedProject) | number:'1.0-0' }}</span>
+          <span class="sitepro-badge sitepro-badge-green">Additional: +₹{{ getProjectAdditionalAmount(selectedProject) | number:'1.0-0' }}</span>
+          <span class="sitepro-badge sitepro-badge-amber">Total EST: ₹{{ getProjectTotalEstAmount(selectedProject) | number:'1.0-0' }}</span>
+        </div>
+        <button *ngIf="permissionService.can(APPROVALS_PAGE, ACTION.CREATE) || permissionService.can(PAGE_KEY, ACTION.EDIT)"
+          type="button" class="btn btn-primary btn-sm" (click)="openAddApprovalForm()" style="font-size: 12px; padding: 6px 14px;">
+          + Add Additional Amount
+        </button>
+      </div>
+
+      <!-- Inline Add/Edit Approval Form -->
+      <div *ngIf="showApprovalForm" style="padding: 16px 20px; background: var(--bg); border-bottom: 1px solid var(--border);">
+        <div class="grid grid-3" style="gap: 12px;">
+          <div class="form-group" style="margin: 0;">
+            <label for="appType">Approval Type</label>
+            <select id="appType" [(ngModel)]="approvalForm.approvalType">
+              <option *ngFor="let opt of approvalTypeOptions" [value]="opt">{{ opt }}</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin: 0;">
+            <label for="appNum">Approval Ref No.</label>
+            <input id="appNum" type="text" [(ngModel)]="approvalForm.approvalNumber" placeholder="E.g. MNJ/2026/01">
+          </div>
+          <div class="form-group" style="margin: 0;">
+            <label for="appDate">Approval Date</label>
+            <input id="appDate" type="date" [(ngModel)]="approvalForm.approvalDate">
+          </div>
+          <div class="form-group" style="margin: 0;">
+            <label for="appAmount">Additional / Sanctioned Amount (₹)</label>
+            <input id="appAmount" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="approvalForm.amount" placeholder="0.00">
+          </div>
+          <div class="form-group" style="margin: 0;">
+            <label for="appExtDate">Time Extension Date (Optional)</label>
+            <input id="appExtDate" type="date" [(ngModel)]="approvalForm.timeLimitExtensionDate">
+          </div>
+          <div class="form-group" style="margin: 0;">
+            <label for="appStatus">Status</label>
+            <select id="appStatus" [(ngModel)]="approvalForm.status">
+              <option value="Approved">Approved</option>
+              <option value="Pending">Pending</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group" style="margin-top: 10px;">
+          <label for="appDesc">Description / Reason</label>
+          <input id="appDesc" type="text" [(ngModel)]="approvalForm.description" placeholder="Reason for extra work / additional amount">
+        </div>
+        <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 12px;">
+          <button type="button" class="btn btn-secondary btn-sm" (click)="cancelApprovalForm()">Cancel</button>
+          <button type="button" class="btn btn-primary btn-sm" [disabled]="isSavingApproval" (click)="saveApprovalEntry()">
+            {{ isSavingApproval ? 'Saving...' : (editingApprovalId ? 'Update Entry' : 'Save Entry') }}
+          </button>
+        </div>
+      </div>
+
       <div class="card-body" style="padding: 0;">
         <table class="data-table" style="width: 100%; border-collapse: collapse;">
           <thead>
@@ -801,11 +886,12 @@
               <th>Extended Date</th>
               <th>Description / Reason</th>
               <th>Status</th>
+              <th class="text-center" *ngIf="permissionService.can(APPROVALS_PAGE, ACTION.EDIT) || permissionService.can(PAGE_KEY, ACTION.EDIT)">Actions</th>
             </tr>
           </thead>
           <tbody>
             <tr *ngFor="let app of selectedProject.approvals">
-              <td style="padding: 12px 16px; font-weight: 700;">{{app.approvalType || 'Time Extension'}}</td>
+              <td style="padding: 12px 16px; font-weight: 700;">{{app.approvalType || 'Additional Amount'}}</td>
               <td>{{app.approvalNumber || '-'}} ({{app.approvalDate ? (app.approvalDate | date:'dd MMM yyyy') : 'N/A'}})
               </td>
               <td style="font-weight: 600;">₹{{app.amount ? (app.amount | number) : '0'}}</td>
@@ -813,9 +899,15 @@
                 date:'dd MMM yyyy') : 'N/A'}}</td>
               <td>{{app.description || '-'}}</td>
               <td><span class="badge badge-green">{{app.status || 'Approved'}}</span></td>
+              <td class="text-center" *ngIf="permissionService.can(APPROVALS_PAGE, ACTION.EDIT) || permissionService.can(PAGE_KEY, ACTION.EDIT)">
+                <div style="display: inline-flex; gap: 6px;">
+                  <button type="button" class="btn-icon edit" title="Edit Approval" (click)="openEditApprovalForm(app)">✏️</button>
+                  <button type="button" class="btn-icon del" title="Delete Approval" (click)="deleteApprovalEntry(app)">🗑️</button>
+                </div>
+              </td>
             </tr>
             <tr *ngIf="!selectedProject.approvals || selectedProject.approvals.length === 0">
-              <td colspan="6" style="text-align: center; color: var(--muted); padding: 30px;">No extension or extra work
+              <td colspan="7" style="text-align: center; color: var(--muted); padding: 30px;">No extension or extra work
                 approvals recorded for this project yet.</td>
             </tr>
           </tbody>
@@ -1217,26 +1309,54 @@
         <span>Step 2: Tender TF, EMD & Costs</span>
       </div>
       
-      <div class="grid grid-2">
-        <div class="grid grid-2">
-          <div class="form-group">
-            <label for="projTenderFeeNo">DD NO. / Tender Fee Receipt</label>
-            <input id="projTenderFeeNo" type="text" [(ngModel)]="projectData.tenderFeeNo" placeholder="E.g. 033612">
-          </div>
-          <div class="form-group">
-            <label for="projTenderFee">Tender Fee Amt (in Rs.)</label>
-            <input id="projTenderFee" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.tenderFee" placeholder="E.g. 3,600.00">
-          </div>
+      <!-- TF Row with DD in Favour of -->
+      <div class="grid grid-3" style="gap: 14px;">
+        <div class="form-group">
+          <label for="projTenderFeeNo">DD NO. / Tender Fee Receipt</label>
+          <input id="projTenderFeeNo" type="text" [(ngModel)]="projectData.tenderFeeNo" placeholder="E.g. 033612">
         </div>
-        <div class="grid grid-2">
-          <div class="form-group">
-            <label for="projEmdNo">EMD FDR / Transaction No.</label>
-            <input id="projEmdNo" type="text" [(ngModel)]="projectData.emdNo" placeholder="E.g. NA / FDR No">
-          </div>
-          <div class="form-group">
-            <label for="projEmdAmt">EMD Amt (in Rs.)</label>
-            <input id="projEmdAmt" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.emdAmt" placeholder="E.g. 1,00,000.00">
-          </div>
+        <div class="form-group">
+          <label for="projTenderFee">Tender Fee Amt (in Rs.)</label>
+          <input id="projTenderFee" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.tenderFee" placeholder="E.g. 3,600.00">
+        </div>
+        <div class="form-group">
+          <label for="projTfDdInFavour">DD in Favour of (Name / Department Name)</label>
+          <input id="projTfDdInFavour" type="text" [(ngModel)]="projectData.tfDdInFavourOf" placeholder="E.g. Executive Engineer PWD">
+        </div>
+      </div>
+
+      <!-- EMD Row with DD in Favour of -->
+      <div class="grid grid-3" style="gap: 14px; margin-top: 14px;">
+        <div class="form-group">
+          <label for="projEmdNo">EMD FDR / Transaction No.</label>
+          <input id="projEmdNo" type="text" [(ngModel)]="projectData.emdNo" placeholder="E.g. NA / FDR No">
+        </div>
+        <div class="form-group">
+          <label for="projEmdAmt">EMD Amt (in Rs.)</label>
+          <input id="projEmdAmt" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.emdAmt" placeholder="E.g. 1,00,000.00">
+        </div>
+        <div class="form-group">
+          <label for="projEmdDdInFavour">DD in Favour of (Name / Department Name)</label>
+          <input id="projEmdDdInFavour" type="text" [(ngModel)]="projectData.emdDdInFavourOf" placeholder="E.g. Executive Engineer PWD">
+        </div>
+      </div>
+
+      <!-- EMD Status & Validity / Release Dates -->
+      <div class="grid grid-3" style="gap: 14px; margin-top: 14px;">
+        <div class="form-group">
+          <label for="projEmdStatus">EMD Status</label>
+          <select id="projEmdStatus" [(ngModel)]="projectData.emdStatus" (change)="onProjectEmdStatusChange()"
+            style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--white); color: var(--text);">
+            <option *ngFor="let st of emdStatusOptions" [value]="st">{{ st }}</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="projEmdValidityDate">EMD Validity Date</label>
+          <input id="projEmdValidityDate" type="date" [(ngModel)]="projectData.emdValidityDate" [disabled]="projectData.emdStatus === 'NA'">
+        </div>
+        <div class="form-group">
+          <label for="projEmdReleaseDate">EMD Release Date {{ projectData.emdStatus === 'Released' ? '*' : '' }}</label>
+          <input id="projEmdReleaseDate" type="date" [(ngModel)]="projectData.emdReleaseDate" [disabled]="projectData.emdStatus !== 'Released'">
         </div>
       </div>
 
@@ -1642,9 +1762,42 @@
 
       <div class="grid grid-3" style="margin-top: 15px;">
         <div class="form-group">
-          <label for="projEmdReturnStatus">EMD Return Status</label>
-          <input id="projEmdReturnStatus" type="text" [(ngModel)]="projectData.emdReturnStatus" placeholder="E.g. EMD Forfeited by Dept / Pending">
+          <label for="projLiabilityYears">Liability Period (Years)</label>
+          <input id="projLiabilityYears" type="number" step="0.5" min="0" [(ngModel)]="projectData.liabilityPeriodYears" placeholder="E.g. 3 or 4">
         </div>
+        <div class="form-group">
+          <label>Liability End Date (Auto)</label>
+          <div style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); font-weight: 700; color: var(--text);">
+            {{ getLiabilityInfo(projectData).displayEndDate }}
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Liability Time Remaining</label>
+          <div style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: rgba(37,99,235,0.08); font-weight: 700; color: #1d4ed8;">
+            {{ getLiabilityInfo(projectData).remainingText }}
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-3" style="margin-top: 15px;">
+        <div class="form-group">
+          <label for="projWithheldStatus">Withheld Status (After Final Bill)</label>
+          <select id="projWithheldStatus" [(ngModel)]="projectData.withheldStatus" (change)="onProjectWithheldStatusChange()"
+            style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--white); color: var(--text);">
+            <option *ngFor="let st of withheldStatusOptions" [value]="st">{{ st }}</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="projWithheldReleaseDate">Withheld Release Date {{ projectData.withheldStatus === 'Released' ? '*' : '' }}</label>
+          <input id="projWithheldReleaseDate" type="date" [(ngModel)]="projectData.withheldReleaseDate" [disabled]="projectData.withheldStatus !== 'Released'">
+        </div>
+        <div class="form-group">
+          <label for="projEmdReturnStatus">EMD Return Note</label>
+          <input id="projEmdReturnStatus" type="text" [(ngModel)]="projectData.emdReturnStatus" placeholder="Auto-synced with EMD Status">
+        </div>
+      </div>
+
+      <div class="grid grid-2" style="margin-top: 15px;">
         <div class="form-group">
           <label for="projSdReturnStatus">SD Return Status</label>
           <input id="projSdReturnStatus" type="text" [(ngModel)]="projectData.sdReturnStatus" placeholder="E.g. Return / Pending">

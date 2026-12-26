@@ -166,13 +166,19 @@
           </a>
         </ng-container>
 
-        <ng-container *ngIf="permissionService.canViewAny([PAGE.PROJECTS, PAGE.RA_BILLS, PAGE.APPROVALS, PAGE.TIME_EXTENSIONS])">
+        <ng-container *ngIf="permissionService.canViewAny([PAGE.NEW_TENDERS, PAGE.PROJECTS, PAGE.RA_BILLS, PAGE.DEPOSITS, PAGE.APPROVALS, PAGE.TIME_EXTENSIONS])">
           <div class="nav-section">Projects</div>
+          <a *ngIf="permissionService.canViewPage(PAGE.NEW_TENDERS)" routerLink="/new-tenders" routerLinkActive="active" class="nav-item" title="New Tender">
+            <span class="nav-icon">📝</span> <span class="nav-text">New Tender</span>
+          </a>
           <a *ngIf="permissionService.canViewPage(PAGE.PROJECTS)" routerLink="/projects" routerLinkActive="active" class="nav-item" title="Projects">
             <span class="nav-icon">🏗</span> <span class="nav-text">Projects</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.RA_BILLS)" routerLink="/ra-bills" routerLinkActive="active" class="nav-item" title="RA Bills">
             <span class="nav-icon">💰</span> <span class="nav-text">RA Bills</span>
+          </a>
+          <a *ngIf="permissionService.canViewPage(PAGE.DEPOSITS)" routerLink="/deposits" routerLinkActive="active" class="nav-item" title="Deposits">
+            <span class="nav-icon">🏦</span> <span class="nav-text">Deposits</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.APPROVALS)" routerLink="/approvals" routerLinkActive="active" class="nav-item" title="Approvals">
             <span class="nav-icon">✅</span> <span class="nav-text">Approvals</span><span class="nav-badge">0</span>

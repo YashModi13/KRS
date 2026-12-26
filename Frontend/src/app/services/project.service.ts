@@ -94,6 +94,8 @@ export interface RaBill {
   sgstTdsRate?: number;
   withheldAmount?: number;
   withheldRelease?: number;
+  withheldStatus?: string;
+  withheldReleaseDate?: string;
   liquidityDamage?: number;
   netPayment?: number;
   invoiceSubmitted?: boolean;
@@ -134,9 +136,17 @@ export interface Project {
   relatedTo?: string;
   tenderFee?: number;
   tenderFeeNo?: string;
+  tfDdInFavourOf?: string;
   ddNo?: string;
   emdAmt?: number;
   emdNo?: string;
+  emdDdInFavourOf?: string;
+  emdStatus?: string;
+  emdValidityDate?: string;
+  emdReleaseDate?: string;
+  liabilityPeriodYears?: number;
+  withheldStatus?: string;
+  withheldReleaseDate?: string;
   estimatedTenderCost?: number;
   tenderedCost?: number;
   aboveBelowPercentage?: number;
@@ -226,6 +236,22 @@ export class ProjectService {
 
   updateProject(id: number, project: Project): Observable<Project> {
     return this.krsService.put<Project>(`${RestUrl.PROJECTS}/${id}`, project);
+  }
+
+  getProjectApprovals(projectId: number): Observable<{ approvals: Approval[]; tenderAmount: number; additionalAmount: number; totalEstAmount: number }> {
+    return this.krsService.get(RestUrl.PROJECT_APPROVALS(projectId));
+  }
+
+  createApproval(projectId: number, approval: Approval): Observable<{ approvals: Approval[]; tenderAmount: number; additionalAmount: number; totalEstAmount: number }> {
+    return this.krsService.post(RestUrl.PROJECT_APPROVALS(projectId), approval, 'Approval / Additional Amount added successfully!');
+  }
+
+  updateApproval(id: number, approval: Approval): Observable<{ approvals: Approval[]; tenderAmount: number; additionalAmount: number; totalEstAmount: number }> {
+    return this.krsService.put(RestUrl.APPROVAL_DETAIL(id), approval, 'Approval entry updated successfully!');
+  }
+
+  deleteApproval(id: number): Observable<{ approvals: Approval[]; tenderAmount: number; additionalAmount: number; totalEstAmount: number }> {
+    return this.krsService.delete(RestUrl.APPROVAL_DETAIL(id), 'Approval entry deleted successfully!');
   }
 
   deleteProject(id: number): Observable<void> {

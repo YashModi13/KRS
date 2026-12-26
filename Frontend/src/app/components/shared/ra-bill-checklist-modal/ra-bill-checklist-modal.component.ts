@@ -59,6 +59,13 @@ export class RaBillChecklistModalComponent implements OnChanges {
   };
 
   readonly statusOptions = ['Submitted', 'Pre-Audit Pending', 'Passed', 'Paid', 'Hold'];
+  readonly withheldStatusOptions = Constants.TENDERS_DEPOSITS.WITHHELD_STATUS_OPTIONS;
+
+  onWithheldStatusChange(): void {
+    if (this.form.withheldStatus !== 'Released') {
+      this.form.withheldReleaseDate = undefined;
+    }
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if ((changes['visible'] || changes['bill'] || changes['project'] || changes['mode']) && this.visible) {
@@ -146,6 +153,7 @@ export class RaBillChecklistModalComponent implements OnChanges {
     }
 
     this.ensureDefaultRateValues();
+    this.form.withheldStatus = this.form.withheldStatus || 'Not Released';
     if (this.form.isFinalBill) {
       this.form.withheldAmount = 0;
     }
@@ -497,6 +505,10 @@ export class RaBillChecklistModalComponent implements OnChanges {
     }
     if (this.validationErrorMessage) {
       this.toastService.error(this.validationErrorMessage);
+      return;
+    }
+    if (this.form.withheldStatus === 'Released' && !this.form.withheldReleaseDate) {
+      this.toastService.error(Constants.TENDERS_DEPOSITS.WITHHELD_RELEASE_DATE_REQUIRED_MSG);
       return;
     }
 

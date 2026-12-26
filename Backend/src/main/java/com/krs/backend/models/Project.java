@@ -92,6 +92,9 @@ public class Project {
     @Column(name = "tender_fee_no", length = 2000)
     private String tenderFeeNo;
 
+    @Column(name = "tf_dd_in_favour_of", columnDefinition = "TEXT")
+    private String tfDdInFavourOf;
+
     @Column(name = "dd_no")
     private String ddNo;
 
@@ -100,6 +103,27 @@ public class Project {
 
     @Column(name = "emd_no", length = 2000)
     private String emdNo;
+
+    @Column(name = "emd_dd_in_favour_of", columnDefinition = "TEXT")
+    private String emdDdInFavourOf;
+
+    @Column(name = "emd_status", length = 30)
+    private String emdStatus;
+
+    @Column(name = "emd_validity_date")
+    private LocalDate emdValidityDate;
+
+    @Column(name = "emd_release_date")
+    private LocalDate emdReleaseDate;
+
+    @Column(name = "liability_period_years", precision = 6, scale = 2)
+    private BigDecimal liabilityPeriodYears;
+
+    @Column(name = "withheld_status", length = 30)
+    private String withheldStatus;
+
+    @Column(name = "withheld_release_date")
+    private LocalDate withheldReleaseDate;
 
     @Column(name = "estimated_tender_cost")
     private BigDecimal estimatedTenderCost;

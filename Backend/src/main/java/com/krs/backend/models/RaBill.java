@@ -128,6 +128,12 @@ public class RaBill {
     @Column(name = "withheld_release")
     private BigDecimal withheldRelease;
 
+    @Column(name = "withheld_status", length = 30)
+    private String withheldStatus;
+
+    @Column(name = "withheld_release_date")
+    private LocalDate withheldReleaseDate;
+
     @Column(name = "liquidity_damage")
     private BigDecimal liquidityDamage;
 

@@ -77,6 +77,7 @@ public class ProjectController {
     private final com.krs.backend.services.DepartmentMasterService departmentMasterService;
     private final com.krs.backend.services.RelatedToMasterService relatedToMasterService;
     private final com.krs.backend.services.RefPersonMasterService refPersonMasterService;
+    private final com.krs.backend.services.DepositService depositService;
 
     @org.springframework.beans.factory.annotation.Value("${app.dashboard.max-time-limit-days:90}")
     private int maxTimeLimitDays;
@@ -102,13 +103,20 @@ public class ProjectController {
     @org.springframework.beans.factory.annotation.Value("${app.messages.validation.location-start-date-before-wo:Site Start Date cannot be earlier than the project Work Order Date (%s).}")
     private String locationStartDateBeforeWoMsg;
 
+    @org.springframework.beans.factory.annotation.Value("${app.messages.validation.emd-release-date-required:EMD Release Date is required when EMD Status is Released.}")
+    private String emdReleaseDateRequiredMsg;
+
+    @org.springframework.beans.factory.annotation.Value("${app.messages.validation.withheld-release-date-required:Withheld Release Date is required when Withheld Status is Released.}")
+    private String withheldReleaseDateRequiredMsg;
+
     public ProjectController(ProjectRepository projectRepository,
                              EntityManager entityManager,
                              ProjectExcelService projectExcelService,
                              SystemErrorLogService systemErrorLogService,
                              com.krs.backend.services.DepartmentMasterService departmentMasterService,
                              com.krs.backend.services.RelatedToMasterService relatedToMasterService,
-                             com.krs.backend.services.RefPersonMasterService refPersonMasterService) {
+                             com.krs.backend.services.RefPersonMasterService refPersonMasterService,
+                             com.krs.backend.services.DepositService depositService) {
         this.projectRepository = projectRepository;
         this.entityManager = entityManager;
         this.projectExcelService = projectExcelService;
@@ -116,6 +124,7 @@ public class ProjectController {
         this.departmentMasterService = departmentMasterService;
         this.relatedToMasterService = relatedToMasterService;
         this.refPersonMasterService = refPersonMasterService;
+        this.depositService = depositService;
     }
 
     /**
@@ -687,6 +696,37 @@ public class ProjectController {
                 "message", tenderIdRequiredMsg
             ));
         }
+        String emdStatus = project.getEmdStatus() != null ? project.getEmdStatus().trim() : "Pending";
+        if ("NA".equalsIgnoreCase(emdStatus)) {
+            project.setEmdStatus("NA");
+            project.setEmdValidityDate(null);
+            project.setEmdReleaseDate(null);
+        } else if ("Released".equalsIgnoreCase(emdStatus)) {
+            if (project.getEmdReleaseDate() == null) {
+                return ResponseEntity.badRequest().body(Map.of(
+                    "error", "EmdReleaseDateRequired",
+                    "message", emdReleaseDateRequiredMsg
+                ));
+            }
+            project.setEmdStatus("Released");
+            project.setEmdReturnStatus("Released");
+        } else {
+            project.setEmdStatus("Pending");
+            project.setEmdReleaseDate(null);
+        }
+        String withheldStatus = project.getWithheldStatus() != null ? project.getWithheldStatus().trim() : "Not Released";
+        if ("Released".equalsIgnoreCase(withheldStatus)) {
+            if (project.getWithheldReleaseDate() == null) {
+                return ResponseEntity.badRequest().body(Map.of(
+                    "error", "WithheldReleaseDateRequired",
+                    "message", withheldReleaseDateRequiredMsg
+                ));
+            }
+            project.setWithheldStatus("Released");
+        } else {
+            project.setWithheldStatus("Not Released");
+            project.setWithheldReleaseDate(null);
+        }
         return null;
     }
 
@@ -721,6 +761,7 @@ public class ProjectController {
             }
         }
         Project savedProject = projectRepository.save(project);
+        depositService.syncFromProject(savedProject);
         initializeProjectAssociations(savedProject);
         return ResponseEntity.ok(savedProject);
     }
@@ -785,9 +826,17 @@ public class ProjectController {
             project.setRelatedTo(projectDetails.getRelatedTo());
             project.setTenderFee(projectDetails.getTenderFee());
             project.setTenderFeeNo(projectDetails.getTenderFeeNo());
+            project.setTfDdInFavourOf(projectDetails.getTfDdInFavourOf());
             project.setDdNo(projectDetails.getDdNo());
             project.setEmdAmt(projectDetails.getEmdAmt());
             project.setEmdNo(projectDetails.getEmdNo());
+            project.setEmdDdInFavourOf(projectDetails.getEmdDdInFavourOf());
+            project.setEmdStatus(projectDetails.getEmdStatus());
+            project.setEmdValidityDate(projectDetails.getEmdValidityDate());
+            project.setEmdReleaseDate(projectDetails.getEmdReleaseDate());
+            project.setLiabilityPeriodYears(projectDetails.getLiabilityPeriodYears());
+            project.setWithheldStatus(projectDetails.getWithheldStatus());
+            project.setWithheldReleaseDate(projectDetails.getWithheldReleaseDate());
             project.setEstimatedTenderCost(projectDetails.getEstimatedTenderCost());
             project.setTenderedCost(projectDetails.getTenderedCost());
             project.setAboveBelowPercentage(projectDetails.getAboveBelowPercentage());
@@ -817,6 +866,7 @@ public class ProjectController {
             updateProjectChildCollections(project, projectDetails);
             syncProjectDatesFromLocations(project);
             Project updated = projectRepository.save(project);
+            depositService.syncFromProject(updated);
             initializeProjectAssociations(updated);
             return ResponseEntity.ok((Object) updated);
         }).orElse(ResponseEntity.notFound().build());

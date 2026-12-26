@@ -80,8 +80,10 @@ export const Constants = {
   },
   PAGE_KEYS: {
     DASHBOARD: 'DASHBOARD',
+    NEW_TENDERS: 'NEW_TENDERS',
     PROJECTS: 'PROJECTS',
     RA_BILLS: 'RA_BILLS',
+    DEPOSITS: 'DEPOSITS',
     APPROVALS: 'APPROVALS',
     TIME_EXTENSIONS: 'TIME_EXTENSIONS',
     DAILY_TASKS: 'DAILY_TASKS',
@@ -109,8 +111,10 @@ export const Constants = {
     SUPER_ADMIN_NOTE: "SUPER_ADMIN retains full unrestricted access to every module and action.",
     PAGE_LABELS: {
       DASHBOARD: 'Dashboard',
+      NEW_TENDERS: 'New Tender',
       PROJECTS: 'Projects',
       RA_BILLS: 'RA Bills',
+      DEPOSITS: 'Deposits',
       APPROVALS: 'Approvals',
       TIME_EXTENSIONS: 'Time Extensions',
       DAILY_TASKS: 'Daily Tasks',
@@ -124,8 +128,10 @@ export const Constants = {
     } as Record<string, string>,
     PAGE_ICONS: {
       DASHBOARD: '📊',
+      NEW_TENDERS: '📝',
       PROJECTS: '🏗',
       RA_BILLS: '💰',
+      DEPOSITS: '🏦',
       APPROVALS: '✅',
       TIME_EXTENSIONS: '⏱',
       DAILY_TASKS: '📋',
@@ -139,7 +145,7 @@ export const Constants = {
     } as Record<string, string>,
     MODULE_SECTIONS: [
       { key: 'OVERVIEW', label: 'Overview', pages: ['DASHBOARD'] },
-      { key: 'PROJECTS', label: 'Projects & Billing', pages: ['PROJECTS', 'RA_BILLS', 'APPROVALS', 'TIME_EXTENSIONS'] },
+      { key: 'PROJECTS', label: 'Projects & Billing', pages: ['NEW_TENDERS', 'PROJECTS', 'RA_BILLS', 'DEPOSITS', 'APPROVALS', 'TIME_EXTENSIONS'] },
       { key: 'FIELD', label: 'Field Operations', pages: ['DAILY_TASKS'] },
       { key: 'FINANCE', label: 'Finance', pages: ['COMPLETION'] },
       { key: 'ADMIN', label: 'Admin, Audit & Settings', pages: ['USER_MANAGEMENT', 'ROLE_MANAGEMENT', 'MASTER_DATA', 'ERROR_LOGS', 'EMAIL_SETTINGS', 'SETTINGS'] }
@@ -147,8 +153,10 @@ export const Constants = {
     ACTION_ORDER: ['VIEW', 'CREATE', 'EDIT', 'DELETE', 'EXPORT', 'UPLOAD'] as const,
     ROUTE_BY_PAGE: [
       { page: 'DASHBOARD', route: '/dashboard' },
+      { page: 'NEW_TENDERS', route: '/new-tenders' },
       { page: 'PROJECTS', route: '/projects' },
       { page: 'RA_BILLS', route: '/ra-bills' },
+      { page: 'DEPOSITS', route: '/deposits' },
       { page: 'APPROVALS', route: '/approvals' },
       { page: 'TIME_EXTENSIONS', route: '/eot' },
       { page: 'DAILY_TASKS', route: '/daily-tasks' },
@@ -160,6 +168,36 @@ export const Constants = {
       { page: 'EMAIL_SETTINGS', route: '/admin/email-settings' },
       { page: 'SETTINGS', route: '/settings' }
     ]
+  },
+  TENDERS_DEPOSITS: {
+    EMD_STATUS_OPTIONS: ['Pending', 'Released', 'NA'] as const,
+    WITHHELD_STATUS_OPTIONS: ['Not Released', 'Released'] as const,
+    TENDER_RESULT_OPTIONS: ['Result Pending', 'Awarded', 'Not Awarded'] as const,
+    OUR_POSITION_OPTIONS: ['L-1', 'L-2', 'L-3', 'L-4', 'L-5', 'L-6', 'Other'] as const,
+    DEPOSIT_STATUS_OPTIONS: ['Pending', 'Received', 'Not Received'] as const,
+    DEPOSIT_TYPE_OPTIONS: [
+      { value: 'EMD', label: 'EMD' },
+      { value: 'RM', label: 'RM (Retention Money)' },
+      { value: 'SD', label: 'SD (Security Deposit)' },
+      { value: 'ADDITIONAL_SD', label: 'Additional SD' },
+      { value: 'WITHHELD', label: 'Withheld' }
+    ] as ReadonlyArray<{ value: string; label: string }>,
+    APPROVAL_TYPE_OPTIONS: [
+      'Additional Amount',
+      'Extra Work / Excess Amount',
+      'Price Escalation',
+      'Time Extension',
+      'Other'
+    ] as const,
+    ALERT_LABELS: {
+      OVERDUE: 'Overdue (>30d past end date)',
+      DUE: 'Due for Release',
+      UPCOMING_30: 'Due in ≤ 30 days',
+      UPCOMING_60: 'Due in ≤ 60 days'
+    } as Record<string, string>,
+    EMD_RELEASE_DATE_REQUIRED_MSG: 'EMD Release Date is required when EMD Status is Released.',
+    WITHHELD_RELEASE_DATE_REQUIRED_MSG: 'Withheld Release Date is required when Withheld Status is Released.',
+    DEPOSIT_RELEASE_DATE_REQUIRED_MSG: 'Date of Release is required when Status is Received.'
   },
   EMAIL_ADMIN: {
     DEFAULT_DAILY_LIMIT: 300,

@@ -98,6 +98,8 @@ All backend runtime and configurable values are defined in `Backend/src/main/res
 | `app.messages.validation.location-school-id-required` | — | Validation error when saving a sub-site without School ID |
 | `app.messages.validation.location-school-name-required` | — | Validation error when saving a sub-site without School Name |
 | `app.messages.validation.location-start-date-before-wo` | — | Validation error when sub-site Start Date is earlier than project Work Order Date (`%s` format) |
+| `app.messages.validation.emd-release-date-required` / `withheld-release-date-required` / `deposit-release-date-required` | — | Validation messages requiring release dates when EMD/Withheld is `Released` or Deposit is `Received` |
+| `app.messages.validation.tender-not-found` / `approval-not-found` / `tender-already-awarded` | — | Validation messages for `NewTenderController` and `ApprovalController` |
 | `file.upload-dir` | `FILE_UPLOAD_DIR` | Local project document upload directory (`uploads/documents`) |
 | `file.ra-bill-upload-dir` | — | Local RA bill copy upload directory (`uploads/ra-bills`, default in `RaBillService`) |
 | `aws.s3.enabled` / `endpoint` / `access-key` / `secret-key` / `region` / `bucket` | `AWS_S3_*`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Neon S3-compatible object storage |
@@ -143,6 +145,9 @@ Configured in `WebSecurityConfig`: `/api/auth/**`, `/api/test/**`, `/api/public/
 | `SystemErrorLogController` | `/api/admin/error-logs` | `GET /` (`ERROR_LOGS:VIEW`), `DELETE /` (`ERROR_LOGS:DELETE`) |
 | `EmailAdminController` | `/api/admin/email` | `GET /config`, `PUT /config`, `GET /quota`, `POST /test`, `GET /templates`, `POST /templates`, `PUT /templates/{id}`, `DELETE /templates/{id}`, `GET /logs` (`EMAIL_SETTINGS:*`, default `SUPER_ADMIN` only) |
 | `TenderController` | `/api/tenders` | `GET /` (`PROJECTS:VIEW`), `POST /` (`PROJECTS:CREATE`) |
+| `NewTenderController` | `/api/new-tenders` | `GET /` (`NEW_TENDERS:VIEW`, incl. Award % summary), `POST /` (`CREATE`), `PUT /{id}` (`EDIT`), `POST /{id}/award` (`EDIT`, promotes to `Projects`), `DELETE /{id}` (`DELETE`) |
+| `DepositController` | `/api/deposits` | `GET /` (`DEPOSITS:VIEW`, filters + totals + alerts), `GET /alerts` (`DEPOSITS`/`DASHBOARD`/`PROJECTS:VIEW`), `PUT /project/{projectId}` (`DEPOSITS:EDIT`, syncs back to `Project`) |
+| `ApprovalController` | `/api` | `GET /projects/{projectId}/approvals`, `POST /projects/{projectId}/approvals`, `PUT /approvals/{id}`, `DELETE /approvals/{id}` (returns `tenderAmount`, `additionalAmount`, `totalEstAmount`) |
 
 ### 3.3 Core Services
 
@@ -201,6 +206,7 @@ Liquibase runs automatically on backend startup from `Backend/src/main/resources
 - `v34`: Updated default Brevo sender email in `email_config` to `sbkrs007@gmail.com`.
 - `v35`: Upgraded `LOGIN_OTP` and `TEST_EMAIL` HTML templates with preheader text, email-safe responsive tables, framed application logo header, expiry pill, security tips box, and footer.
 - `v36`: Seeded RBAC `action_master` (6 actions: `VIEW`, `CREATE`, `EDIT`, `DELETE`, `EXPORT`, `UPLOAD`), `page_master` (13 active modules), `page_action_mapping`, and default `role_page_action_mapping` grants for `SUPER_ADMIN`, `ADMIN`, and `USER` (idempotent).
+- `v37`: Extended `projects` (`tf_dd_in_favour_of`, `emd_dd_in_favour_of`, `emd_status`, `emd_validity_date`, `emd_release_date`, `liability_period_years`, `withheld_status`, `withheld_release_date`) and `ra_bills` (`withheld_status`, `withheld_release_date`); created `new_tenders` (pre-award pipeline with `awarded_project_id`) and `project_deposits` (`EMD`, `RM`, `SD`, `ADDITIONAL_SD`, `WITHHELD` unique per project/type); seeded RBAC permissions for `NEW_TENDERS` (`/new-tenders`) and `DEPOSITS` (`/deposits`).
 
 ---
 
@@ -222,8 +228,10 @@ All authenticated routes use `authGuard` and `permissionGuard` (checking `data: 
 | --- | --- | --- |
 | `/login` | `LoginComponent` | (Public) |
 | `/dashboard` | `DashboardComponent` | Overview |
+| `/new-tenders` | `NewTendersComponent` | Projects |
 | `/projects` | `ProjectsComponent` | Projects |
 | `/ra-bills` | `RaBillsComponent` | Projects |
+| `/deposits` | `DepositsComponent` | Projects |
 | `/approvals` | `ApprovalsComponent` | Projects |
 | `/eot` | `EotComponent` | Projects |
 | `/daily-tasks` | `DailyTasksComponent` | Field |
@@ -319,6 +327,14 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
     - Fixed 2FA **6-digit OTP box CSS specificity & paste/type handling** in `login.component.{css,html,ts}` so `.form-group input` no longer overrides `padding: 0` or `border` (all 6 boxes now render crisply inside the card with full type, paste, overwrite, and autofill support).
     - Enforced **VIEW-only read-only UI** across all remaining pages (`settings`, `daily-tasks`, `master-data`, `approvals`, `eot`): disabled inputs/selects/checkboxes, added `👁 View Only` badges on Settings & Approvals, and hid unauthorized Create/Edit/Delete buttons.
     - Completed full **15-template RBAC UI audit**: gated Project Detail tabs/buttons (Sub-site add/edit/delete, hidden RA Bills tab without `RA_BILLS:VIEW`, RA bill submit/upload/edit/delete, Document upload/delete), `RaBillChecklistModalComponent` (`Edit Bill`, file upload/replace/remove), `EmailSettingsComponent` (`CREATE`/`EDIT`/`DELETE` + disabled config inputs), `DashboardComponent` (`All Tasks` link + fixed `RouterLink` import), and hid empty `Actions` column on `MasterDataComponent`.
+  - Implemented **26-12-2026 Feature Release (all 7 requirements)**:
+    - **Req 1 (Approvals/Manjuri Additional Amounts → Executive Dashboard):** Added `ApprovalController` CRUD (`/api/projects/{projectId}/approvals`, `/api/approvals/{id}`), inline Add/Edit/Delete form in Project Detail Approvals tab, and live **Tender Amount**, **Additional Amount**, and **Total EST Amount** (`Tender + Additional`) on Executive Dashboard Overview.
+    - **Req 2 (Withheld Status & Release Date after Final Bill):** Added `withheldStatus` (`Not Released` / `Released`) & `withheldReleaseDate` (required when `Released`) on `Project`, `RaBill`, `RaBillChecklistModalComponent`, and Project Step 5 / Overview.
+    - **Req 3 & 4 (DD in Favour of + EMD Status & Dates):** Added `tfDdInFavourOf` & `emdDdInFavourOf` on both TF and EMD rows, plus `emdStatus` (`Pending` / `Released` / `NA`), `emdValidityDate`, and `emdReleaseDate` (disabled when `NA`, release date required when `Released`) in both Projects Step 2 and New Tender.
+    - **Req 5 (New Tender tab `/new-tenders`):** Added `v37` `new_tenders`, `NewTender`, `NewTenderService`, `NewTenderController`, and `NewTendersComponent` with KPI strip (**Total Filled**, **Awarded**, **Not Awarded**, **Result Pending**, **Award %**), `Our Position` (`L-2`, `L-3`, ...), and one-click **Award & Move to Projects** (preserves count in Award %).
+    - **Req 6 (Deposits tab `/deposits`):** Added `v37` `project_deposits`, `ProjectDeposit`, `DepositService`, `DepositController`, and `DepositsComponent` tracking `EMD`, `RM`, `SD`, `ADDITIONAL_SD`, and `WITHHELD` with `Received` / `Pending` / `Not Received`, release date validation, filters, totals, and bidirectional sync with `Project` & `RaBill`.
+    - **Req 7 (Liability Period Count & SD/RM Release Alerts):** Added `liabilityPeriodYears` (manual per project), shared `liability.util.ts` & backend `DepositService` exact date math (`Liability End Date = Completion Date + Years`), live `"X years Y months Z days left"` / `"Liability Period Completed"` / `"Liability period not set"`, and separate SD/RM alerts (60d/30d upcoming, Due, >30d Overdue) on **Dashboard**, **Project Overview**, and **Deposits** (stopping once `Received` with release date).
+    - Rescan & hardening pass on `v37` features: preserved manual `Not Received` status for `EMD`/`WITHHELD` across `DepositService.syncFromProject(...)`, avoided creating spurious pending rows for zero-amount `NA` EMDs, blocked duplicate `tenderId` promotion and accidental un-awarding in `NewTenderService`, and added safe default initialization (`emdStatus = 'Pending'`, `withheldStatus = 'Not Released'`) in `ProjectsComponent` and `RaBillChecklistModalComponent`.
   - Redesigned the **2FA OTP Verification** screen (`login.component.{ts,html,css}`) with a shield-check badge, masked email pill, 6 individual auto-advancing OTP digit boxes (with Backspace/Arrow/Paste support), expiry hint, and balanced Resend/Back controls.
   - Polished `LOGIN_OTP` & `TEST_EMAIL` email templates (`v35_polish_email_templates.sql`) and upgraded `/admin/email-settings` UI with template cards, cursor-aware placeholder chips, sandboxed Desktop/Mobile live iframe preview, quick preview modal, delivery checklist, and log filters.
   - Updated default Brevo sender email to `sbkrs007@gmail.com` (`application.properties`, `EmailService.java`, `v33`, and idempotent `v34_update_default_sender_email.sql`).

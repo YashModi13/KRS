@@ -2,6 +2,8 @@ import { Routes } from '@angular/router';
 import { LoginComponent } from './components/login/login.component';
 import { DashboardComponent } from './components/dashboard/dashboard.component';
 import { ProjectsComponent } from './components/projects/projects.component';
+import { NewTendersComponent } from './components/new-tenders/new-tenders.component';
+import { DepositsComponent } from './components/deposits/deposits.component';
 import { RaBillsComponent } from './components/ra-bills/ra-bills.component';
 import { ApprovalsComponent } from './components/approvals/approvals.component';
 import { EotComponent } from './components/eot/eot.component';
@@ -21,8 +23,10 @@ export const routes: Routes = [
   { path: 'login', component: LoginComponent },
   { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.DASHBOARD } },
   { path: 'daily-tasks', component: DailyTasksComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.DAILY_TASKS } },
+  { path: 'new-tenders', component: NewTendersComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.NEW_TENDERS } },
   { path: 'projects', component: ProjectsComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.PROJECTS } },
   { path: 'ra-bills', component: RaBillsComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.RA_BILLS } },
+  { path: 'deposits', component: DepositsComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.DEPOSITS } },
   { path: 'approvals', component: ApprovalsComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.APPROVALS } },
   { path: 'eot', component: EotComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.TIME_EXTENSIONS } },
   { path: 'completion', component: CompletionComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.COMPLETION } },

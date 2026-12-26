@@ -1,0 +1,146 @@
+<div class="dp-header">
+  <div>
+    <h1 class="page-title">🏦 Deposits &amp; Liability Tracker</h1>
+    <p class="page-sub">Centralized tracker for EMD, RM, SD, Additional SD, and Withheld amounts — synced live with Projects &amp; RA Bills</p>
+  </div>
+</div>
+
+<!-- KPI Summary Strip -->
+<div class="dp-kpi-grid">
+  <div class="dp-kpi-card green">
+    <div class="dp-kpi-label">Total Received</div>
+    <div class="dp-kpi-val">₹{{ totalReceived | number:'1.0-0' }}</div>
+  </div>
+  <div class="dp-kpi-card amber">
+    <div class="dp-kpi-label">Total Pending</div>
+    <div class="dp-kpi-val">₹{{ totalPending | number:'1.0-0' }}</div>
+  </div>
+  <div class="dp-kpi-card red">
+    <div class="dp-kpi-label">Not Received (Due)</div>
+    <div class="dp-kpi-val">₹{{ totalNotReceived | number:'1.0-0' }}</div>
+  </div>
+  <div class="dp-kpi-card blue">
+    <div class="dp-kpi-label">Active SD / RM Alerts</div>
+    <div class="dp-kpi-val">{{ alerts.length }}</div>
+  </div>
+</div>
+
+<!-- Active SD / RM Liability Release Alerts -->
+<div class="card dp-alerts-card" *ngIf="alerts.length > 0">
+  <div class="dp-alerts-hdr">🔔 SD / RM Liability Release Alerts ({{ alerts.length }})</div>
+  <div class="dp-alerts-list">
+    <div *ngFor="let a of alerts" [ngClass]="getAlertClass(a.alertLevel)">
+      <div>
+        <strong>{{ a.projectName }}</strong>
+        <span class="dp-alert-type">{{ getTypeLabel(a.depositType) }}</span>
+        <span class="dp-alert-meta">₹{{ a.amount | number:'1.0-0' }} · End Date: {{ a.liabilityEndDate | date:'dd MMM yyyy' }}</span>
+      </div>
+      <div class="dp-alert-right">
+        <span class="dp-alert-pill">{{ getAlertLabel(a.alertLevel) }}</span>
+        <button *ngIf="canEdit" type="button" class="dp-alert-btn" (click)="openEditModal(a)">Update</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Filters & Table -->
+<div class="card dp-table-card">
+  <div class="dp-toolbar">
+    <select [(ngModel)]="projectFilter" (change)="loadDeposits()" class="dp-filter" aria-label="Filter by project">
+      <option value="">All Projects</option>
+      <option *ngFor="let p of uniqueProjects" [value]="p.id">{{ p.name }}</option>
+    </select>
+    <select [(ngModel)]="typeFilter" (change)="loadDeposits()" class="dp-filter" aria-label="Filter by deposit type">
+      <option value="ALL">All Deposit Types</option>
+      <option *ngFor="let t of depositTypes" [value]="t.value">{{ t.label }}</option>
+    </select>
+    <select [(ngModel)]="statusFilter" (change)="loadDeposits()" class="dp-filter" aria-label="Filter by status">
+      <option value="ALL">All Statuses</option>
+      <option *ngFor="let s of statusOptions" [value]="s">{{ s }}</option>
+    </select>
+  </div>
+
+  <div class="table-responsive">
+    <table class="dp-table">
+      <thead>
+        <tr>
+          <th>Project Name</th>
+          <th>Deposit Type</th>
+          <th class="text-right">Amount (₹)</th>
+          <th class="text-center">Status</th>
+          <th>Date of Release</th>
+          <th>Liability End Date</th>
+          <th>Time Remaining</th>
+          <th class="text-center" *ngIf="canEdit">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let row of rows">
+          <td>
+            <div class="dp-strong">{{ row.projectName }}</div>
+            <div class="dp-sub" *ngIf="row.tenderId">Tender #{{ row.tenderId }}</div>
+          </td>
+          <td><span class="dp-type-chip">{{ getTypeLabel(row.depositType) }}</span></td>
+          <td class="text-right dp-strong">₹{{ (row.amount || 0) | number:'1.2-2' }}</td>
+          <td class="text-center">
+            <span [ngClass]="getStatusClass(row.status)">{{ row.status }}</span>
+          </td>
+          <td>{{ row.releaseDate ? (row.releaseDate | date:'dd MMM yyyy') : '—' }}</td>
+          <td>{{ row.liabilityEndDate ? (row.liabilityEndDate | date:'dd MMM yyyy') : '—' }}</td>
+          <td>
+            <span *ngIf="row.depositType === 'SD' || row.depositType === 'RM'"
+              class="dp-time-text"
+              [class.completed]="row.timeRemainingText === 'Liability Period Completed'"
+              [class.unset]="row.timeRemainingText === 'Liability period not set'">
+              {{ row.timeRemainingText }}
+            </span>
+            <span *ngIf="row.depositType !== 'SD' && row.depositType !== 'RM'" class="dp-sub">—</span>
+          </td>
+          <td class="text-center" *ngIf="canEdit">
+            <button type="button" class="dp-edit-btn" (click)="openEditModal(row)">Update</button>
+          </td>
+        </tr>
+        <tr *ngIf="!isLoading && rows.length === 0">
+          <td [attr.colspan]="canEdit ? 8 : 7" class="dp-empty">No deposits found matching the selected filters.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Update Deposit Modal -->
+<div *ngIf="editingRow" class="dp-modal-overlay" (click)="closeEditModal()">
+  <div class="dp-modal-card" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <div class="dp-modal-hdr">
+      <h3>Update {{ getTypeLabel(editingRow.depositType) }} — {{ editingRow.projectName }}</h3>
+      <button type="button" class="dp-close-btn" (click)="closeEditModal()">✕</button>
+    </div>
+    <div class="dp-modal-body">
+      <div class="form-group" *ngIf="editingRow.depositType === 'ADDITIONAL_SD'">
+        <label for="dpAmount">Additional SD Amount (₹)</label>
+        <input id="dpAmount" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="editAmount">
+      </div>
+      <div class="form-group">
+        <label for="dpStatus">Deposit Status</label>
+        <select id="dpStatus" [(ngModel)]="editStatus">
+          <option *ngFor="let s of statusOptions" [value]="s">{{ s }}</option>
+        </select>
+        <small class="dp-hint">Pending = not yet due / under process · Not Received = due, department has not paid.</small>
+      </div>
+      <div class="form-group" *ngIf="editStatus === 'Received'">
+        <label for="dpRelDate">Date of Release *</label>
+        <input id="dpRelDate" type="date" [(ngModel)]="editReleaseDate">
+      </div>
+      <div class="form-group">
+        <label for="dpRemarks">Remarks</label>
+        <textarea id="dpRemarks" rows="2" [(ngModel)]="editRemarks" placeholder="Optional note"></textarea>
+      </div>
+    </div>
+    <div class="dp-modal-ftr">
+      <button type="button" class="btn btn-secondary" (click)="closeEditModal()">Cancel</button>
+      <button type="button" class="btn btn-primary" (click)="saveDeposit()" [disabled]="isSaving">
+        {{ isSaving ? 'Saving...' : 'Save & Sync Project' }}
+      </button>
+    </div>
+  </div>
+</div>

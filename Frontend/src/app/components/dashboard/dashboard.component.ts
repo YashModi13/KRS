@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TodoService, TodoGoal } from '../../services/todo.service';
 import { ProjectService } from '../../services/project.service';
+import { DepositRow, DepositService } from '../../services/deposit.service';
 import { PermissionService } from '../../services/permission.service';
 import { Constants } from '../../utils/constant';
 import { RouterLink } from '@angular/router';
@@ -17,6 +18,9 @@ import { RouterLink } from '@angular/router';
 })
 export class DashboardComponent implements OnInit {
   readonly PAGE_DAILY_TASKS = Constants.PAGE_KEYS.DAILY_TASKS;
+  readonly PAGE_DEPOSITS = Constants.PAGE_KEYS.DEPOSITS;
+  readonly alertLabels = Constants.TENDERS_DEPOSITS.ALERT_LABELS;
+  liabilityAlerts: DepositRow[] = [];
   todos: TodoGoal[] = [];
   newTodo: TodoGoal = { taskDescription: '', priority: 'MEDIUM', targetDate: '' };
   /** Date chosen in the Add form — defaults to today, no past dates allowed */
@@ -87,6 +91,7 @@ export class DashboardComponent implements OnInit {
   constructor(
     private todoService: TodoService,
     private projectService: ProjectService,
+    private depositService: DepositService,
     public permissionService: PermissionService
   ) {}
 
@@ -94,6 +99,23 @@ export class DashboardComponent implements OnInit {
     this.loadDashboardConfig();
     this.loadTodos();
     this.loadProjectMetrics();
+    this.loadLiabilityAlerts();
+  }
+
+  loadLiabilityAlerts() {
+    this.depositService.getLiabilityAlerts().subscribe({
+      next: rows => {
+        this.liabilityAlerts = rows || [];
+      },
+      error: () => {
+        this.liabilityAlerts = [];
+      }
+    });
+  }
+
+  getAlertLabel(level?: string): string {
+    if (!level) return '';
+    return this.alertLabels[level] || level;
   }
 
   loadDashboardConfig() {

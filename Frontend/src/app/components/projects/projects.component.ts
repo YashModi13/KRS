@@ -1,8 +1,9 @@
 import { Component, OnInit, inject, HostListener } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
-import { ProjectService, Project, ProjectLocation, ProjectDocument, ProjectUploadHistory, ProjectTimeLimitItem, TimeLimitUnit, RaBill } from '../../services/project.service';
+import { ProjectService, Project, ProjectLocation, ProjectDocument, ProjectUploadHistory, ProjectTimeLimitItem, TimeLimitUnit, RaBill, Approval } from '../../services/project.service';
 import { RaBillService } from '../../services/ra-bill.service';
+import { calculateLiabilityInfo, LiabilityInfo } from '../../utils/liability.util';
 import { RaBillChecklistModalComponent } from '../shared/ra-bill-checklist-modal/ra-bill-checklist-modal.component';
 import { MasterDataService, DepartmentMaster, RefPersonMaster, RelatedToMaster } from '../../services/master-data.service';
 import { Constants } from '../../utils/constant';
@@ -32,7 +33,25 @@ export class ProjectsComponent implements OnInit {
   readonly Constants = Constants;
   readonly PAGE_KEY = Constants.PAGE_KEYS.PROJECTS;
   readonly RA_BILLS_PAGE = Constants.PAGE_KEYS.RA_BILLS;
+  readonly APPROVALS_PAGE = Constants.PAGE_KEYS.APPROVALS;
   readonly ACTION = Constants.ACTION_KEYS;
+  readonly emdStatusOptions = Constants.TENDERS_DEPOSITS.EMD_STATUS_OPTIONS;
+  readonly withheldStatusOptions = Constants.TENDERS_DEPOSITS.WITHHELD_STATUS_OPTIONS;
+  readonly approvalTypeOptions = Constants.TENDERS_DEPOSITS.APPROVAL_TYPE_OPTIONS;
+
+  // Inline Approvals / Additional Amount CRUD state (Detail View)
+  showApprovalForm = false;
+  editingApprovalId: number | null = null;
+  approvalForm: Approval = {
+    approvalType: 'Additional Amount',
+    approvalNumber: '',
+    approvalDate: '',
+    amount: undefined,
+    timeLimitExtensionDate: '',
+    description: '',
+    status: 'Approved'
+  };
+  isSavingApproval = false;
 
   pageTitle = '';
   pageSubTitle = '';
@@ -959,7 +978,8 @@ export class ProjectsComponent implements OnInit {
     this.projectData = {
       workOrderNumber: '', departmentName: '', tenderId: '', noticeNo: '', nameOfWork: '',
       relatedTo: '', refPerson: '', workAwardedStatus: 'Running', estimatedTenderCost: 0,
-      tenderedCost: 0, securityDepositAmount: 0, retentionMoneyPerBill: 0, extraExcessAmount: 0
+      tenderedCost: 0, securityDepositAmount: 0, retentionMoneyPerBill: 0, extraExcessAmount: 0,
+      emdStatus: 'Pending', withheldStatus: 'Not Released'
     };
     this.initTimeLimitItemsFromProject();
     this.mode = 'create';
@@ -973,14 +993,22 @@ export class ProjectsComponent implements OnInit {
     this.tenderIdExists = false;
     this.tenderIdChecking = false;
     this.tenderIdErrorMsg = '';
-    this.projectData = { ...project };
+    this.projectData = {
+      ...project,
+      emdStatus: project.emdStatus || 'Pending',
+      withheldStatus: project.withheldStatus || 'Not Released'
+    };
     this.initTimeLimitItemsFromProject(project);
     this.mode = 'edit';
 
     if (project.id) {
       this.projectService.getProjectById(project.id).subscribe({
         next: (fullProject) => {
-          this.projectData = { ...fullProject };
+          this.projectData = {
+            ...fullProject,
+            emdStatus: fullProject.emdStatus || 'Pending',
+            withheldStatus: fullProject.withheldStatus || 'Not Released'
+          };
           this.initTimeLimitItemsFromProject(fullProject);
         }
       });
@@ -1765,7 +1793,107 @@ export class ProjectsComponent implements OnInit {
       this.toastService.error(this.tenderIdErrorMsg || Constants.MESSAGES.VALIDATION.DUPLICATE_TENDER_ID);
       return false;
     }
+    if (this.projectData.emdStatus === 'Released' && !this.projectData.emdReleaseDate) {
+      this.formStep = 2;
+      this.toastService.error(Constants.TENDERS_DEPOSITS.EMD_RELEASE_DATE_REQUIRED_MSG);
+      return false;
+    }
+    if (this.projectData.withheldStatus === 'Released' && !this.projectData.withheldReleaseDate) {
+      this.formStep = 5;
+      this.toastService.error(Constants.TENDERS_DEPOSITS.WITHHELD_RELEASE_DATE_REQUIRED_MSG);
+      return false;
+    }
     return true;
+  }
+
+  onProjectEmdStatusChange() {
+    if (this.projectData.emdStatus === 'NA') {
+      this.projectData.emdValidityDate = '';
+      this.projectData.emdReleaseDate = '';
+    } else if (this.projectData.emdStatus !== 'Released') {
+      this.projectData.emdReleaseDate = '';
+    }
+  }
+
+  onProjectWithheldStatusChange() {
+    if (this.projectData.withheldStatus !== 'Released') {
+      this.projectData.withheldReleaseDate = '';
+    }
+  }
+
+  getLiabilityInfo(project?: Project | null): LiabilityInfo {
+    return calculateLiabilityInfo(project?.completionDateActual, project?.liabilityPeriodYears);
+  }
+
+  getProjectTenderAmount(project?: Project | null): number {
+    return Number(project?.tenderedCost || project?.estimatedTenderCost || 0);
+  }
+
+  getProjectAdditionalAmount(project?: Project | null): number {
+    if (!project?.approvals || project.approvals.length === 0) return 0;
+    return project.approvals.reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+  }
+
+  getProjectTotalEstAmount(project?: Project | null): number {
+    return this.getProjectTenderAmount(project) + this.getProjectAdditionalAmount(project);
+  }
+
+  openAddApprovalForm() {
+    this.editingApprovalId = null;
+    this.approvalForm = {
+      approvalType: 'Additional Amount',
+      approvalNumber: '',
+      approvalDate: '',
+      amount: undefined,
+      timeLimitExtensionDate: '',
+      description: '',
+      status: 'Approved'
+    };
+    this.showApprovalForm = true;
+  }
+
+  openEditApprovalForm(app: Approval) {
+    this.editingApprovalId = app.id || null;
+    this.approvalForm = { ...app };
+    this.showApprovalForm = true;
+  }
+
+  cancelApprovalForm() {
+    this.showApprovalForm = false;
+    this.editingApprovalId = null;
+  }
+
+  saveApprovalEntry() {
+    if (!this.selectedProject?.id) return;
+    this.isSavingApproval = true;
+    const req$ = this.editingApprovalId
+      ? this.projectService.updateApproval(this.editingApprovalId, this.approvalForm)
+      : this.projectService.createApproval(this.selectedProject.id, this.approvalForm);
+    req$.subscribe({
+      next: res => {
+        if (this.selectedProject) {
+          this.selectedProject.approvals = res.approvals || [];
+        }
+        this.showApprovalForm = false;
+        this.editingApprovalId = null;
+        this.isSavingApproval = false;
+      },
+      error: () => {
+        this.isSavingApproval = false;
+      }
+    });
+  }
+
+  deleteApprovalEntry(app: Approval) {
+    if (!app.id || !this.selectedProject?.id) return;
+    if (!confirm('Delete this approval / additional amount entry?')) return;
+    this.projectService.deleteApproval(app.id).subscribe({
+      next: res => {
+        if (this.selectedProject) {
+          this.selectedProject.approvals = res.approvals || [];
+        }
+      }
+    });
   }
 
   saveProject() {
