@@ -45,7 +45,7 @@ public class ApprovalController {
     public ResponseEntity<Map<String, Object>> getProjectApprovals(@PathVariable Long projectId) {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new IllegalArgumentException("Project not found."));
-        return ResponseEntity.ok(buildApprovalSummaryResponse(project));
+        return ResponseEntity.ok(buildApprovalSummaryResponse(project, false));
     }
 
     @Transactional
@@ -63,7 +63,7 @@ public class ApprovalController {
             approval.setStatus("Approved");
         }
         approvalRepository.save(approval);
-        return ResponseEntity.ok(buildApprovalSummaryResponse(project));
+        return ResponseEntity.ok(buildApprovalSummaryResponse(project, true));
     }
 
     @Transactional
@@ -82,7 +82,7 @@ public class ApprovalController {
             existing.setStatus(details.getStatus());
         }
         approvalRepository.save(existing);
-        return ResponseEntity.ok(buildApprovalSummaryResponse(existing.getProject()));
+        return ResponseEntity.ok(buildApprovalSummaryResponse(existing.getProject(), true));
     }
 
     @Transactional
@@ -93,10 +93,10 @@ public class ApprovalController {
                 .orElseThrow(() -> new IllegalArgumentException(approvalNotFoundMsg));
         Project project = existing.getProject();
         approvalRepository.delete(existing);
-        return ResponseEntity.ok(buildApprovalSummaryResponse(project));
+        return ResponseEntity.ok(buildApprovalSummaryResponse(project, true));
     }
 
-    private Map<String, Object> buildApprovalSummaryResponse(Project project) {
+    private Map<String, Object> buildApprovalSummaryResponse(Project project, boolean syncPendingAmount) {
         List<Approval> approvals = approvalRepository.findByProjectId(project.getId());
         BigDecimal tenderAmount = project.getTenderedCost() != null
                 ? project.getTenderedCost()
@@ -109,6 +109,11 @@ public class ApprovalController {
             }
         }
         BigDecimal totalEstAmount = tenderAmount.add(additionalAmount);
+        if (syncPendingAmount) {
+            BigDecimal completed = project.getWorkCompletedAmount() != null ? project.getWorkCompletedAmount() : BigDecimal.ZERO;
+            project.setPendingWorkAmount(totalEstAmount.subtract(completed));
+            projectRepository.save(project);
+        }
 
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("approvals", approvals);

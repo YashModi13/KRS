@@ -89,7 +89,12 @@
               <td class="col-sr">5</td>
               <td class="col-lbl">Cost of W.O.</td>
               <td class="col-colon">:</td>
-              <td class="col-val rab-num strong">{{ (effectiveProject?.tenderedCost || effectiveProject?.estimatedTenderCost || 0) | number:'1.2-2' }}</td>
+              <td class="col-val rab-num strong">
+                {{ projectContractCost | number:'1.2-2' }}
+                <div *ngIf="additionalWoAmount !== 0" style="font-size: 11px; font-weight: 500; color: var(--muted); margin-top: 2px;">
+                  Tender: ₹{{ baseTenderCost | number:'1.2-2' }} + Additional W.O.: ₹{{ additionalWoAmount | number:'1.2-2' }}
+                </div>
+              </td>
             </tr>
             <tr>
               <td class="col-sr">6</td>

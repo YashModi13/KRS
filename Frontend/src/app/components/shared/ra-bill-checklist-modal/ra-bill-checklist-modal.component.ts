@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Project, RaBill, RaBillRateSettings } from '../../../services/project.service';
+import { Project, ProjectService, RaBill, RaBillRateSettings } from '../../../services/project.service';
 import { RaBillService } from '../../../services/ra-bill.service';
 import { ToastService } from '../../../services/toast.service';
 import { PermissionService } from '../../../services/permission.service';
@@ -17,6 +17,7 @@ import { Constants } from '../../../utils/constant';
 })
 export class RaBillChecklistModalComponent implements OnChanges {
   private readonly raBillService = inject(RaBillService);
+  private readonly projectService = inject(ProjectService);
   private readonly toastService = inject(ToastService);
   readonly permissionService = inject(PermissionService);
 
@@ -47,6 +48,7 @@ export class RaBillChecklistModalComponent implements OnChanges {
   isSavingDefaults = false;
   isUploadingFile = false;
   previousWithheldBalance = 0;
+  additionalWoAmount = 0;
 
   defaultRates: RaBillRateSettings = {
     cgstRate: 9,
@@ -71,6 +73,26 @@ export class RaBillChecklistModalComponent implements OnChanges {
     if ((changes['visible'] || changes['bill'] || changes['project'] || changes['mode']) && this.visible) {
       this.initializeForm();
       this.loadDefaultRates();
+      this.loadAdditionalWoAmount();
+    }
+  }
+
+  private loadAdditionalWoAmount(): void {
+    const p = this.effectiveProject;
+    if (p?.approvals && p.approvals.length > 0) {
+      this.additionalWoAmount = p.approvals.reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+    } else {
+      this.additionalWoAmount = 0;
+    }
+    if (p?.id) {
+      this.projectService.getProjectApprovals(p.id).subscribe({
+        next: (res) => {
+          this.additionalWoAmount = Number(res?.additionalAmount || 0);
+        },
+        error: () => {
+          // Keep locally computed approval sum if approvals endpoint is unavailable
+        }
+      });
     }
   }
 
@@ -257,12 +279,16 @@ export class RaBillChecklistModalComponent implements OnChanges {
     return (Number(this.form.amountPaidUptoPreviousBills) || 0) + (Number(this.form.grossBillAmount) || 0);
   }
 
-  get projectContractCost(): number {
+  get baseTenderCost(): number {
     const p = this.effectiveProject;
     if (!p) return 0;
     const tendered = Number(p.tenderedCost) || 0;
     if (tendered > 0) return tendered;
     return Number(p.estimatedTenderCost) || 0;
+  }
+
+  get projectContractCost(): number {
+    return this.baseTenderCost + this.additionalWoAmount;
   }
 
   get balanceBeforeThisBill(): number {
@@ -595,7 +621,7 @@ export class RaBillChecklistModalComponent implements OnChanges {
   <tr><td class="sr">2</td><td>Tender ID No.</td><td class="colon">:</td><td>${esc(proj?.tenderId)}</td></tr>
   <tr><td class="sr">3</td><td>Name of Agency</td><td class="colon">:</td><td><strong>${esc(f.nameOfAgency)}</strong></td></tr>
   <tr><td class="sr">4</td><td>Date of W.O.</td><td class="colon">:</td><td>${fmtDate(proj?.workOrderDate)}</td></tr>
-  <tr><td class="sr">5</td><td>Cost of W.O.</td><td class="colon">:</td><td class="num"><strong>${fmtDec(proj?.tenderedCost || proj?.estimatedTenderCost)}</strong></td></tr>
+  <tr><td class="sr">5</td><td>Cost of W.O.</td><td class="colon">:</td><td class="num"><strong>${fmtDec(this.projectContractCost)}</strong>${this.additionalWoAmount > 0 ? `<div style="font-size:10px;color:#475569;font-weight:400;">Tender: ${fmtDec(this.baseTenderCost)} + Additional W.O.: ${fmtDec(this.additionalWoAmount)}</div>` : ''}</td></tr>
   <tr><td class="sr">6</td><td>Date of Site Possession</td><td class="colon">:</td><td><strong>${esc(f.sitePossessionCsNo)}</strong></td></tr>
   <tr><td class="sr">7</td><td>Time Period (Months)/(Date)</td><td class="colon">:</td><td><strong>${esc(f.timePeriodSnapshot || proj?.timeLimit)}</strong></td></tr>
   <tr><td class="sr"></td><td>Extension Time Period</td><td class="colon">:</td><td>${esc(f.extensionTimePeriod)}</td></tr>

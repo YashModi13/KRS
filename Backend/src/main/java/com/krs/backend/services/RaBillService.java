@@ -1,8 +1,10 @@
 package com.krs.backend.services;
 
+import com.krs.backend.models.Approval;
 import com.krs.backend.models.Project;
 import com.krs.backend.models.RaBill;
 import com.krs.backend.models.RaBillRateSettings;
+import com.krs.backend.repositories.ApprovalRepository;
 import com.krs.backend.repositories.ProjectRepository;
 import com.krs.backend.repositories.RaBillRateSettingsRepository;
 import com.krs.backend.repositories.RaBillRepository;
@@ -54,6 +56,7 @@ public class RaBillService {
     private final RaBillRateSettingsRepository rateSettingsRepository;
     private final DepartmentMasterService departmentMasterService;
     private final DepositService depositService;
+    private final ApprovalRepository approvalRepository;
 
     @Value("${app.messages.validation.withheld-release-date-required:Withheld Release Date is required when Withheld Status is Released.}")
     private String withheldReleaseDateRequiredMsg;
@@ -68,12 +71,14 @@ public class RaBillService {
                          ProjectRepository projectRepository,
                          RaBillRateSettingsRepository rateSettingsRepository,
                          DepartmentMasterService departmentMasterService,
-                         DepositService depositService) {
+                         DepositService depositService,
+                         ApprovalRepository approvalRepository) {
         this.raBillRepository = raBillRepository;
         this.projectRepository = projectRepository;
         this.rateSettingsRepository = rateSettingsRepository;
         this.departmentMasterService = departmentMasterService;
         this.depositService = depositService;
+        this.approvalRepository = approvalRepository;
     }
 
     @Transactional(readOnly = true)
@@ -603,10 +608,18 @@ public class RaBillService {
         if (project == null) {
             return BigDecimal.ZERO;
         }
-        if (project.getTenderedCost() != null && project.getTenderedCost().compareTo(BigDecimal.ZERO) > 0) {
-            return project.getTenderedCost();
+        BigDecimal baseCost = (project.getTenderedCost() != null && project.getTenderedCost().compareTo(BigDecimal.ZERO) > 0)
+                ? project.getTenderedCost()
+                : safeAmount(project.getEstimatedTenderCost());
+        BigDecimal additionalAmount = BigDecimal.ZERO;
+        if (project.getId() != null) {
+            for (Approval approval : approvalRepository.findByProjectId(project.getId())) {
+                if (approval.getAmount() != null) {
+                    additionalAmount = additionalAmount.add(approval.getAmount());
+                }
+            }
         }
-        return safeAmount(project.getEstimatedTenderCost());
+        return baseCost.add(additionalAmount);
     }
 
     private void resolveDepartmentDisplayOnProject(Project project) {
