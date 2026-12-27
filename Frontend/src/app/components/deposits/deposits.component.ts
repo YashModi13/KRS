@@ -23,17 +23,17 @@ export class DepositsComponent implements OnInit {
   readonly ACTION = Constants.ACTION_KEYS;
   readonly depositTypes = Constants.TENDERS_DEPOSITS.DEPOSIT_TYPE_OPTIONS;
   readonly statusOptions = Constants.TENDERS_DEPOSITS.DEPOSIT_STATUS_OPTIONS;
+  readonly sortOptions = Constants.TENDERS_DEPOSITS.DEPOSIT_SORT_OPTIONS;
   readonly alertLabels = Constants.TENDERS_DEPOSITS.ALERT_LABELS;
 
-  rows: DepositRow[] = [];
+  allRows: DepositRow[] = [];
   alerts: DepositRow[] = [];
-  totalReceived = 0;
-  totalPending = 0;
-  totalNotReceived = 0;
 
   projectFilter = '';
   typeFilter = 'ALL';
   statusFilter = 'ALL';
+  searchQuery = '';
+  sortBy = 'DEFAULT';
   isLoading = false;
 
   uniqueProjects: Array<{ id: number; name: string }> = [];
@@ -53,33 +53,115 @@ export class DepositsComponent implements OnInit {
     return this.permissionService.can(this.PAGE_KEY, this.ACTION.EDIT);
   }
 
+  get hasActiveFilters(): boolean {
+    return !!this.searchQuery.trim()
+      || !!this.projectFilter
+      || this.typeFilter !== 'ALL'
+      || this.statusFilter !== 'ALL'
+      || this.sortBy !== 'DEFAULT';
+  }
+
+  get rows(): DepositRow[] {
+    const q = this.searchQuery.trim().toLowerCase();
+    const numericQuery = q.replace(/,/g, '').replace(/₹/g, '').trim();
+
+    const filtered = this.allRows.filter(row => {
+      if (this.projectFilter && String(row.projectId) !== String(this.projectFilter)) {
+        return false;
+      }
+      if (this.typeFilter !== 'ALL' && row.depositType !== this.typeFilter) {
+        return false;
+      }
+      if (this.statusFilter !== 'ALL' && row.status !== this.statusFilter) {
+        return false;
+      }
+      if (!q) {
+        return true;
+      }
+      const label = this.getTypeLabel(row.depositType).toLowerCase();
+      const rawAmt = String(row.amount ?? '');
+      const formattedAmt = Number(row.amount || 0).toLocaleString(Constants.APP.LOCALE);
+      return (row.projectName || '').toLowerCase().includes(q)
+        || (row.tenderId || '').toLowerCase().includes(q)
+        || (row.depositType || '').toLowerCase().includes(q)
+        || label.includes(q)
+        || rawAmt.includes(numericQuery)
+        || formattedAmt.includes(q);
+    });
+
+    if (this.sortBy === 'DEFAULT') {
+      return filtered;
+    }
+
+    return [...filtered].sort((a, b) => this.compareBySelectedSort(a, b));
+  }
+
+  private compareBySelectedSort(a: DepositRow, b: DepositRow): number {
+    const isRelease = this.sortBy.startsWith('RELEASE_DATE');
+    const isAsc = this.sortBy.endsWith('_ASC');
+    const dateA = isRelease ? a.releaseDate : a.liabilityEndDate;
+    const dateB = isRelease ? b.releaseDate : b.liabilityEndDate;
+
+    const hasA = !!dateA;
+    const hasB = !!dateB;
+    if (!hasA && !hasB) return 0;
+    if (!hasA) return 1; // Always push rows without a date to the end
+    if (!hasB) return -1;
+
+    const timeA = new Date(dateA!).getTime();
+    const timeB = new Date(dateB!).getTime();
+    return isAsc ? timeA - timeB : timeB - timeA;
+  }
+
+  get totalReceived(): number {
+    return this.rows
+      .filter(r => r.status === 'Received')
+      .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  }
+
+  get totalPending(): number {
+    return this.rows
+      .filter(r => r.status !== 'Received' && r.status !== 'Not Received')
+      .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  }
+
+  get totalNotReceived(): number {
+    return this.rows
+      .filter(r => r.status === 'Not Received')
+      .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  }
+
   loadDeposits(): void {
     this.isLoading = true;
-    this.depositService.getAll({
-      projectId: this.projectFilter || undefined,
-      depositType: this.typeFilter,
-      status: this.statusFilter
-    }).subscribe({
+    this.depositService.getAll({}).subscribe({
       next: res => {
-        this.rows = res.data || [];
+        this.allRows = res.data || [];
         this.alerts = res.alerts || [];
-        this.totalReceived = Number(res.totalReceived || 0);
-        this.totalPending = Number(res.totalPending || 0);
-        this.totalNotReceived = Number(res.totalNotReceived || 0);
-
-        if (!this.projectFilter && this.typeFilter === 'ALL' && this.statusFilter === 'ALL') {
-          const map = new Map<number, string>();
-          for (const r of this.rows) {
-            map.set(r.projectId, r.projectName);
-          }
-          this.uniqueProjects = Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+        const map = new Map<number, string>();
+        for (const r of this.allRows) {
+          map.set(r.projectId, r.projectName);
         }
+        this.uniqueProjects = Array.from(map.entries()).map(([id, name]) => ({ id, name }));
         this.isLoading = false;
       },
       error: () => {
         this.isLoading = false;
       }
     });
+  }
+
+  toggleColumnSort(column: 'RELEASE_DATE' | 'LIABILITY_END'): void {
+    const asc = `${column}_ASC`;
+    const desc = `${column}_DESC`;
+    this.sortBy = this.sortBy === asc ? desc : asc;
+  }
+
+  clearAllFilters(): void {
+    this.searchQuery = '';
+    this.projectFilter = '';
+    this.typeFilter = 'ALL';
+    this.statusFilter = 'ALL';
+    this.sortBy = 'DEFAULT';
   }
 
   openEditModal(row: DepositRow): void {

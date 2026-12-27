@@ -164,47 +164,74 @@ public class DbBackupService {
 
             appendHeader(sql, actor, now, tableCount);
 
-            // DDL section (CREATE TABLE IF NOT EXISTS) for empty-DB portability
+            // Ensure target schema exists
             sql.append("-- ============================================================\n");
-            sql.append("-- 1. Table Schema Definitions (CREATE TABLE IF NOT EXISTS)\n");
-            sql.append("-- ============================================================\n\n");
-            for (String table : orderedTables) {
-                List<ColumnMeta> cols = fetchTableColumns(conn, table);
-                if (!cols.isEmpty()) {
-                    appendCreateTableDdl(sql, table, cols, fetchPrimaryKeyColumns(conn, table));
-                    statementCount++;
-                }
-            }
+            sql.append("-- Schema Setup\n");
+            sql.append("-- ============================================================\n");
+            sql.append("CREATE SCHEMA IF NOT EXISTS ").append(quoteIdent(dbSchema)).append(";\n\n");
+            statementCount++;
 
-            // Atomic Truncate (FK-safe on Neon & local PostgreSQL without superuser)
+            // Phase 1: Drop existing application tables first (reverse FK order: children before parents)
             if (!orderedTables.isEmpty()) {
                 sql.append("-- ============================================================\n");
-                sql.append("-- 2. Clear Existing Data (Foreign-Key Safe)\n");
+                sql.append("-- Phase 1: Drop Existing Tables (Children Before Parents)\n");
                 sql.append("-- ============================================================\n");
-                String joined = orderedTables.stream()
-                        .map(this::qualifiedTable)
-                        .collect(Collectors.joining(", "));
-                sql.append("TRUNCATE TABLE ").append(joined).append(" RESTART IDENTITY CASCADE;\n\n");
-                statementCount++;
+                for (int i = orderedTables.size() - 1; i >= 0; i--) {
+                    sql.append("DROP TABLE IF EXISTS ").append(qualifiedTable(orderedTables.get(i))).append(" CASCADE;\n");
+                    statementCount++;
+                }
+                sql.append("\n");
             }
 
-            // Data INSERT statements in parent-before-child FK order
-            sql.append("-- ============================================================\n");
-            sql.append("-- 3. Data INSERT Statements\n");
-            sql.append("-- ============================================================\n\n");
+            // Phase 2: Table-by-table complete blocks (CREATE -> Constraints & Indexes -> INSERT -> Sequence Reset)
+            Set<String> createdTables = new HashSet<>();
+            List<String> deferredForeignKeys = new ArrayList<>();
+
             for (String table : orderedTables) {
+                List<ColumnMeta> cols = fetchTableColumns(conn, table);
+                if (cols.isEmpty()) {
+                    continue;
+                }
+                sql.append("-- ============================================================\n");
+                sql.append("-- TABLE: ").append(qualifiedTable(table)).append("\n");
+                sql.append("-- ============================================================\n\n");
+
+                // 1. Create table schema definition
+                sql.append("-- 1. Table Schema Definition\n");
+                appendCreateTableDdl(sql, table, cols, fetchPrimaryKeyColumns(conn, table));
+                createdTables.add(table);
+                statementCount++;
+
+                // 2. Constraints (UNIQUE, CHECK, FK) & Indexes for this table
+                int constraintAndIndexCount = appendTableConstraintsAndIndexes(conn, table, createdTables, deferredForeignKeys, sql);
+                statementCount += constraintAndIndexCount;
+
+                // 3. Data INSERT queries for this table
                 long rows = appendTableInserts(conn, table, sql);
                 totalRows += rows;
                 statementCount += (int) rows;
+
+                // 4. Reset serial sequence(s) for this table
+                int seqCount = appendSequenceResets(conn, List.of(table), sql);
+                statementCount += seqCount;
+                if (seqCount > 0) {
+                    sql.append("\n");
+                }
             }
 
-            // Sequence resets
-            sql.append("-- ============================================================\n");
-            sql.append("-- 4. Reset Serial Sequences\n");
-            sql.append("-- ============================================================\n");
-            statementCount += appendSequenceResets(conn, orderedTables, sql);
+            // Deferred cyclic foreign keys (if any mutual A <-> B references exist)
+            if (!deferredForeignKeys.isEmpty()) {
+                sql.append("-- ============================================================\n");
+                sql.append("-- Deferred Cyclic Foreign Keys\n");
+                sql.append("-- ============================================================\n");
+                for (String fkStmt : deferredForeignKeys) {
+                    sql.append(fkStmt).append("\n");
+                    statementCount++;
+                }
+                sql.append("\n");
+            }
 
-            sql.append("\n-- End of KRS Construction Backup\n");
+            sql.append("-- End of KRS Construction Table-Wise SQL Backup\n");
         }
 
         byte[] bytes = sql.toString().getBytes(StandardCharsets.UTF_8);
@@ -523,6 +550,96 @@ public class DbBackupService {
             }
         }
         return rowCount;
+    }
+
+    private int appendTableConstraintsAndIndexes(
+            Connection conn,
+            String table,
+            Set<String> createdTables,
+            List<String> deferredForeignKeys,
+            StringBuilder sql
+    ) throws SQLException {
+        int count = 0;
+        List<String> immediateStatements = new ArrayList<>();
+
+        // Constraints: UNIQUE ('u'), CHECK ('c'), FOREIGN KEY ('f')
+        String constraintQuery = "SELECT con.conname, con.contype, pg_get_constraintdef(con.oid, true) AS condef, "
+                + "ref_rel.relname AS ref_table "
+                + "FROM pg_constraint con "
+                + "JOIN pg_class rel ON rel.oid = con.conrelid "
+                + "JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace "
+                + "LEFT JOIN pg_class ref_rel ON ref_rel.oid = con.confrelid "
+                + "WHERE nsp.nspname = ? AND rel.relname = ? AND con.contype IN ('u', 'c', 'f') "
+                + "ORDER BY CASE con.contype WHEN 'u' THEN 1 WHEN 'c' THEN 2 ELSE 3 END, con.conname";
+
+        try (PreparedStatement ps = conn.prepareStatement(constraintQuery)) {
+            ps.setString(1, dbSchema);
+            ps.setString(2, table);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String conName = rs.getString("conname");
+                    String conType = rs.getString("contype");
+                    String conDef = rs.getString("condef");
+                    String refTable = rs.getString("ref_table");
+                    String alterStmt = "ALTER TABLE " + qualifiedTable(table)
+                            + " ADD CONSTRAINT " + quoteIdent(conName) + " " + conDef + ";";
+
+                    if ("f".equals(conType) && refTable != null && !createdTables.contains(refTable)) {
+                        deferredForeignKeys.add(alterStmt);
+                    } else {
+                        immediateStatements.add(alterStmt);
+                    }
+                }
+            }
+        }
+
+        // Non-constraint Indexes (exclude indexes backing PK / UNIQUE constraints)
+        String indexQuery = "SELECT pg_get_indexdef(idx.indexrelid) AS index_def "
+                + "FROM pg_index idx "
+                + "JOIN pg_class t ON t.oid = idx.indrelid "
+                + "JOIN pg_class i ON i.oid = idx.indexrelid "
+                + "JOIN pg_namespace n ON n.oid = t.relnamespace "
+                + "LEFT JOIN pg_constraint con ON con.conindid = idx.indexrelid "
+                + "WHERE n.nspname = ? AND t.relname = ? AND con.oid IS NULL "
+                + "ORDER BY i.relname";
+
+        try (PreparedStatement ps = conn.prepareStatement(indexQuery)) {
+            ps.setString(1, dbSchema);
+            ps.setString(2, table);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String rawDef = rs.getString("index_def");
+                    if (rawDef != null && !rawDef.isBlank()) {
+                        immediateStatements.add(ensureCreateIndexIfNotExists(rawDef) + ";");
+                    }
+                }
+            }
+        }
+
+        if (!immediateStatements.isEmpty()) {
+            sql.append("-- 2. Constraints & Indexes\n");
+            for (String stmt : immediateStatements) {
+                sql.append(stmt).append("\n");
+                count++;
+            }
+            sql.append("\n");
+        }
+        return count;
+    }
+
+    private String ensureCreateIndexIfNotExists(String indexDef) {
+        String trimmed = indexDef.trim();
+        if (trimmed.toUpperCase(Locale.ENGLISH).startsWith("CREATE UNIQUE INDEX IF NOT EXISTS ")
+                || trimmed.toUpperCase(Locale.ENGLISH).startsWith("CREATE INDEX IF NOT EXISTS ")) {
+            return trimmed;
+        }
+        if (trimmed.toUpperCase(Locale.ENGLISH).startsWith("CREATE UNIQUE INDEX ")) {
+            return "CREATE UNIQUE INDEX IF NOT EXISTS " + trimmed.substring("CREATE UNIQUE INDEX ".length());
+        }
+        if (trimmed.toUpperCase(Locale.ENGLISH).startsWith("CREATE INDEX ")) {
+            return "CREATE INDEX IF NOT EXISTS " + trimmed.substring("CREATE INDEX ".length());
+        }
+        return trimmed;
     }
 
     private int appendSequenceResets(Connection conn, List<String> orderedTables, StringBuilder sql) throws SQLException {

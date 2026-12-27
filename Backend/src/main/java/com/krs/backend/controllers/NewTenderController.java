@@ -1,19 +1,19 @@
 package com.krs.backend.controllers;
 
 import com.krs.backend.models.NewTender;
+import com.krs.backend.services.NewTenderExcelService;
 import com.krs.backend.services.NewTenderService;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.CrossOrigin;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 @CrossOrigin(origins = "${app.cors.origins}", maxAge = 3600)
@@ -21,16 +21,75 @@ import java.util.Map;
 @RequestMapping("/api/new-tenders")
 public class NewTenderController {
 
-    private final NewTenderService newTenderService;
+    private static final String EXCEL_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-    public NewTenderController(NewTenderService newTenderService) {
+    private final NewTenderService newTenderService;
+    private final NewTenderExcelService newTenderExcelService;
+
+    public NewTenderController(NewTenderService newTenderService, NewTenderExcelService newTenderExcelService) {
         this.newTenderService = newTenderService;
+        this.newTenderExcelService = newTenderExcelService;
     }
 
     @GetMapping
     @PreAuthorize("@rbac.can('NEW_TENDERS', 'VIEW')")
     public ResponseEntity<Map<String, Object>> getAllNewTenders() {
         return ResponseEntity.ok(newTenderService.getAllWithSummary());
+    }
+
+    @GetMapping("/submission-reminders")
+    @PreAuthorize("@rbac.canAny('NEW_TENDERS', 'VIEW', 'DASHBOARD', 'VIEW')")
+    public ResponseEntity<List<Map<String, Object>>> getSubmissionReminders() {
+        return ResponseEntity.ok(newTenderService.getSubmissionReminders());
+    }
+
+    @GetMapping("/export")
+    @PreAuthorize("@rbac.canAny('NEW_TENDERS', 'EXPORT', 'NEW_TENDERS', 'VIEW')")
+    public ResponseEntity<Resource> exportTenders(
+            @RequestParam(required = false) String resultFilter,
+            @RequestParam(required = false) String emdFilter,
+            @RequestParam(required = false) String search) {
+        try {
+            byte[] bytes = newTenderExcelService.exportFilteredTenders(resultFilter, emdFilter, search);
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(EXCEL_MEDIA_TYPE))
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"New_Tenders_Export.xlsx\"")
+                    .body(new ByteArrayResource(bytes));
+        } catch (IOException ex) {
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    @GetMapping("/template")
+    @PreAuthorize("@rbac.canAny('NEW_TENDERS', 'UPLOAD', 'NEW_TENDERS', 'VIEW')")
+    public ResponseEntity<Resource> downloadTemplate() {
+        try {
+            byte[] bytes = newTenderExcelService.generateSampleTemplate();
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(EXCEL_MEDIA_TYPE))
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"New_Tenders_Sample_Template.xlsx\"")
+                    .body(new ByteArrayResource(bytes));
+        } catch (IOException ex) {
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    @PostMapping("/import/preview")
+    @PreAuthorize("@rbac.can('NEW_TENDERS', 'UPLOAD')")
+    public ResponseEntity<Object> previewImport(@RequestParam("file") MultipartFile file) {
+        try {
+            return ResponseEntity.ok(newTenderExcelService.previewImport(file));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        } catch (IOException ex) {
+            return ResponseEntity.internalServerError().body(Map.of("message", "Failed to read Excel file: " + ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/import/confirm")
+    @PreAuthorize("@rbac.can('NEW_TENDERS', 'UPLOAD')")
+    public ResponseEntity<Object> confirmImport(@RequestBody List<NewTender> rows) {
+        return ResponseEntity.ok(newTenderExcelService.confirmImport(rows));
     }
 
     @PostMapping

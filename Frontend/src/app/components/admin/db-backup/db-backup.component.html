@@ -59,13 +59,13 @@
     </div>
     <div class="card-body">
       <p class="dbb-card-desc">
-        Exports every application table in <strong>{{ summary?.schema || 'krs_schema' }}</strong> into a single portable PostgreSQL <code>.sql</code> file containing:
+        Exports every application table in <strong>{{ summary?.schema || 'krs_schema' }}</strong> into a single table-wise PostgreSQL <code>.sql</code> backup file generated in this exact order:
       </p>
       <ul class="dbb-feature-list">
-        <li><code>CREATE TABLE IF NOT EXISTS</code> schema DDL definitions</li>
-        <li>Foreign-key-safe <code>TRUNCATE TABLE ... RESTART IDENTITY CASCADE</code></li>
-        <li>All <code>INSERT INTO</code> data queries ordered parent-before-child</li>
-        <li>Serial sequence resets (<code>setval(...)</code>) for safe future inserts</li>
+        <li><code>CREATE SCHEMA IF NOT EXISTS</code> &amp; Phase 1: <code>DROP TABLE IF EXISTS ... CASCADE</code> (children first)</li>
+        <li>Per table: <code>CREATE TABLE IF NOT EXISTS</code> schema DDL definition</li>
+        <li>Per table: <code>UNIQUE</code> / <code>CHECK</code> / <code>FOREIGN KEY</code> constraints &amp; <code>CREATE INDEX</code></li>
+        <li>Per table: All <code>INSERT INTO</code> data queries &amp; serial sequence <code>setval(...)</code> resets</li>
       </ul>
       <div class="dbb-note">
         ℹ️ Liquibase changelog tables and <code>db_backup_history</code> are preserved automatically so migration tracking and backup audit logs stay intact.

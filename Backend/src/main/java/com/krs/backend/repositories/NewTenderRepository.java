@@ -13,5 +13,6 @@ public interface NewTenderRepository extends JpaRepository<NewTender, Long> {
     boolean existsByTenderIdAndIdNot(String tenderId, Long id);
     Optional<NewTender> findByAwardedProjectId(Long awardedProjectId);
     Optional<NewTender> findBySavedProjectId(Long savedProjectId);
+    Optional<NewTender> findByTenderIdIgnoreCase(String tenderId);
     List<NewTender> findAllByOrderByIdDesc();
 }

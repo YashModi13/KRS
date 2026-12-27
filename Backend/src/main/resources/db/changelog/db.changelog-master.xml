@@ -44,5 +44,6 @@
     <include file="db/changelog/changes/v37_tenders_deposits_liability_approvals.sql" />
     <include file="db/changelog/changes/v38_list2_requirements.sql" />
     <include file="db/changelog/changes/v39_create_db_backup_history.sql" />
+    <include file="db/changelog/changes/v40_new_tender_submission_status.sql" />
 
 </databaseChangeLog>

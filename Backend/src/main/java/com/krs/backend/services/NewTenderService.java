@@ -15,9 +15,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -31,6 +36,8 @@ public class NewTenderService {
     public static final String EMD_PENDING = "Pending";
     public static final String EMD_RELEASED = "Released";
     public static final String EMD_NA = "NA";
+    public static final String SUBMISSION_NOT_SUBMITTED = "Not Submitted";
+    public static final String SUBMISSION_SUBMITTED = "Submitted";
 
     private final NewTenderRepository newTenderRepository;
     private final ProjectRepository projectRepository;
@@ -60,6 +67,18 @@ public class NewTenderService {
     @Value("${app.messages.validation.tender-id-duplicate:Tender ID '%s' already exists. Tender ID must be unique.}")
     private String tenderIdDuplicateMsg;
 
+    @Value("${app.messages.validation.tender-submitted-on-required:Submitted On date is required when Submission Status is Submitted.}")
+    private String submittedOnRequiredMsg;
+
+    @Value("${app.messages.validation.tender-result-requires-submission:Tender Result can only be selected after Submission Status is set to Submitted.}")
+    private String resultRequiresSubmissionMsg;
+
+    @Value("${app.messages.validation.tender-award-requires-submission:Mark this tender as Submitted before awarding it to Projects.}")
+    private String awardRequiresSubmissionMsg;
+
+    @Value("${app.tender-reminder.days-window:7}")
+    private int reminderDaysWindow;
+
     public NewTenderService(
             NewTenderRepository newTenderRepository,
             ProjectRepository projectRepository,
@@ -87,7 +106,9 @@ public class NewTenderService {
         List<NewTender> list = newTenderRepository.findAllByOrderByIdDesc();
         resolveDisplayNames(list);
 
-        long totalFilled = list.size();
+        long totalEntries = list.size();
+        long submittedCount = 0L;
+        long notSubmittedCount = 0L;
         long awarded = 0L;
         long notAwarded = 0L;
         long pending = 0L;
@@ -95,30 +116,43 @@ public class NewTenderService {
         BigDecimal notAwardedEmdPendingAmount = BigDecimal.ZERO;
 
         for (NewTender t : list) {
+            boolean isSubmitted = SUBMISSION_SUBMITTED.equalsIgnoreCase(t.getSubmissionStatus());
             String res = t.getTenderResult() != null ? t.getTenderResult() : RESULT_PENDING;
             String emdStatus = t.getEmdStatus() != null ? t.getEmdStatus() : EMD_PENDING;
-            if (RESULT_AWARDED.equalsIgnoreCase(res)) {
-                awarded++;
-            } else if (RESULT_NOT_AWARDED.equalsIgnoreCase(res)) {
-                notAwarded++;
-                if (EMD_PENDING.equalsIgnoreCase(emdStatus)) {
-                    notAwardedEmdPendingCount++;
-                    notAwardedEmdPendingAmount = notAwardedEmdPendingAmount.add(safe(t.getEmdAmt()));
+
+            if (isSubmitted) {
+                submittedCount++;
+                if (RESULT_AWARDED.equalsIgnoreCase(res)) {
+                    awarded++;
+                } else if (RESULT_NOT_AWARDED.equalsIgnoreCase(res)) {
+                    notAwarded++;
+                } else {
+                    pending++;
                 }
             } else {
-                pending++;
+                notSubmittedCount++;
+            }
+
+            if (RESULT_NOT_AWARDED.equalsIgnoreCase(res) && EMD_PENDING.equalsIgnoreCase(emdStatus)) {
+                notAwardedEmdPendingCount++;
+                notAwardedEmdPendingAmount = notAwardedEmdPendingAmount.add(safe(t.getEmdAmt()));
             }
         }
 
+        // List 3 Req 2: Count only Submitted tenders in Total Tenders Filled and Award %
         BigDecimal awardPct = BigDecimal.ZERO;
-        if (totalFilled > 0) {
+        if (submittedCount > 0) {
             awardPct = BigDecimal.valueOf(awarded)
                     .multiply(BigDecimal.valueOf(100))
-                    .divide(BigDecimal.valueOf(totalFilled), 2, RoundingMode.HALF_UP);
+                    .divide(BigDecimal.valueOf(submittedCount), 2, RoundingMode.HALF_UP);
         }
 
+        List<Map<String, Object>> reminders = buildSubmissionReminders(list);
+
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("totalFilled", totalFilled);
+        summary.put("totalEntries", totalEntries);
+        summary.put("totalFilled", submittedCount);
+        summary.put("notSubmittedCount", notSubmittedCount);
         summary.put("awarded", awarded);
         summary.put("notAwarded", notAwarded);
         summary.put("resultPending", pending);
@@ -129,7 +163,171 @@ public class NewTenderService {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("data", list);
         response.put("summary", summary);
+        response.put("reminders", reminders);
         return response;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getSubmissionReminders() {
+        List<NewTender> list = newTenderRepository.findAllByOrderByIdDesc();
+        resolveDisplayNames(list);
+        return buildSubmissionReminders(list);
+    }
+
+    @Transactional(readOnly = true)
+    public List<NewTender> getFilteredTenders(String resultFilter, String emdFilter, String search) {
+        List<NewTender> list = newTenderRepository.findAllByOrderByIdDesc();
+        resolveDisplayNames(list);
+        return filterTenders(list, resultFilter, emdFilter, search);
+    }
+
+    public List<NewTender> filterTenders(List<NewTender> list, String resultFilter, String emdFilter, String search) {
+        String rf = resultFilter != null ? resultFilter.trim() : "ALL";
+        String ef = emdFilter != null ? emdFilter.trim() : "ALL";
+        String q = search != null ? search.trim().toLowerCase(Locale.ENGLISH) : "";
+
+        List<NewTender> result = new ArrayList<>();
+        for (NewTender t : list) {
+            if (!matchesResultFilter(t, rf)) {
+                continue;
+            }
+            if (!matchesEmdFilter(t, ef)) {
+                continue;
+            }
+            if (!matchesSearch(t, q)) {
+                continue;
+            }
+            result.add(t);
+        }
+        return result;
+    }
+
+    private boolean matchesResultFilter(NewTender t, String rf) {
+        if (rf.isEmpty() || "ALL".equalsIgnoreCase(rf)) {
+            return true;
+        }
+        String res = t.getTenderResult() != null ? t.getTenderResult() : RESULT_PENDING;
+        String emdSt = t.getEmdStatus() != null ? t.getEmdStatus() : EMD_PENDING;
+        if ("NOT_AWARDED_EMD_PENDING".equalsIgnoreCase(rf)) {
+            return RESULT_NOT_AWARDED.equalsIgnoreCase(res) && EMD_PENDING.equalsIgnoreCase(emdSt);
+        }
+        return res.equalsIgnoreCase(rf);
+    }
+
+    private boolean matchesEmdFilter(NewTender t, String ef) {
+        if (ef.isEmpty() || "ALL".equalsIgnoreCase(ef)) {
+            return true;
+        }
+        String emdSt = t.getEmdStatus() != null ? t.getEmdStatus() : EMD_PENDING;
+        return emdSt.equalsIgnoreCase(ef);
+    }
+
+    private boolean matchesSearch(NewTender t, String q) {
+        if (q.isEmpty()) {
+            return true;
+        }
+        return containsIgnoreCase(t.getTenderId(), q)
+                || containsIgnoreCase(t.getDepartmentName(), q)
+                || containsIgnoreCase(t.getPackageNo(), q)
+                || containsIgnoreCase(t.getNoticeNo(), q)
+                || containsIgnoreCase(t.getNameOfWork(), q)
+                || containsIgnoreCase(t.getOurPosition(), q)
+                || containsIgnoreCase(t.getSubmissionStatus(), q);
+    }
+
+    private boolean containsIgnoreCase(String value, String needle) {
+        return value != null && value.toLowerCase(Locale.ENGLISH).contains(needle);
+    }
+
+    private List<Map<String, Object>> buildSubmissionReminders(List<NewTender> list) {
+        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        List<Map<String, Object>> reminders = new ArrayList<>();
+
+        for (NewTender t : list) {
+            if (SUBMISSION_SUBMITTED.equalsIgnoreCase(t.getSubmissionStatus())) {
+                continue;
+            }
+            LocalDateTime lastDt = t.getLastSubmissionDatetime();
+            if (lastDt == null) {
+                continue;
+            }
+            Duration duration = Duration.between(now, lastDt);
+            long totalMinutes = duration.toMinutes();
+            long absMinutes = Math.abs(totalMinutes);
+            long days = absMinutes / (60 * 24);
+            long hours = (absMinutes % (60 * 24)) / 60;
+            long minutes = absMinutes % 60;
+
+            boolean isOverdue = totalMinutes < 0;
+            long signedDaysCeil = isOverdue ? -((absMinutes + 1439) / 1440) : (totalMinutes / 1440);
+            if (!isOverdue && totalMinutes > reminderDaysWindow * 24L * 60L) {
+                continue;
+            }
+
+            String level = resolveReminderLevel(isOverdue, totalMinutes);
+            String timeLeftText = formatSubmissionTimeLeft(isOverdue, days, hours, minutes);
+
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", t.getId());
+            item.put("tenderId", t.getTenderId());
+            item.put("tenderName", resolveTenderDisplayName(t));
+            item.put("departmentName", t.getDepartmentName());
+            item.put("lastSubmissionDatetime", lastDt);
+            item.put("minutesLeft", totalMinutes);
+            item.put("daysLeft", signedDaysCeil);
+            item.put("overdue", isOverdue);
+            item.put("level", level);
+            item.put("timeLeftText", timeLeftText);
+            reminders.add(item);
+        }
+
+        reminders.sort(Comparator.comparingLong(m -> ((Number) m.getOrDefault("minutesLeft", Long.MAX_VALUE)).longValue()));
+        return reminders;
+    }
+
+    private String resolveReminderLevel(boolean isOverdue, long totalMinutes) {
+        if (isOverdue) {
+            return "OVERDUE";
+        }
+        if (totalMinutes <= 24L * 60L) {
+            return "DUE_1D";
+        }
+        if (totalMinutes <= 3L * 24L * 60L) {
+            return "DUE_3D";
+        }
+        return "DUE_7D";
+    }
+
+    private String formatSubmissionTimeLeft(boolean isOverdue, long days, long hours, long minutes) {
+        StringBuilder span = new StringBuilder();
+        if (days > 0) {
+            span.append(days).append("d ");
+        }
+        if (hours > 0 || days > 0) {
+            span.append(hours).append("h ");
+        }
+        if (days == 0 && hours == 0) {
+            span.append(Math.max(1, minutes)).append("m");
+        }
+        String clean = span.toString().trim();
+        if (isOverdue) {
+            return "Submission Date Over (" + clean + " late)";
+        }
+        return clean + " left";
+    }
+
+    private String resolveTenderDisplayName(NewTender t) {
+        if (t.getNameOfWork() != null && !t.getNameOfWork().isBlank()) {
+            String w = t.getNameOfWork().trim();
+            return w.length() > 65 ? w.substring(0, 62) + "..." : w;
+        }
+        if (t.getNoticeNo() != null && !t.getNoticeNo().isBlank()) {
+            return t.getNoticeNo().trim();
+        }
+        if (t.getPackageNo() != null && !t.getPackageNo().isBlank()) {
+            return t.getPackageNo().trim();
+        }
+        return "Tender #" + t.getTenderId();
     }
 
     @Transactional
@@ -149,6 +347,7 @@ public class NewTenderService {
 
         validateAndNormalize(incoming);
         if (existing.getAwardedProjectId() != null) {
+            incoming.setSubmissionStatus(SUBMISSION_SUBMITTED);
             incoming.setTenderResult(RESULT_AWARDED);
             incoming.setOurPosition(null);
         }
@@ -167,6 +366,9 @@ public class NewTenderService {
                 .orElseThrow(() -> new IllegalArgumentException(tenderNotFoundMsg));
         if (tender.getAwardedProjectId() != null) {
             throw new IllegalArgumentException(alreadyAwardedMsg);
+        }
+        if (!SUBMISSION_SUBMITTED.equalsIgnoreCase(tender.getSubmissionStatus())) {
+            throw new IllegalArgumentException(awardRequiresSubmissionMsg);
         }
         tender.setTenderResult(RESULT_AWARDED);
         tender.setOurPosition(null);
@@ -237,13 +439,18 @@ public class NewTenderService {
                 .orElseGet(NewTender::new);
 
         copyTenderFieldsFromProject(tender, project);
+        tender.setSubmissionStatus(SUBMISSION_SUBMITTED);
+        if (tender.getSubmittedOn() == null) {
+            tender.setSubmittedOn(project.getDateOfSub() != null
+                    ? project.getDateOfSub().atStartOfDay()
+                    : LocalDateTime.now(ZoneId.systemDefault()));
+        }
         tender.setTenderResult(RESULT_PENDING);
         tender.setOurPosition(null);
         tender.setAwardedProjectId(null);
         tender.setSavedProjectId(project.getId());
         NewTender savedTender = newTenderRepository.save(tender);
 
-        // Keep all project data safely archived without deleting bills, approvals, SD/RM, locations, or docs
         project.setArchivedToNewTender(true);
         project.setSourceNewTenderId(savedTender.getId());
         projectRepository.save(project);
@@ -262,6 +469,58 @@ public class NewTenderService {
         newTenderRepository.delete(tender);
     }
 
+    public void validateAndNormalize(NewTender tender) {
+        if (tender.getDepartmentName() == null || tender.getDepartmentName().trim().isEmpty()) {
+            throw new IllegalArgumentException(departmentRequiredMsg);
+        }
+        if (tender.getTenderId() == null || tender.getTenderId().trim().isEmpty()) {
+            throw new IllegalArgumentException(tenderIdRequiredMsg);
+        }
+        tender.setDepartmentName(tender.getDepartmentName().trim());
+        tender.setTenderId(tender.getTenderId().trim());
+
+        String subStatus = tender.getSubmissionStatus() != null ? tender.getSubmissionStatus().trim() : SUBMISSION_NOT_SUBMITTED;
+        if (SUBMISSION_SUBMITTED.equalsIgnoreCase(subStatus)) {
+            if (tender.getSubmittedOn() == null) {
+                throw new IllegalArgumentException(submittedOnRequiredMsg);
+            }
+            tender.setSubmissionStatus(SUBMISSION_SUBMITTED);
+            if (tender.getDateOfSub() == null) {
+                tender.setDateOfSub(tender.getSubmittedOn().toLocalDate());
+            }
+        } else {
+            tender.setSubmissionStatus(SUBMISSION_NOT_SUBMITTED);
+            tender.setSubmittedOn(null);
+            String requestedResult = tender.getTenderResult() != null ? tender.getTenderResult().trim() : RESULT_PENDING;
+            if (!RESULT_PENDING.equalsIgnoreCase(requestedResult)) {
+                throw new IllegalArgumentException(resultRequiresSubmissionMsg);
+            }
+            tender.setTenderResult(RESULT_PENDING);
+            tender.setOurPosition(null);
+        }
+
+        String emdStatus = tender.getEmdStatus() != null ? tender.getEmdStatus().trim() : EMD_PENDING;
+        if (EMD_NA.equalsIgnoreCase(emdStatus)) {
+            tender.setEmdStatus(EMD_NA);
+            tender.setEmdValidityDate(null);
+            tender.setEmdReleaseDate(null);
+        } else if (EMD_RELEASED.equalsIgnoreCase(emdStatus)) {
+            if (tender.getEmdReleaseDate() == null) {
+                throw new IllegalArgumentException(emdReleaseDateRequiredMsg);
+            }
+            tender.setEmdStatus(EMD_RELEASED);
+        } else {
+            tender.setEmdStatus(EMD_PENDING);
+            tender.setEmdReleaseDate(null);
+        }
+
+        String result = tender.getTenderResult() != null ? tender.getTenderResult().trim() : RESULT_PENDING;
+        tender.setTenderResult(result);
+        if (!RESULT_NOT_AWARDED.equalsIgnoreCase(result)) {
+            tender.setOurPosition(null);
+        }
+    }
+
     private Optional<NewTender> findLinkedTender(Project project) {
         if (project.getSourceNewTenderId() != null) {
             Optional<NewTender> bySource = newTenderRepository.findById(project.getSourceNewTenderId());
@@ -277,7 +536,6 @@ public class NewTenderService {
     }
 
     private Project promoteToProjectInternal(NewTender tender) {
-        // Req 6: Restore previously rolled-back project with all its saved bills/approvals/SD/RM intact
         if (tender.getSavedProjectId() != null) {
             Optional<Project> archivedOpt = projectRepository.findById(tender.getSavedProjectId());
             if (archivedOpt.isPresent()) {
@@ -367,38 +625,6 @@ public class NewTenderService {
         tender.setRemarks(project.getRemarks());
     }
 
-    private void validateAndNormalize(NewTender tender) {
-        if (tender.getDepartmentName() == null || tender.getDepartmentName().trim().isEmpty()) {
-            throw new IllegalArgumentException(departmentRequiredMsg);
-        }
-        if (tender.getTenderId() == null || tender.getTenderId().trim().isEmpty()) {
-            throw new IllegalArgumentException(tenderIdRequiredMsg);
-        }
-        tender.setDepartmentName(tender.getDepartmentName().trim());
-        tender.setTenderId(tender.getTenderId().trim());
-
-        String emdStatus = tender.getEmdStatus() != null ? tender.getEmdStatus().trim() : EMD_PENDING;
-        if (EMD_NA.equalsIgnoreCase(emdStatus)) {
-            tender.setEmdStatus(EMD_NA);
-            tender.setEmdValidityDate(null);
-            tender.setEmdReleaseDate(null);
-        } else if (EMD_RELEASED.equalsIgnoreCase(emdStatus)) {
-            if (tender.getEmdReleaseDate() == null) {
-                throw new IllegalArgumentException(emdReleaseDateRequiredMsg);
-            }
-            tender.setEmdStatus(EMD_RELEASED);
-        } else {
-            tender.setEmdStatus(EMD_PENDING);
-            tender.setEmdReleaseDate(null);
-        }
-
-        String result = tender.getTenderResult() != null ? tender.getTenderResult().trim() : RESULT_PENDING;
-        tender.setTenderResult(result);
-        if (!RESULT_NOT_AWARDED.equalsIgnoreCase(result)) {
-            tender.setOurPosition(null);
-        }
-    }
-
     private void copyFields(NewTender target, NewTender source) {
         target.setDepartmentName(source.getDepartmentName());
         target.setDateOfSub(source.getDateOfSub());
@@ -420,6 +646,9 @@ public class NewTenderService {
         target.setEstimatedTenderCost(source.getEstimatedTenderCost());
         target.setTenderedCost(source.getTenderedCost());
         target.setAboveBelowPercentage(source.getAboveBelowPercentage());
+        target.setSubmissionStatus(source.getSubmissionStatus());
+        target.setLastSubmissionDatetime(source.getLastSubmissionDatetime());
+        target.setSubmittedOn(source.getSubmittedOn());
         target.setTenderResult(source.getTenderResult());
         target.setOurPosition(source.getOurPosition());
         target.setRemarks(source.getRemarks());

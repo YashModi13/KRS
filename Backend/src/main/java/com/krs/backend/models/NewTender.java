@@ -87,6 +87,15 @@ public class NewTender {
     @Column(name = "our_position", length = 30)
     private String ourPosition;
 
+    @Column(name = "submission_status", nullable = false, length = 30)
+    private String submissionStatus;
+
+    @Column(name = "last_submission_datetime")
+    private LocalDateTime lastSubmissionDatetime;
+
+    @Column(name = "submitted_on")
+    private LocalDateTime submittedOn;
+
     @Column(name = "awarded_project_id")
     private Long awardedProjectId;
 
@@ -112,6 +121,9 @@ public class NewTender {
         }
         if (emdStatus == null || emdStatus.isBlank()) {
             emdStatus = "Pending";
+        }
+        if (submissionStatus == null || submissionStatus.isBlank()) {
+            submissionStatus = "Not Submitted";
         }
     }
 

@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { TodoService, TodoGoal } from '../../services/todo.service';
 import { ProjectService, SubSiteTimeLimitAlert } from '../../services/project.service';
 import { DepositRow, DepositService } from '../../services/deposit.service';
+import { NewTenderService, SubmissionReminder } from '../../services/new-tender.service';
 import { PermissionService } from '../../services/permission.service';
 import { Constants } from '../../utils/constant';
 import { RouterLink } from '@angular/router';
@@ -21,6 +22,7 @@ export class DashboardComponent implements OnInit {
   readonly PAGE_DEPOSITS = Constants.PAGE_KEYS.DEPOSITS;
   readonly alertLabels = Constants.TENDERS_DEPOSITS.ALERT_LABELS;
   liabilityAlerts: DepositRow[] = [];
+  submissionReminders: SubmissionReminder[] = [];
   subSiteTimeLimitAlerts: Array<SubSiteTimeLimitAlert & { daysText: string; daysColor: string }> = [];
   todos: TodoGoal[] = [];
   newTodo: TodoGoal = { taskDescription: '', priority: 'MEDIUM', targetDate: '' };
@@ -93,6 +95,7 @@ export class DashboardComponent implements OnInit {
     private todoService: TodoService,
     private projectService: ProjectService,
     private depositService: DepositService,
+    private newTenderService: NewTenderService,
     public permissionService: PermissionService
   ) {}
 
@@ -102,6 +105,18 @@ export class DashboardComponent implements OnInit {
     this.loadProjectMetrics();
     this.loadLiabilityAlerts();
     this.loadSubSiteTimeLimits();
+    this.loadSubmissionReminders();
+  }
+
+  loadSubmissionReminders() {
+    this.newTenderService.getSubmissionReminders().subscribe({
+      next: rows => {
+        this.submissionReminders = rows || [];
+      },
+      error: () => {
+        this.submissionReminders = [];
+      }
+    });
   }
 
   loadSubSiteTimeLimits() {

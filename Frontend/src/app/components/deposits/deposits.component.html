@@ -45,19 +45,33 @@
 
 <!-- Filters & Table -->
 <div class="card dp-table-card">
-  <div class="dp-toolbar">
-    <select [(ngModel)]="projectFilter" (change)="loadDeposits()" class="dp-filter" aria-label="Filter by project">
+  <div class="dp-toolbar" style="flex-wrap: wrap;">
+    <input
+      type="text"
+      [(ngModel)]="searchQuery"
+      class="dp-filter"
+      style="min-width: 220px; flex: 1;"
+      placeholder="Search project, deposit type, or amount..."
+      aria-label="Search deposits"
+    >
+    <select [(ngModel)]="projectFilter" class="dp-filter" aria-label="Filter by project">
       <option value="">All Projects</option>
       <option *ngFor="let p of uniqueProjects" [value]="p.id">{{ p.name }}</option>
     </select>
-    <select [(ngModel)]="typeFilter" (change)="loadDeposits()" class="dp-filter" aria-label="Filter by deposit type">
+    <select [(ngModel)]="typeFilter" class="dp-filter" aria-label="Filter by deposit type">
       <option value="ALL">All Deposit Types</option>
       <option *ngFor="let t of depositTypes" [value]="t.value">{{ t.label }}</option>
     </select>
-    <select [(ngModel)]="statusFilter" (change)="loadDeposits()" class="dp-filter" aria-label="Filter by status">
+    <select [(ngModel)]="statusFilter" class="dp-filter" aria-label="Filter by status">
       <option value="ALL">All Statuses</option>
       <option *ngFor="let s of statusOptions" [value]="s">{{ s }}</option>
     </select>
+    <select [(ngModel)]="sortBy" class="dp-filter" aria-label="Sort deposits by date">
+      <option *ngFor="let s of sortOptions" [value]="s.value">{{ s.label }}</option>
+    </select>
+    <button *ngIf="hasActiveFilters" type="button" class="btn btn-secondary" style="padding: 7px 14px; font-size: 12.5px;" (click)="clearAllFilters()">
+      ✕ Clear
+    </button>
   </div>
 
   <div class="table-responsive">
@@ -68,8 +82,16 @@
           <th>Deposit Type</th>
           <th class="text-right">Amount (₹)</th>
           <th class="text-center">Status</th>
-          <th>Date of Release</th>
-          <th>Liability End Date</th>
+          <th style="cursor: pointer;" (click)="toggleColumnSort('RELEASE_DATE')" (keydown.enter)="toggleColumnSort('RELEASE_DATE')" (keydown.space)="toggleColumnSort('RELEASE_DATE')" tabindex="0" role="button" title="Sort by Date of Release">
+            Date of Release
+            <span *ngIf="sortBy === 'RELEASE_DATE_ASC'"> ↑</span>
+            <span *ngIf="sortBy === 'RELEASE_DATE_DESC'"> ↓</span>
+          </th>
+          <th style="cursor: pointer;" (click)="toggleColumnSort('LIABILITY_END')" (keydown.enter)="toggleColumnSort('LIABILITY_END')" (keydown.space)="toggleColumnSort('LIABILITY_END')" tabindex="0" role="button" title="Sort by Liability End Date">
+            Liability End Date
+            <span *ngIf="sortBy === 'LIABILITY_END_ASC'"> ↑</span>
+            <span *ngIf="sortBy === 'LIABILITY_END_DESC'"> ↓</span>
+          </th>
           <th>Time Remaining</th>
           <th class="text-center" *ngIf="canEdit">Action</th>
         </tr>

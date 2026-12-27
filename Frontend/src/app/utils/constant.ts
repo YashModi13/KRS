@@ -177,7 +177,15 @@ export const Constants = {
     EMD_STATUS_OPTIONS: ['Pending', 'Released', 'NA'] as const,
     WITHHELD_STATUS_OPTIONS: ['Not Released', 'Released'] as const,
     TENDER_RESULT_OPTIONS: ['Result Pending', 'Awarded', 'Not Awarded'] as const,
+    SUBMISSION_STATUS_OPTIONS: ['Not Submitted', 'Submitted'] as const,
     OUR_POSITION_OPTIONS: ['L-1', 'L-2', 'L-3', 'L-4', 'L-5', 'L-6', 'Other'] as const,
+    DEPOSIT_SORT_OPTIONS: [
+      { value: 'DEFAULT', label: 'Default (Project Name)' },
+      { value: 'RELEASE_DATE_ASC', label: 'Date of Release (Oldest First)' },
+      { value: 'RELEASE_DATE_DESC', label: 'Date of Release (Newest First)' },
+      { value: 'LIABILITY_END_ASC', label: 'Liability End Date (Oldest First)' },
+      { value: 'LIABILITY_END_DESC', label: 'Liability End Date (Newest First)' }
+    ] as ReadonlyArray<{ value: string; label: string }>,
     DEPOSIT_STATUS_OPTIONS: ['Pending', 'Received', 'Not Received'] as const,
     DEPOSIT_TYPE_OPTIONS: [
       { value: 'EMD', label: 'EMD' },
@@ -212,7 +220,11 @@ export const Constants = {
     DEPOSIT_RELEASE_DATE_REQUIRED_MSG: 'Date of Release is required when Status is Received.',
     AWARD_CONFIRM_MSG: 'Move this tender to Projects?',
     ROLLBACK_TITLE: 'Move Back to New Tender',
-    ROLLBACK_CONFIRM_MSG: 'Move this project back to the New Tender tab as Result Pending?'
+    ROLLBACK_CONFIRM_MSG: 'Move this project back to the New Tender tab as Result Pending?',
+    SUBMITTED_ON_REQUIRED_MSG: 'Submitted On date & time is required when Submission Status is Submitted.',
+    RESULT_REQUIRES_SUBMISSION_MSG: 'Tender Result can only be selected after Submission Status is Submitted.',
+    AWARD_REQUIRES_SUBMISSION_MSG: 'Mark this tender as Submitted before awarding it to Projects.',
+    EXCEL_FILE_ONLY_MSG: 'Please select an Excel (.xlsx or .xls) file.'
   },
   RA_BILL_CHECKLIST: {
     LABELS: {
