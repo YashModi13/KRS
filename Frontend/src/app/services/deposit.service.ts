@@ -9,7 +9,7 @@ export interface DepositRow {
   tenderId?: string;
   packageNo?: string;
   projectName: string;
-  depositType: 'EMD' | 'RM' | 'SD' | 'ADDITIONAL_SD' | 'WITHHELD' | string;
+  depositType: 'EMD' | 'RM_FIRST' | 'RM_LAST' | 'SD' | 'ADDITIONAL_SD' | 'WITHHELD' | string;
   amount: number;
   status: 'Received' | 'Pending' | 'Not Received' | string;
   releaseDate?: string | null;
@@ -20,6 +20,8 @@ export interface DepositRow {
   timeRemainingText?: string;
   daysRemaining?: number;
   alertLevel?: 'NONE' | 'UPCOMING_60' | 'UPCOMING_30' | 'DUE' | 'OVERDUE' | string;
+  rmPercent?: number | null;
+  releaseCondition?: string | null;
 }
 
 export interface DepositsResponse {

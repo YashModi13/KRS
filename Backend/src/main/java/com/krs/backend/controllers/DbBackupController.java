@@ -1,0 +1,105 @@
+package com.krs.backend.controllers;
+
+import com.krs.backend.models.DbBackupHistory;
+import com.krs.backend.services.DbBackupService;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.security.Principal;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
+
+@CrossOrigin(origins = "${app.cors.origins}", maxAge = 3600)
+@RestController
+@RequestMapping("/api/admin/db-backup")
+public class DbBackupController {
+
+    private final DbBackupService dbBackupService;
+
+    public DbBackupController(DbBackupService dbBackupService) {
+        this.dbBackupService = dbBackupService;
+    }
+
+    @GetMapping("/summary")
+    @PreAuthorize("@rbac.can('DB_BACKUP', 'VIEW')")
+    public ResponseEntity<Object> getDatabaseSummary() {
+        try {
+            return ResponseEntity.ok(dbBackupService.getDatabaseSummary());
+        } catch (SQLException ex) {
+            return ResponseEntity.internalServerError().body(Map.of("message", "Failed to read database summary: " + ex.getMessage()));
+        }
+    }
+
+    @GetMapping("/history")
+    @PreAuthorize("@rbac.can('DB_BACKUP', 'VIEW')")
+    public ResponseEntity<List<DbBackupHistory>> getHistory() {
+        return ResponseEntity.ok(dbBackupService.getHistory());
+    }
+
+    @GetMapping("/download")
+    @PreAuthorize("@rbac.can('DB_BACKUP', 'EXPORT')")
+    public ResponseEntity<Resource> downloadFullBackup(Principal principal) {
+        String actor = principal != null ? principal.getName() : "System Admin";
+        try {
+            DbBackupService.GeneratedBackup backup = dbBackupService.generateFullBackup(actor, DbBackupService.OP_DOWNLOAD);
+            ByteArrayResource resource = new ByteArrayResource(backup.bytes());
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType("application/sql"))
+                    .contentLength(backup.bytes().length)
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + backup.fileName() + "\"")
+                    .body(resource);
+        } catch (SQLException ex) {
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    @GetMapping("/history/{id}/download")
+    @PreAuthorize("@rbac.can('DB_BACKUP', 'EXPORT')")
+    public ResponseEntity<Resource> downloadStoredBackup(@PathVariable Long id) {
+        try {
+            DbBackupHistory history = dbBackupService.getHistoryById(id);
+            Resource resource = dbBackupService.loadBackupFile(id);
+            String safeName = (history.getFileName() != null ? history.getFileName() : "krs_backup.sql").replace("\"", "'");
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType("application/sql"))
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + safeName + "\"")
+                    .body(resource);
+        } catch (IOException | IllegalArgumentException ex) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @PostMapping("/restore")
+    @PreAuthorize("@rbac.can('DB_BACKUP', 'UPLOAD')")
+    public ResponseEntity<Object> restoreBackup(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "createSafetyBackup", defaultValue = "true") boolean createSafetyBackup,
+            Principal principal) {
+        String actor = principal != null ? principal.getName() : "System Admin";
+        try {
+            DbBackupHistory result = dbBackupService.restoreFromSqlFile(file, createSafetyBackup, actor);
+            return ResponseEntity.ok(result);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage(), "error", ex.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/history/{id}")
+    @PreAuthorize("@rbac.can('DB_BACKUP', 'DELETE')")
+    public ResponseEntity<Object> deleteHistory(@PathVariable Long id) {
+        try {
+            dbBackupService.deleteHistory(id);
+            return ResponseEntity.ok(Map.of("success", true));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+}

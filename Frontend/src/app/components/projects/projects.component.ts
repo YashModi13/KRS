@@ -13,7 +13,9 @@ import { debounceTime } from 'rxjs/operators';
 import { ToastService } from '../../services/toast.service';
 import { PermissionService } from '../../services/permission.service';
 import { ConfirmDialogService } from '../../services/confirm-dialog.service';
+import { NewTenderService } from '../../services/new-tender.service';
 import { IndianNumberDirective } from '../../directives/indian-number.directive';
+import { Router } from '@angular/router';
 
 export type { TimeLimitUnit };
 export type TimeLimitItem = ProjectTimeLimitItem;
@@ -32,13 +34,18 @@ export class ProjectsComponent implements OnInit {
   readonly toastService = inject(ToastService);
   readonly permissionService = inject(PermissionService);
   private readonly confirmDialog = inject(ConfirmDialogService);
+  private readonly newTenderService = inject(NewTenderService);
+  private readonly router = inject(Router);
   readonly Constants = Constants;
   readonly PAGE_KEY = Constants.PAGE_KEYS.PROJECTS;
+  readonly NEW_TENDERS_PAGE = Constants.PAGE_KEYS.NEW_TENDERS;
   readonly RA_BILLS_PAGE = Constants.PAGE_KEYS.RA_BILLS;
   readonly APPROVALS_PAGE = Constants.PAGE_KEYS.APPROVALS;
   readonly ACTION = Constants.ACTION_KEYS;
   readonly emdStatusOptions = Constants.TENDERS_DEPOSITS.EMD_STATUS_OPTIONS;
   readonly withheldStatusOptions = Constants.TENDERS_DEPOSITS.WITHHELD_STATUS_OPTIONS;
+  readonly depositStatusOptions = Constants.TENDERS_DEPOSITS.DEPOSIT_STATUS_OPTIONS;
+  readonly rmLastConditionOptions = Constants.TENDERS_DEPOSITS.RM_LAST_CONDITION_OPTIONS;
   readonly approvalTypeOptions = Constants.TENDERS_DEPOSITS.APPROVAL_TYPE_OPTIONS;
 
   // Inline Approvals / Additional Amount CRUD state (Detail View)
@@ -1026,7 +1033,10 @@ export class ProjectsComponent implements OnInit {
       workOrderNumber: '', departmentName: '', tenderId: '', noticeNo: '', nameOfWork: '',
       relatedTo: '', refPerson: '', workAwardedStatus: 'Running', estimatedTenderCost: 0,
       tenderedCost: 0, securityDepositAmount: 0, retentionMoneyPerBill: 0, extraExcessAmount: 0,
-      emdStatus: 'Pending', withheldStatus: 'Not Released'
+      emdStatus: 'Pending', withheldStatus: 'Not Released',
+      sdReleased: false, sdReleaseDate: null,
+      rmFirstPercent: 2.5, rmFirstStatus: 'Pending', rmFirstReleaseCondition: '', rmFirstDueDate: null, rmFirstAmount: null, rmFirstReleaseDate: null,
+      rmLastPercent: 2.5, rmLastStatus: 'Pending', rmLastReleaseCondition: 'After Liability Period', rmLastDueDate: null, rmLastAmount: null, rmLastReleaseDate: null
     };
     this.initTimeLimitItemsFromProject();
     this.mode = 'create';
@@ -1043,7 +1053,13 @@ export class ProjectsComponent implements OnInit {
     this.projectData = {
       ...project,
       emdStatus: project.emdStatus || 'Pending',
-      withheldStatus: project.withheldStatus || 'Not Released'
+      withheldStatus: project.withheldStatus || 'Not Released',
+      sdReleased: !!project.sdReleased,
+      rmFirstPercent: project.rmFirstPercent ?? 2.5,
+      rmLastPercent: project.rmLastPercent ?? 2.5,
+      rmFirstStatus: project.rmFirstStatus || 'Pending',
+      rmLastStatus: project.rmLastStatus || 'Pending',
+      rmLastReleaseCondition: project.rmLastReleaseCondition || 'After Liability Period'
     };
     this.initTimeLimitItemsFromProject(project);
     this.mode = 'edit';
@@ -1054,7 +1070,13 @@ export class ProjectsComponent implements OnInit {
           this.projectData = {
             ...fullProject,
             emdStatus: fullProject.emdStatus || 'Pending',
-            withheldStatus: fullProject.withheldStatus || 'Not Released'
+            withheldStatus: fullProject.withheldStatus || 'Not Released',
+            sdReleased: !!fullProject.sdReleased,
+            rmFirstPercent: fullProject.rmFirstPercent ?? 2.5,
+            rmLastPercent: fullProject.rmLastPercent ?? 2.5,
+            rmFirstStatus: fullProject.rmFirstStatus || 'Pending',
+            rmLastStatus: fullProject.rmLastStatus || 'Pending',
+            rmLastReleaseCondition: fullProject.rmLastReleaseCondition || 'After Liability Period'
           };
           this.initTimeLimitItemsFromProject(fullProject);
         }
@@ -1882,6 +1904,112 @@ export class ProjectsComponent implements OnInit {
     }
   }
 
+  onSdReleasedToggle() {
+    if (!this.projectData.sdReleased) {
+      this.projectData.sdReleaseDate = null;
+      this.projectData.sdReturnStatus = 'Pending';
+    } else {
+      this.projectData.sdReturnStatus = 'Released';
+    }
+  }
+
+  onRmStatusChange(part: 'first' | 'last') {
+    if (part === 'first' && this.projectData.rmFirstStatus !== 'Received') {
+      this.projectData.rmFirstReleaseDate = null;
+    }
+    if (part === 'last' && this.projectData.rmLastStatus !== 'Received') {
+      this.projectData.rmLastReleaseDate = null;
+    }
+  }
+
+  getRmTotals(project?: Project | null): { total: number; released: number; balance: number } {
+    if (!project) return { total: 0, released: 0, balance: 0 };
+    const billedRm = (project.raBills || []).reduce((sum, b) => sum + (Number(b.rm5Percent) || 0), 0);
+    const firstPct = Number(project.rmFirstPercent ?? 2.5);
+    const lastPct = Number(project.rmLastPercent ?? 2.5);
+    const totalPct = firstPct + lastPct;
+
+    let firstAmt = project.rmFirstAmount !== null && project.rmFirstAmount !== undefined
+      ? Number(project.rmFirstAmount)
+      : (totalPct > 0 ? Math.round((billedRm * firstPct / totalPct) * 100) / 100 : 0);
+    let lastAmt = project.rmLastAmount !== null && project.rmLastAmount !== undefined
+      ? Number(project.rmLastAmount)
+      : Math.max(0, Math.round((billedRm - firstAmt) * 100) / 100);
+
+    const total = firstAmt + lastAmt;
+    let released = 0;
+    if ((project.rmFirstStatus || '').toLowerCase() === 'received') released += firstAmt;
+    if ((project.rmLastStatus || '').toLowerCase() === 'received') released += lastAmt;
+    const balance = Math.max(0, total - released);
+    return { total, released, balance };
+  }
+
+  autoSplitRmFromBills() {
+    const billedRm = (this.projectData.raBills || []).reduce((sum, b) => sum + (Number(b.rm5Percent) || 0), 0);
+    const firstPct = Number(this.projectData.rmFirstPercent ?? 2.5);
+    const lastPct = Number(this.projectData.rmLastPercent ?? 2.5);
+    const totalPct = firstPct + lastPct;
+    if (billedRm <= 0 || totalPct <= 0) {
+      this.toastService.info('No billed RM amount found yet. You can enter First RM and Last RM amounts manually.');
+      return;
+    }
+    const firstAmt = Math.round((billedRm * firstPct / totalPct) * 100) / 100;
+    const lastAmt = Math.max(0, Math.round((billedRm - firstAmt) * 100) / 100);
+    this.projectData.rmFirstAmount = firstAmt;
+    this.projectData.rmLastAmount = lastAmt;
+  }
+
+  isCompletedProjectStatus(status?: string): boolean {
+    const s = (status || '').trim().toLowerCase();
+    return s === 'completed' || s === 'work completed';
+  }
+
+  getSitesCompletionText(p?: Project | null): string {
+    if (!p) return '';
+    const total = p.locations && p.locations.length > 0 ? p.locations.length : (p.totalSitesCount || 0);
+    if (total <= 0) return '';
+    const completed = p.locations && p.locations.length > 0
+      ? p.locations.filter(l => {
+          const st = (l.status || '').trim().toLowerCase();
+          return st === 'completed' || st === 'work completed' || st === 'closed';
+        }).length
+      : (p.completedSitesCount || 0);
+    return `${completed} of ${total} sites completed`;
+  }
+
+  get canRollbackToNewTender(): boolean {
+    return this.permissionService.can(this.PAGE_KEY, this.ACTION.EDIT)
+      && this.permissionService.can(this.NEW_TENDERS_PAGE, this.ACTION.EDIT);
+  }
+
+  moveBackToNewTender() {
+    if (!this.selectedProject?.id) return;
+    const projectId = this.selectedProject.id;
+    this.newTenderService.getRollbackPreview(projectId).subscribe({
+      next: async (preview) => {
+        let msg = Constants.TENDERS_DEPOSITS.ROLLBACK_CONFIRM_MSG;
+        if (preview.hasProjectData && preview.warnings.length > 0) {
+          msg = `This project already has saved data: ${preview.warnings.join(', ')}. It will NOT be deleted — it will stay safely saved and restore if you award this tender again. Move back to New Tender?`;
+        }
+        const confirmed = await this.confirmDialog.confirm({
+          title: Constants.TENDERS_DEPOSITS.ROLLBACK_TITLE,
+          message: msg,
+          confirmText: 'Move Back',
+          cancelText: 'Cancel',
+          variant: 'danger'
+        });
+        if (!confirmed) return;
+        this.newTenderService.rollbackProject(projectId).subscribe({
+          next: () => {
+            this.mode = 'list';
+            this.selectedProject = null;
+            this.router.navigate(['/new-tenders']);
+          }
+        });
+      }
+    });
+  }
+
   getLiabilityInfo(project?: Project | null): LiabilityInfo {
     return calculateLiabilityInfo(project?.completionDateActual, project?.liabilityPeriodYears);
   }
@@ -1967,6 +2095,18 @@ export class ProjectsComponent implements OnInit {
     this.recalculateProjectDatesLocally(this.projectData);
     this.updateProjectTimeLimitSummary();
     if (!this.validateTenderHeaderBeforeSave()) {
+      return;
+    }
+    if (this.projectData.sdReleased && !this.projectData.sdReleaseDate) {
+      this.toastService.error(Constants.TENDERS_DEPOSITS.SD_RELEASE_DATE_REQUIRED_MSG);
+      return;
+    }
+    if (this.projectData.rmFirstStatus === 'Received' && !this.projectData.rmFirstReleaseDate) {
+      this.toastService.error(Constants.TENDERS_DEPOSITS.RM_FIRST_RELEASE_DATE_REQUIRED_MSG);
+      return;
+    }
+    if (this.projectData.rmLastStatus === 'Received' && !this.projectData.rmLastReleaseDate) {
+      this.toastService.error(Constants.TENDERS_DEPOSITS.RM_LAST_RELEASE_DATE_REQUIRED_MSG);
       return;
     }
     this.projectData.departmentName = this.projectData.departmentName!.toString().trim();

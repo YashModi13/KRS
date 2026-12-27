@@ -109,6 +109,15 @@ public class ProjectController {
     @org.springframework.beans.factory.annotation.Value("${app.messages.validation.withheld-release-date-required:Withheld Release Date is required when Withheld Status is Released.}")
     private String withheldReleaseDateRequiredMsg;
 
+    @org.springframework.beans.factory.annotation.Value("${app.messages.validation.sd-release-date-required:SD Release Date is required when SD Released is checked.}")
+    private String sdReleaseDateRequiredMsg;
+
+    @org.springframework.beans.factory.annotation.Value("${app.messages.validation.rm-first-release-date-required:First RM Release Date is required when First RM status is Received.}")
+    private String rmFirstReleaseDateRequiredMsg;
+
+    @org.springframework.beans.factory.annotation.Value("${app.messages.validation.rm-last-release-date-required:Last RM Release Date is required when Last RM status is Received.}")
+    private String rmLastReleaseDateRequiredMsg;
+
     public ProjectController(ProjectRepository projectRepository,
                              EntityManager entityManager,
                              ProjectExcelService projectExcelService,
@@ -260,6 +269,191 @@ public class ProjectController {
         return ResponseEntity.ok(config);
     }
 
+    @GetMapping("/sub-site-time-limits")
+    @Transactional(readOnly = true)
+    @PreAuthorize("@rbac.canAny('DASHBOARD', 'VIEW', 'PROJECTS', 'VIEW')")
+    public ResponseEntity<List<Map<String, Object>>> getSubSiteTimeLimits() {
+        List<Project> activeProjects = projectRepository.findByArchivedToNewTenderFalseOrArchivedToNewTenderIsNull();
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.systemDefault());
+        List<Map<String, Object>> alerts = new ArrayList<>();
+
+        for (Project p : activeProjects) {
+            java.time.LocalDate latestExt = resolveLatestApprovedExtension(p);
+            if (p.getLocations() != null && !p.getLocations().isEmpty()) {
+                for (ProjectLocation loc : p.getLocations()) {
+                    if (isLocationCompleted(loc)) {
+                        continue;
+                    }
+                    Map<String, Object> item = buildSubSiteTimeLimitAlert(p, loc, latestExt, today);
+                    if (item != null) {
+                        alerts.add(item);
+                    }
+                }
+            } else if (!isProjectCompletedStatus(p.getStatus())) {
+                Map<String, Object> item = buildProjectLevelTimeLimitAlert(p, latestExt, today);
+                if (item != null) {
+                    alerts.add(item);
+                }
+            }
+        }
+
+        alerts.sort(java.util.Comparator.comparingLong(m -> ((Number) m.getOrDefault("daysLeft", 99999L)).longValue()));
+        return ResponseEntity.ok(alerts);
+    }
+
+    private java.time.LocalDate resolveLatestApprovedExtension(Project p) {
+        java.time.LocalDate ext = laterDate(p.getCompletionDateExtended(), p.getTimeLimitExtension());
+        if (p.getApprovals() != null) {
+            for (com.krs.backend.models.Approval a : p.getApprovals()) {
+                boolean approved = a.getStatus() == null || a.getStatus().trim().isEmpty()
+                        || "Approved".equalsIgnoreCase(a.getStatus().trim());
+                if (approved && a.getTimeLimitExtensionDate() != null) {
+                    ext = laterDate(ext, a.getTimeLimitExtensionDate());
+                }
+            }
+        }
+        return ext;
+    }
+
+    private Map<String, Object> buildSubSiteTimeLimitAlert(Project p, ProjectLocation loc,
+                                                           java.time.LocalDate latestExt,
+                                                           java.time.LocalDate today) {
+        java.time.LocalDate baseDate = loc.getClosedDate();
+        java.time.LocalDate startDate = loc.getStartDate() != null ? loc.getStartDate() : p.getWorkOrderDate();
+        if (baseDate == null && startDate != null && hasLocationTimeLimit(loc)) {
+            DurationTotals totals = computeLocationDuration(loc);
+            long approxDays = totals.approxDays();
+            if (approxDays > 0) {
+                baseDate = startDate.plusDays(approxDays);
+            }
+        }
+        boolean isExtended = false;
+        java.time.LocalDate effectiveDate = baseDate;
+        if (latestExt != null && (effectiveDate == null || latestExt.isAfter(effectiveDate))) {
+            effectiveDate = latestExt;
+            isExtended = true;
+        }
+        if (effectiveDate == null) {
+            return null;
+        }
+        long daysLeft = java.time.temporal.ChronoUnit.DAYS.between(today, effectiveDate);
+        if (daysLeft > maxTimeLimitDays) {
+            return null;
+        }
+        return formatTimeLimitAlertRow(p, resolveLocationDisplayLabel(loc), startDate, effectiveDate, daysLeft, isExtended);
+    }
+
+    private Map<String, Object> buildProjectLevelTimeLimitAlert(Project p,
+                                                                java.time.LocalDate latestExt,
+                                                                java.time.LocalDate today) {
+        java.time.LocalDate baseDate = p.getCompletionDateActual();
+        java.time.LocalDate startDate = p.getWorkOrderDate() != null ? p.getWorkOrderDate() : p.getDateOfSub();
+        if (baseDate == null && startDate != null && p.getTimeLimit() != null && !p.getTimeLimit().isBlank()) {
+            DurationTotals totals = new DurationTotals();
+            parseDurationFromText(totals, p.getTimeLimit());
+            long approxDays = totals.approxDays();
+            if (approxDays > 0) {
+                baseDate = startDate.plusDays(approxDays);
+            }
+        }
+        boolean isExtended = false;
+        java.time.LocalDate effectiveDate = baseDate;
+        if (latestExt != null && (effectiveDate == null || latestExt.isAfter(effectiveDate))) {
+            effectiveDate = latestExt;
+            isExtended = true;
+        }
+        if (effectiveDate == null) {
+            return null;
+        }
+        long daysLeft = java.time.temporal.ChronoUnit.DAYS.between(today, effectiveDate);
+        if (daysLeft > maxTimeLimitDays) {
+            return null;
+        }
+        return formatTimeLimitAlertRow(p, "Overall Project", startDate, effectiveDate, daysLeft, isExtended);
+    }
+
+    private Map<String, Object> formatTimeLimitAlertRow(Project p, String subSiteName,
+                                                        java.time.LocalDate startDate,
+                                                        java.time.LocalDate targetDate,
+                                                        long daysLeft,
+                                                        boolean isExtended) {
+        int progressPct = 50;
+        if (startDate != null && targetDate.isAfter(startDate)) {
+            long total = java.time.temporal.ChronoUnit.DAYS.between(startDate, targetDate);
+            long elapsed = java.time.temporal.ChronoUnit.DAYS.between(startDate, java.time.LocalDate.now(java.time.ZoneId.systemDefault()));
+            progressPct = (int) Math.min(100, Math.max(0, Math.round((elapsed * 100.0) / total)));
+        } else if (daysLeft < 0) {
+            progressPct = 100;
+        }
+
+        String projectLabel = (p.getPackageNo() != null && !p.getPackageNo().isBlank())
+                ? p.getPackageNo().trim()
+                : (p.getNoticeNo() != null && !p.getNoticeNo().isBlank() ? p.getNoticeNo().trim() : (p.getNameOfWork() != null ? p.getNameOfWork() : "Project #" + p.getId()));
+
+        Map<String, Object> row = new java.util.LinkedHashMap<>();
+        row.put("projectId", p.getId());
+        row.put("tenderId", p.getTenderId());
+        row.put("projectName", projectLabel);
+        row.put("subSiteName", subSiteName);
+        row.put("targetDate", targetDate);
+        row.put("daysLeft", daysLeft);
+        row.put("daysOver", daysLeft < 0 ? Math.abs(daysLeft) : 0L);
+        row.put("expired", daysLeft < 0);
+        row.put("extended", isExtended);
+        row.put("progressPct", progressPct);
+        return row;
+    }
+
+    private static boolean isLocationCompleted(ProjectLocation loc) {
+        if (loc == null || loc.getStatus() == null) {
+            return false;
+        }
+        String st = loc.getStatus().trim().toLowerCase(java.util.Locale.ENGLISH);
+        return "completed".equals(st) || "work completed".equals(st) || "closed".equals(st);
+    }
+
+    private static boolean isProjectCompletedStatus(String status) {
+        if (status == null) {
+            return false;
+        }
+        String st = status.trim().toLowerCase(java.util.Locale.ENGLISH);
+        return "completed".equals(st) || "work completed".equals(st);
+    }
+
+    public static void recalculateProjectStatus(Project project) {
+        String current = project.getStatus() != null ? project.getStatus().trim() : "";
+        String lower = current.toLowerCase(java.util.Locale.ENGLISH);
+        if ("tender not awarded".equals(lower) || "tender documents not submitted".equals(lower)) {
+            return;
+        }
+        if (project.getLocations() != null && !project.getLocations().isEmpty()) {
+            int total = project.getLocations().size();
+            int completed = 0;
+            for (ProjectLocation loc : project.getLocations()) {
+                if (isLocationCompleted(loc)) {
+                    completed++;
+                }
+            }
+            if (completed == total) {
+                project.setStatus("Completed");
+                if (project.getWorkAwardedStatus() == null || "Running".equalsIgnoreCase(project.getWorkAwardedStatus())) {
+                    project.setWorkAwardedStatus("Work Completed");
+                }
+            } else {
+                project.setStatus("Running");
+            }
+            return;
+        }
+        if (project.getCompletionDateActual() != null) {
+            project.setStatus("Completed");
+            if (project.getWorkAwardedStatus() == null || "Running".equalsIgnoreCase(project.getWorkAwardedStatus())) {
+                project.setWorkAwardedStatus("Work Completed");
+            }
+        } else if (lower.isEmpty() || "completed".equals(lower) || "work completed".equals(lower)) {
+            project.setStatus("Running");
+        }
+    }
+
     @GetMapping
     @PreAuthorize("@rbac.can('PROJECTS', 'VIEW') or @rbac.can('DASHBOARD', 'VIEW') or @rbac.can('RA_BILLS', 'VIEW') or @rbac.can('APPROVALS', 'VIEW') or @rbac.can('TIME_EXTENSIONS', 'VIEW') or @rbac.can('COMPLETION', 'VIEW')")
     public Map<String, Object> getAllProjects(
@@ -277,6 +471,10 @@ public class ProjectController {
         
         Specification<Project> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.or(
+                cb.isNull(root.get("archivedToNewTender")),
+                cb.isFalse(root.get("archivedToNewTender"))
+            ));
             addTextPredicates(allParams, root, cb, predicates);
             addStatusPredicates(allParams, root, cb, predicates);
             addNumericAndDatePredicates(allParams, root, cb, predicates);
@@ -549,9 +747,10 @@ public class ProjectController {
         if (minStart != null) {
             project.setWorkOrderDate(minStart);
         }
-        if (maxClosed != null) {
+        if (maxClosed != null && project.getCompletionDateActual() == null) {
             project.setCompletionDateActual(maxClosed);
         }
+        recalculateProjectStatus(project);
         if (maxTimeLimitLoc != null) {
             String summary = buildMaxProjectTimeLimitSummary(maxTimeLimitLoc, maxTotals, maxClosed);
             project.setTimeLimit(summary.length() > 2000 ? summary.substring(0, 1997) + "..." : summary);
@@ -727,6 +926,41 @@ public class ProjectController {
             project.setWithheldStatus("Not Released");
             project.setWithheldReleaseDate(null);
         }
+        if (Boolean.TRUE.equals(project.getSdReleased())) {
+            if (project.getSdReleaseDate() == null) {
+                return ResponseEntity.badRequest().body(Map.of(
+                    "error", "SdReleaseDateRequired",
+                    "message", sdReleaseDateRequiredMsg
+                ));
+            }
+            project.setSdReturnStatus("Released");
+        } else {
+            project.setSdReleased(false);
+            project.setSdReleaseDate(null);
+            if ("Released".equalsIgnoreCase(project.getSdReturnStatus())) {
+                project.setSdReturnStatus("Pending");
+            }
+        }
+        if ("Received".equalsIgnoreCase(project.getRmFirstStatus())) {
+            if (project.getRmFirstReleaseDate() == null) {
+                return ResponseEntity.badRequest().body(Map.of(
+                    "error", "RmFirstReleaseDateRequired",
+                    "message", rmFirstReleaseDateRequiredMsg
+                ));
+            }
+        } else {
+            project.setRmFirstReleaseDate(null);
+        }
+        if ("Received".equalsIgnoreCase(project.getRmLastStatus())) {
+            if (project.getRmLastReleaseDate() == null) {
+                return ResponseEntity.badRequest().body(Map.of(
+                    "error", "RmLastReleaseDateRequired",
+                    "message", rmLastReleaseDateRequiredMsg
+                ));
+            }
+        } else {
+            project.setRmLastReleaseDate(null);
+        }
         return null;
     }
 
@@ -749,6 +983,7 @@ public class ProjectController {
         }
         syncProjectDatesFromLocations(project);
         linkNewProjectLocations(project);
+        recalculateProjectStatus(project);
         if (project.getTimeLimitItems() != null) {
             int order = 1;
             for (ProjectTimeLimit item : project.getTimeLimitItems()) {
@@ -858,6 +1093,20 @@ public class ProjectController {
             project.setEmdReturnStatus(projectDetails.getEmdReturnStatus());
             project.setSdReturnStatus(projectDetails.getSdReturnStatus());
             project.setSdRmRabReturnStatus(projectDetails.getSdRmRabReturnStatus());
+            project.setSdReleased(projectDetails.getSdReleased());
+            project.setSdReleaseDate(projectDetails.getSdReleaseDate());
+            project.setRmFirstPercent(projectDetails.getRmFirstPercent());
+            project.setRmFirstReleaseCondition(projectDetails.getRmFirstReleaseCondition());
+            project.setRmFirstDueDate(projectDetails.getRmFirstDueDate());
+            project.setRmFirstAmount(projectDetails.getRmFirstAmount());
+            project.setRmFirstStatus(projectDetails.getRmFirstStatus());
+            project.setRmFirstReleaseDate(projectDetails.getRmFirstReleaseDate());
+            project.setRmLastPercent(projectDetails.getRmLastPercent());
+            project.setRmLastReleaseCondition(projectDetails.getRmLastReleaseCondition());
+            project.setRmLastDueDate(projectDetails.getRmLastDueDate());
+            project.setRmLastAmount(projectDetails.getRmLastAmount());
+            project.setRmLastStatus(projectDetails.getRmLastStatus());
+            project.setRmLastReleaseDate(projectDetails.getRmLastReleaseDate());
             project.setStatus(projectDetails.getStatus());
             project.setRetentionMoneyPerBill(projectDetails.getRetentionMoneyPerBill());
             project.setExtraExcessAmount(projectDetails.getExtraExcessAmount());
@@ -865,6 +1114,7 @@ public class ProjectController {
             
             updateProjectChildCollections(project, projectDetails);
             syncProjectDatesFromLocations(project);
+            recalculateProjectStatus(project);
             Project updated = projectRepository.save(project);
             depositService.syncFromProject(updated);
             initializeProjectAssociations(updated);
@@ -1123,6 +1373,7 @@ public class ProjectController {
                 project.getLocations().removeIf(loc -> loc.getId() != null && loc.getId().equals(locationId));
             }
             syncProjectDatesFromLocations(project);
+            recalculateProjectStatus(project);
             projectRepository.save(project);
             return ResponseEntity.ok().<Void>build();
         }).orElse(ResponseEntity.notFound().build());

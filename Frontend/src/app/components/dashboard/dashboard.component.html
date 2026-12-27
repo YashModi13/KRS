@@ -44,24 +44,31 @@
   <!-- Left Box: Projects – Time Limit Status -->
   <div class="sitepro-card">
     <div class="sitepro-card-hdr">
-      <span class="sitepro-card-title">Projects – Time Limit Status</span>
+      <span class="sitepro-card-title">Projects – Time Limit Status ({{ subSiteTimeLimitAlerts.length }})</span>
     </div>
     <div class="sitepro-card-body">
-      <div *ngFor="let p of timeLimitProjects" class="sitepro-project-row">
+      <div *ngFor="let item of subSiteTimeLimitAlerts" class="sitepro-project-row">
         <div class="sitepro-project-icon">🏫</div>
         <div class="sitepro-project-info">
-          <div class="sitepro-project-name">{{ getProjectDisplayLabel(p) }}</div>
+          <div class="sitepro-project-name">
+            {{ item.projectName }}
+            <span *ngIf="item.tenderId" style="font-weight: 500; color: var(--muted);"> · #{{ item.tenderId }}</span>
+          </div>
+          <div style="font-size: 11.5px; color: var(--muted); margin: 2px 0 4px;">
+            <strong>{{ item.subSiteName }}</strong> · Due: {{ item.targetDate | date:'dd MMM yyyy' }}
+            <span *ngIf="item.extended" style="color: #2563eb; font-weight: 600;"> (Extended)</span>
+          </div>
           <div class="sitepro-progress-bar">
-            <div class="sitepro-progress-fill" [style.width.%]="p.progressPct" [style.background]="p.daysColor"></div>
+            <div class="sitepro-progress-fill" [style.width.%]="item.progressPct" [style.background]="item.daysColor"></div>
           </div>
         </div>
-        <div class="sitepro-project-meta">
-          <div class="sitepro-days-pill" [style.color]="p.daysColor">{{ p.daysText }}</div>
-          <div class="sitepro-done-sub">{{ p.progressPct }}% done</div>
+        <div class="sitepro-project-meta" style="text-align: right; min-width: 120px;">
+          <div class="sitepro-days-pill" [style.color]="item.daysColor">{{ item.daysText }}</div>
+          <div class="sitepro-done-sub">{{ item.progressPct }}% elapsed</div>
         </div>
       </div>
-      <div *ngIf="timeLimitProjects.length === 0" class="sitepro-empty-state">
-        No projects nearing time limit (≤ {{ maxTimeLimitDays }} days) or overdue 🎉
+      <div *ngIf="subSiteTimeLimitAlerts.length === 0" class="sitepro-empty-state">
+        No sub-sites nearing time limit (≤ {{ maxTimeLimitDays }} days) or overdue 🎉
       </div>
     </div>
   </div>
@@ -69,7 +76,7 @@
   <!-- Right Box: ⚡ Alerts -->
   <div class="sitepro-card">
     <div class="sitepro-card-hdr">
-      <span class="sitepro-card-title">⚡ Alerts ({{ siteproAlerts.length }})</span>
+      <span class="sitepro-card-title">⚡ Alerts ({{ siteproAlerts.length + liabilityAlerts.length }})</span>
     </div>
     <div class="sitepro-card-body">
       <div *ngFor="let a of siteproAlerts" class="sitepro-alert-item">
@@ -79,10 +86,10 @@
       <div *ngFor="let la of liabilityAlerts" class="sitepro-alert-item"
         [style.borderLeft]="'3px solid ' + (la.alertLevel === 'OVERDUE' ? '#ef4444' : (la.alertLevel === 'DUE' ? '#f59e0b' : '#3b82f6'))">
         <div class="sitepro-alert-msg">
-          {{ la.depositType === 'SD' ? 'SD' : 'RM' }} · {{ getAlertLabel(la.alertLevel) }}
+          {{ getDepositTypeShortLabel(la.depositType) }} · {{ getAlertLabel(la.alertLevel) }}
         </div>
         <div class="sitepro-alert-sub">
-          {{ la.projectName }} · ₹{{ la.amount | number:'1.0-0' }} · End: {{ la.liabilityEndDate | date:'dd MMM yyyy' }}
+          {{ la.projectName }} · ₹{{ la.amount | number:'1.0-0' }} · Due: {{ la.liabilityEndDate | date:'dd MMM yyyy' }}
         </div>
       </div>
       <div *ngIf="siteproAlerts.length === 0 && liabilityAlerts.length === 0" class="sitepro-empty-state">
@@ -137,9 +144,12 @@
                 </span>
               </td>
               <td>
-                <span class="badge" [ngClass]="p.status === 'COMPLETED' ? 'badge-success' : 'badge-warning'" style="font-size: 9.5px; font-weight: 800; text-transform: uppercase; padding: 2px 7px; border-radius: 6px;">
-                  {{ p.status || 'ACTIVE' }}
+                <span class="badge" [ngClass]="isCompletedStatus(p.status) ? 'badge-success' : 'badge-warning'" style="font-size: 9.5px; font-weight: 800; text-transform: uppercase; padding: 2px 7px; border-radius: 6px;">
+                  {{ p.status || 'Running' }}
                 </span>
+                <div *ngIf="p.totalSitesCount > 0 && p.completedSitesCount < p.totalSitesCount" style="font-size: 10px; color: var(--muted); margin-top: 3px; font-weight: 600;">
+                  {{ p.completedSitesCount || 0 }} of {{ p.totalSitesCount }} sites completed
+                </div>
               </td>
               <td>
                 <span style="font-size: 11.5px; font-weight: 600; color: var(--text);">{{ p.timeLimit || 'On Schedule' }}</span>

@@ -3,7 +3,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TodoService, TodoGoal } from '../../services/todo.service';
-import { ProjectService } from '../../services/project.service';
+import { ProjectService, SubSiteTimeLimitAlert } from '../../services/project.service';
 import { DepositRow, DepositService } from '../../services/deposit.service';
 import { PermissionService } from '../../services/permission.service';
 import { Constants } from '../../utils/constant';
@@ -21,6 +21,7 @@ export class DashboardComponent implements OnInit {
   readonly PAGE_DEPOSITS = Constants.PAGE_KEYS.DEPOSITS;
   readonly alertLabels = Constants.TENDERS_DEPOSITS.ALERT_LABELS;
   liabilityAlerts: DepositRow[] = [];
+  subSiteTimeLimitAlerts: Array<SubSiteTimeLimitAlert & { daysText: string; daysColor: string }> = [];
   todos: TodoGoal[] = [];
   newTodo: TodoGoal = { taskDescription: '', priority: 'MEDIUM', targetDate: '' };
   /** Date chosen in the Add form — defaults to today, no past dates allowed */
@@ -100,6 +101,42 @@ export class DashboardComponent implements OnInit {
     this.loadTodos();
     this.loadProjectMetrics();
     this.loadLiabilityAlerts();
+    this.loadSubSiteTimeLimits();
+  }
+
+  loadSubSiteTimeLimits() {
+    this.projectService.getSubSiteTimeLimits().subscribe({
+      next: (rows) => {
+        this.subSiteTimeLimitAlerts = (rows || []).map(r => {
+          let daysColor = '#22c55e';
+          let daysText = `${r.daysLeft} days left`;
+          if (r.expired || r.daysLeft < 0) {
+            daysColor = '#ef4444';
+            daysText = `Time Limit Expired (${r.daysOver || Math.abs(r.daysLeft)}d over)`;
+          } else if (r.daysLeft <= 15) {
+            daysColor = '#f97316';
+          } else if (r.daysLeft <= 45) {
+            daysColor = '#f59e0b';
+          }
+          return { ...r, daysText, daysColor };
+        });
+      },
+      error: () => {
+        this.subSiteTimeLimitAlerts = [];
+      }
+    });
+  }
+
+  getDepositTypeShortLabel(type: string): string {
+    if (type === 'RM_FIRST') return 'RM (First)';
+    if (type === 'RM_LAST') return 'RM (Last)';
+    if (type === 'SD') return 'SD';
+    return type;
+  }
+
+  isCompletedStatus(status?: string): boolean {
+    const s = (status || '').trim().toLowerCase();
+    return s === 'completed' || s === 'work completed';
   }
 
   loadLiabilityAlerts() {
@@ -257,28 +294,24 @@ export class DashboardComponent implements OnInit {
   }
 
   get siteproAlerts(): any[] {
-    if (!this.dashboardProjects || this.dashboardProjects.length === 0) return [];
-    
+    if (!this.subSiteTimeLimitAlerts || this.subSiteTimeLimitAlerts.length === 0) return [];
     const alerts: any[] = [];
-    const projects = this.timeLimitProjects;
-    
-    projects.forEach(p => {
-      const label = this.getProjectDisplayLabel(p);
-      if (p.daysLeft < 0) {
+    this.subSiteTimeLimitAlerts.forEach(item => {
+      const label = `${item.projectName}${item.tenderId ? ' · Tender ID: ' + item.tenderId : ''} — ${item.subSiteName}`;
+      if (item.expired || item.daysLeft < 0) {
         alerts.push({
-          msg: `OVERDUE by ${Math.abs(p.daysLeft)} days`,
+          msg: `Time Limit Expired (${item.daysOver || Math.abs(item.daysLeft)}d over)`,
           project: label,
-          pid: p.id
+          pid: item.projectId
         });
-      } else if (p.daysLeft <= 60) {
+      } else if (item.daysLeft <= 60) {
         alerts.push({
-          msg: `Site ${p.workOrderNumber ? 'WO: ' + p.workOrderNumber : 'WO-' + p.id}: ${p.daysLeft}d to deadline`,
+          msg: `${item.daysLeft}d left${item.extended ? ' (Extended)' : ''}`,
           project: label,
-          pid: p.id
+          pid: item.projectId
         });
       }
     });
-
     return alerts;
   }
 

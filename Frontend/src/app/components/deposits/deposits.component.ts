@@ -105,7 +105,9 @@ export class DepositsComponent implements OnInit {
       depositType: this.editingRow.depositType,
       status: this.editStatus,
       releaseDate: this.editStatus === 'Received' ? this.editReleaseDate : null,
-      amount: this.editingRow.depositType === 'ADDITIONAL_SD' ? this.editAmount : null,
+      amount: (this.editingRow.depositType === 'ADDITIONAL_SD' || this.editingRow.depositType === 'RM_FIRST' || this.editingRow.depositType === 'RM_LAST')
+        ? this.editAmount
+        : null,
       remarks: this.editRemarks || null
     }).subscribe({
       next: () => {

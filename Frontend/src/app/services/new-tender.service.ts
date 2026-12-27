@@ -28,6 +28,7 @@ export interface NewTender {
   tenderResult?: string;
   ourPosition?: string;
   awardedProjectId?: number | null;
+  savedProjectId?: number | null;
   remarks?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -39,6 +40,15 @@ export interface NewTenderSummary {
   notAwarded: number;
   resultPending: number;
   awardPercentage: number;
+  notAwardedEmdPendingCount?: number;
+  notAwardedEmdPendingAmount?: number;
+}
+
+export interface RollbackPreview {
+  projectId: number;
+  tenderId: string;
+  hasProjectData: boolean;
+  warnings: string[];
 }
 
 export interface NewTenderListResponse {
@@ -64,8 +74,16 @@ export class NewTenderService {
     return this.krsService.put<NewTender>(RestUrl.NEW_TENDER_DETAIL(id), tender, 'Tender updated successfully!');
   }
 
-  awardAndMove(id: number): Observable<{ tender: NewTender; projectId: number; message: string }> {
+  awardAndMove(id: number): Observable<{ tender: NewTender; projectId: number; restored?: boolean; message: string }> {
     return this.krsService.post(RestUrl.NEW_TENDER_AWARD(id), {}, 'Tender awarded and moved to Projects!');
+  }
+
+  getRollbackPreview(projectId: number): Observable<RollbackPreview> {
+    return this.krsService.get<RollbackPreview>(RestUrl.NEW_TENDER_ROLLBACK_PREVIEW(projectId));
+  }
+
+  rollbackProject(projectId: number): Observable<{ success: boolean; tenderId: number; message: string }> {
+    return this.krsService.post(RestUrl.NEW_TENDER_ROLLBACK(projectId), {}, 'Moved back to New Tender!');
   }
 
   delete(id: number): Observable<{ success: boolean }> {

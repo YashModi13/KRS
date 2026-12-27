@@ -29,6 +29,8 @@ public class DepositService {
 
     public static final String TYPE_EMD = "EMD";
     public static final String TYPE_RM = "RM";
+    public static final String TYPE_RM_FIRST = "RM_FIRST";
+    public static final String TYPE_RM_LAST = "RM_LAST";
     public static final String TYPE_SD = "SD";
     public static final String TYPE_ADDITIONAL_SD = "ADDITIONAL_SD";
     public static final String TYPE_WITHHELD = "WITHHELD";
@@ -40,8 +42,11 @@ public class DepositService {
     public static final String RELEASED = "Released";
     public static final String NOT_RELEASED = "Not Released";
 
+    private static final BigDecimal DEFAULT_RM_PCT = new BigDecimal("2.50");
+    private static final String CONDITION_AGAINST_FDR = "FDR";
+
     private static final List<String> DEPOSIT_TYPES = List.of(
-            TYPE_EMD, TYPE_RM, TYPE_SD, TYPE_ADDITIONAL_SD, TYPE_WITHHELD
+            TYPE_EMD, TYPE_RM_FIRST, TYPE_RM_LAST, TYPE_SD, TYPE_ADDITIONAL_SD, TYPE_WITHHELD
     );
 
     private final ProjectDepositRepository depositRepository;
@@ -71,14 +76,14 @@ public class DepositService {
             return;
         }
         List<RaBill> bills = raBillRepository.findByProjectIdOrderByBillSequenceNoAscIdAsc(project.getId());
-        BigDecimal totalRm = BigDecimal.ZERO;
+        BigDecimal totalRmFromBills = BigDecimal.ZERO;
         BigDecimal totalWithheld = BigDecimal.ZERO;
         BigDecimal totalWithheldReleased = BigDecimal.ZERO;
         String billWithheldStatus = null;
         LocalDate billWithheldReleaseDate = null;
 
         for (RaBill bill : bills) {
-            totalRm = totalRm.add(safe(bill.getRm5Percent()));
+            totalRmFromBills = totalRmFromBills.add(safe(bill.getRm5Percent()));
             totalWithheld = totalWithheld.add(safe(bill.getWithheldAmount()));
             totalWithheldReleased = totalWithheldReleased.add(safe(bill.getWithheldRelease()));
             if (Boolean.TRUE.equals(bill.getIsFinalBill()) || bill.getWithheldStatus() != null) {
@@ -92,27 +97,21 @@ public class DepositService {
         }
 
         // Sync EMD from Project (preserve Not Received if set manually in Deposits tab)
-        if ("NA".equalsIgnoreCase(project.getEmdStatus()) && safe(project.getEmdAmt()).compareTo(BigDecimal.ZERO) == 0) {
-            depositRepository.findByProjectIdAndDepositType(project.getId(), TYPE_EMD)
-                    .ifPresent(existing -> {
-                        existing.setAmount(BigDecimal.ZERO);
-                        existing.setReleaseDate(null);
-                        depositRepository.save(existing);
-                    });
-        } else {
-            String emdDepStatus = mapEmdStatusToDepositStatus(project.getEmdStatus());
-            upsertSyncedDeposit(project, TYPE_EMD, safe(project.getEmdAmt()), emdDepStatus, project.getEmdReleaseDate());
+        syncEmdDeposit(project);
+
+        // Sync SD from Project checkbox + release date (Req 4)
+        boolean sdIsReleased = Boolean.TRUE.equals(project.getSdReleased());
+        String sdDepStatus = sdIsReleased ? STATUS_RECEIVED : mapGenericReturnStatus(project.getSdReturnStatus());
+        if (!sdIsReleased && STATUS_RECEIVED.equalsIgnoreCase(sdDepStatus)) {
+            sdDepStatus = STATUS_PENDING;
         }
+        upsertSyncedDeposit(project, TYPE_SD, safe(project.getSecurityDepositAmount()), sdDepStatus,
+                sdIsReleased ? project.getSdReleaseDate() : null, true);
 
-        // Sync SD from Project
-        String sdDepStatus = mapGenericReturnStatus(project.getSdReturnStatus());
-        upsertSyncedDeposit(project, TYPE_SD, safe(project.getSecurityDepositAmount()), sdDepStatus, null);
+        // Sync Two-Part RM (Req 3)
+        syncRmPartDeposits(project, totalRmFromBills);
 
-        // Sync RM from RA bills (do not override manually Received status)
-        String rmFallbackStatus = mapGenericReturnStatus(project.getSdRmRabReturnStatus());
-        upsertSyncedDeposit(project, TYPE_RM, totalRm, rmFallbackStatus, null);
-
-        // Ensure Additional SD row exists when queried or keep manual amount
+        // Keep Additional SD row (hidden in UI if amount <= 0)
         ensureDepositRowExists(project, TYPE_ADDITIONAL_SD);
 
         // Sync Withheld from Project / Final RA bill
@@ -122,7 +121,57 @@ public class DepositService {
                 : billWithheldReleaseDate;
         BigDecimal displayWithheld = RELEASED.equalsIgnoreCase(effWithheldStatus) ? totalWithheld : withheldPendingAmount;
         String whDepStatus = RELEASED.equalsIgnoreCase(effWithheldStatus) ? STATUS_RECEIVED : STATUS_PENDING;
-        upsertSyncedDeposit(project, TYPE_WITHHELD, displayWithheld, whDepStatus, effWithheldDate);
+        upsertSyncedDeposit(project, TYPE_WITHHELD, displayWithheld, whDepStatus, effWithheldDate, false);
+    }
+
+    private void syncEmdDeposit(Project project) {
+        if ("NA".equalsIgnoreCase(project.getEmdStatus()) && safe(project.getEmdAmt()).compareTo(BigDecimal.ZERO) == 0) {
+            depositRepository.findByProjectIdAndDepositType(project.getId(), TYPE_EMD)
+                    .ifPresent(existing -> {
+                        existing.setAmount(BigDecimal.ZERO);
+                        existing.setReleaseDate(null);
+                        depositRepository.save(existing);
+                    });
+            return;
+        }
+        String emdDepStatus = mapEmdStatusToDepositStatus(project.getEmdStatus());
+        upsertSyncedDeposit(project, TYPE_EMD, safe(project.getEmdAmt()), emdDepStatus, project.getEmdReleaseDate(), false);
+    }
+
+    private void syncRmPartDeposits(Project project, BigDecimal totalRmFromBills) {
+        BigDecimal firstPct = project.getRmFirstPercent() != null ? project.getRmFirstPercent() : DEFAULT_RM_PCT;
+        BigDecimal lastPct = project.getRmLastPercent() != null ? project.getRmLastPercent() : DEFAULT_RM_PCT;
+        BigDecimal totalPct = firstPct.add(lastPct);
+
+        BigDecimal firstAmt = project.getRmFirstAmount();
+        BigDecimal lastAmt = project.getRmLastAmount();
+
+        if (firstAmt == null) {
+            if (totalPct.compareTo(BigDecimal.ZERO) > 0 && totalRmFromBills.compareTo(BigDecimal.ZERO) > 0) {
+                firstAmt = totalRmFromBills.multiply(firstPct)
+                        .divide(totalPct, 2, RoundingMode.HALF_UP);
+            } else {
+                firstAmt = BigDecimal.ZERO;
+            }
+        }
+        if (lastAmt == null) {
+            if (totalRmFromBills.compareTo(BigDecimal.ZERO) > 0) {
+                lastAmt = totalRmFromBills.subtract(firstAmt);
+                if (lastAmt.compareTo(BigDecimal.ZERO) < 0) {
+                    lastAmt = BigDecimal.ZERO;
+                }
+            } else {
+                lastAmt = BigDecimal.ZERO;
+            }
+        }
+
+        String firstStatus = normalizeDepositStatus(project.getRmFirstStatus());
+        LocalDate firstRelDate = STATUS_RECEIVED.equalsIgnoreCase(firstStatus) ? project.getRmFirstReleaseDate() : null;
+        upsertSyncedDeposit(project, TYPE_RM_FIRST, safe(firstAmt), firstStatus, firstRelDate, true);
+
+        String lastStatus = normalizeDepositStatus(project.getRmLastStatus());
+        LocalDate lastRelDate = STATUS_RECEIVED.equalsIgnoreCase(lastStatus) ? project.getRmLastReleaseDate() : null;
+        upsertSyncedDeposit(project, TYPE_RM_LAST, safe(lastAmt), lastStatus, lastRelDate, true);
     }
 
     private void upsertSyncedDeposit(
@@ -130,7 +179,8 @@ public class DepositService {
             String depositType,
             BigDecimal computedAmount,
             String mappedStatus,
-            LocalDate mappedReleaseDate
+            LocalDate mappedReleaseDate,
+            boolean overwriteStatusAndDate
     ) {
         Optional<ProjectDeposit> opt = depositRepository.findByProjectIdAndDepositType(project.getId(), depositType);
         if (opt.isEmpty()) {
@@ -145,22 +195,31 @@ public class DepositService {
             return;
         }
         ProjectDeposit existing = opt.get();
-        if (TYPE_EMD.equals(depositType) || TYPE_WITHHELD.equals(depositType)) {
-            existing.setAmount(computedAmount);
+        existing.setAmount(computedAmount);
+
+        if (overwriteStatusAndDate) {
             if (STATUS_RECEIVED.equalsIgnoreCase(mappedStatus)) {
                 existing.setStatus(STATUS_RECEIVED);
-                if (mappedReleaseDate != null) {
-                    existing.setReleaseDate(mappedReleaseDate);
-                }
+                existing.setReleaseDate(mappedReleaseDate);
+            } else if (STATUS_NOT_RECEIVED.equalsIgnoreCase(mappedStatus)) {
+                existing.setStatus(STATUS_NOT_RECEIVED);
+                existing.setReleaseDate(null);
             } else if (!STATUS_NOT_RECEIVED.equalsIgnoreCase(existing.getStatus())) {
-                // Preserve manually marked "Not Received" status on refresh
                 existing.setStatus(STATUS_PENDING);
+                existing.setReleaseDate(null);
             }
             depositRepository.save(existing);
             return;
         }
-        // SD / RM: keep user-updated status & release date intact, refresh computed amount
-        existing.setAmount(computedAmount);
+
+        if (STATUS_RECEIVED.equalsIgnoreCase(mappedStatus)) {
+            existing.setStatus(STATUS_RECEIVED);
+            if (mappedReleaseDate != null) {
+                existing.setReleaseDate(mappedReleaseDate);
+            }
+        } else if (!STATUS_NOT_RECEIVED.equalsIgnoreCase(existing.getStatus())) {
+            existing.setStatus(STATUS_PENDING);
+        }
         depositRepository.save(existing);
     }
 
@@ -178,22 +237,28 @@ public class DepositService {
 
     @Transactional
     public Map<String, Object> getAllDeposits(Long projectId, String depositType, String status) {
-        List<Project> projects = projectId != null
-                ? projectRepository.findById(projectId).map(List::of).orElse(List.of())
-                : projectRepository.findAll();
+        List<Project> projects;
+        if (projectId != null) {
+            projects = projectRepository.findById(projectId)
+                    .filter(p -> !Boolean.TRUE.equals(p.getArchivedToNewTender()))
+                    .map(List::of)
+                    .orElse(List.of());
+        } else {
+            projects = projectRepository.findByArchivedToNewTenderFalseOrArchivedToNewTenderIsNull();
+        }
 
         for (Project p : projects) {
             syncProjectDepositsInternal(p);
         }
 
-        List<ProjectDeposit> allRows = projectId != null
-                ? depositRepository.findByProjectId(projectId)
-                : depositRepository.findAllByOrderByProjectIdDescDepositTypeAsc();
-
         Map<Long, Project> projectMap = new HashMap<>();
         for (Project p : projects) {
             projectMap.put(p.getId(), p);
         }
+
+        List<ProjectDeposit> allRows = projectId != null
+                ? depositRepository.findByProjectId(projectId)
+                : depositRepository.findAllByOrderByProjectIdDescDepositTypeAsc();
 
         List<Map<String, Object>> filteredRows = new ArrayList<>();
         List<Map<String, Object>> alerts = new ArrayList<>();
@@ -202,14 +267,26 @@ public class DepositService {
         BigDecimal totalNotReceived = BigDecimal.ZERO;
 
         for (ProjectDeposit dep : allRows) {
-            Project p = projectMap.getOrDefault(dep.getProject().getId(), dep.getProject());
+            // Skip legacy single RM row in favor of RM_FIRST and RM_LAST
+            if (TYPE_RM.equals(dep.getDepositType())) {
+                continue;
+            }
+            Project p = projectMap.get(dep.getProject().getId());
+            // Req 6: exclude projects moved back to New Tender
+            if (p == null) {
+                continue;
+            }
+            // Req 7: show only deposits with amount > 0 (do not count or alert hidden rows)
+            BigDecimal amt = safe(dep.getAmount());
+            if (amt.compareTo(BigDecimal.ZERO) <= 0) {
+                continue;
+            }
             if (!matchesFilter(dep, depositType, status)) {
                 continue;
             }
             Map<String, Object> row = buildDepositRow(dep, p);
             filteredRows.add(row);
 
-            BigDecimal amt = safe(dep.getAmount());
             if (STATUS_RECEIVED.equalsIgnoreCase(dep.getStatus())) {
                 totalReceived = totalReceived.add(amt);
             } else if (STATUS_NOT_RECEIVED.equalsIgnoreCase(dep.getStatus())) {
@@ -238,7 +315,7 @@ public class DepositService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getActiveLiabilityAlerts() {
-        List<Project> projects = projectRepository.findAll();
+        List<Project> projects = projectRepository.findByArchivedToNewTenderFalseOrArchivedToNewTenderIsNull();
         List<ProjectDeposit> deposits = depositRepository.findAllByOrderByProjectIdDescDepositTypeAsc();
 
         Map<Long, Project> projectMap = new HashMap<>();
@@ -248,7 +325,12 @@ public class DepositService {
 
         List<Map<String, Object>> alerts = new ArrayList<>();
         for (ProjectDeposit dep : deposits) {
-            if (!TYPE_SD.equals(dep.getDepositType()) && !TYPE_RM.equals(dep.getDepositType())) {
+            String dtype = dep.getDepositType();
+            if (!TYPE_SD.equals(dtype) && !TYPE_RM_FIRST.equals(dtype) && !TYPE_RM_LAST.equals(dtype)) {
+                continue;
+            }
+            // Req 7: skip rows with amount <= 0
+            if (safe(dep.getAmount()).compareTo(BigDecimal.ZERO) <= 0) {
                 continue;
             }
             Project p = projectMap.get(dep.getProject().getId());
@@ -275,7 +357,7 @@ public class DepositService {
             throw new IllegalArgumentException("Invalid deposit type: " + depositType);
         }
 
-        String status = String.valueOf(payload.getOrDefault("status", STATUS_PENDING)).trim();
+        String status = normalizeDepositStatus(String.valueOf(payload.getOrDefault("status", STATUS_PENDING)));
         LocalDate releaseDate = parseDate(payload.get("releaseDate"));
         BigDecimal amount = parseDecimal(payload.get("amount"));
         String remarks = payload.get("remarks") != null ? String.valueOf(payload.get("remarks")) : null;
@@ -293,19 +375,19 @@ public class DepositService {
         dep.setStatus(status);
         dep.setReleaseDate(STATUS_RECEIVED.equalsIgnoreCase(status) ? releaseDate : null);
         dep.setRemarks(remarks);
-        if (TYPE_ADDITIONAL_SD.equals(depositType) && amount != null) {
+        if (amount != null && (TYPE_ADDITIONAL_SD.equals(depositType) || TYPE_RM_FIRST.equals(depositType) || TYPE_RM_LAST.equals(depositType))) {
             dep.setAmount(amount);
         }
         depositRepository.save(dep);
 
         // Bidirectional sync back to Project
-        syncBackToProject(project, depositType, status, dep.getReleaseDate());
+        syncBackToProject(project, depositType, status, dep.getReleaseDate(), amount);
         projectRepository.save(project);
 
         return buildDepositRow(dep, project);
     }
 
-    private void syncBackToProject(Project project, String depositType, String status, LocalDate releaseDate) {
+    private void syncBackToProject(Project project, String depositType, String status, LocalDate releaseDate, BigDecimal amount) {
         boolean isReceived = STATUS_RECEIVED.equalsIgnoreCase(status);
         if (TYPE_EMD.equals(depositType)) {
             project.setEmdStatus(isReceived ? RELEASED : STATUS_PENDING);
@@ -315,38 +397,106 @@ public class DepositService {
             project.setWithheldStatus(isReceived ? RELEASED : NOT_RELEASED);
             project.setWithheldReleaseDate(isReceived ? releaseDate : null);
         } else if (TYPE_SD.equals(depositType)) {
+            project.setSdReleased(isReceived);
+            project.setSdReleaseDate(isReceived ? releaseDate : null);
             project.setSdReturnStatus(isReceived ? RELEASED : status);
-        } else if (TYPE_RM.equals(depositType)) {
-            project.setSdRmRabReturnStatus(isReceived ? RELEASED : status);
+        } else if (TYPE_RM_FIRST.equals(depositType)) {
+            project.setRmFirstStatus(status);
+            project.setRmFirstReleaseDate(isReceived ? releaseDate : null);
+            if (amount != null) {
+                project.setRmFirstAmount(amount);
+            }
+            updateCombinedRmReturnStatus(project);
+        } else if (TYPE_RM_LAST.equals(depositType)) {
+            project.setRmLastStatus(status);
+            project.setRmLastReleaseDate(isReceived ? releaseDate : null);
+            if (amount != null) {
+                project.setRmLastAmount(amount);
+            }
+            updateCombinedRmReturnStatus(project);
+        }
+    }
+
+    private void updateCombinedRmReturnStatus(Project project) {
+        boolean firstDone = STATUS_RECEIVED.equalsIgnoreCase(project.getRmFirstStatus());
+        boolean lastDone = STATUS_RECEIVED.equalsIgnoreCase(project.getRmLastStatus());
+        if (firstDone && lastDone) {
+            project.setSdRmRabReturnStatus(RELEASED);
+        } else if (firstDone) {
+            project.setSdRmRabReturnStatus("First RM Released");
+        } else if (lastDone) {
+            project.setSdRmRabReturnStatus("Last RM Released");
+        } else {
+            project.setSdRmRabReturnStatus(STATUS_PENDING);
         }
     }
 
     private Map<String, Object> buildDepositRow(ProjectDeposit dep, Project p) {
         Map<String, Object> row = new LinkedHashMap<>();
         String projectName = resolveProjectName(p);
-        boolean isLiabilityType = TYPE_SD.equals(dep.getDepositType()) || TYPE_RM.equals(dep.getDepositType());
-        LocalDate endDate = isLiabilityType ? calculateLiabilityEndDate(p.getCompletionDateActual(), p.getLiabilityPeriodYears()) : null;
-        String timeRemainingText = isLiabilityType ? formatTimeRemaining(endDate) : "—";
-        long daysRemaining = endDate != null ? ChronoUnit.DAYS.between(LocalDate.now(ZoneId.systemDefault()), endDate) : 99999L;
-        String alertLevel = resolveAlertLevel(isLiabilityType, dep.getStatus(), dep.getReleaseDate(), endDate, daysRemaining);
+        String dtype = dep.getDepositType();
+        LocalDate dueDate = resolveDueDateForDeposit(dtype, p);
+        boolean tracksDueDate = TYPE_SD.equals(dtype) || TYPE_RM_FIRST.equals(dtype) || TYPE_RM_LAST.equals(dtype);
+        String timeRemainingText = tracksDueDate ? formatTimeRemaining(dueDate, dtype) : "—";
+        long daysRemaining = dueDate != null ? ChronoUnit.DAYS.between(LocalDate.now(ZoneId.systemDefault()), dueDate) : 99999L;
+        String alertLevel = resolveAlertLevel(tracksDueDate, dep.getStatus(), dep.getReleaseDate(), dueDate, daysRemaining);
 
         row.put("id", dep.getId());
         row.put("projectId", p.getId());
         row.put("tenderId", p.getTenderId());
         row.put("packageNo", p.getPackageNo());
         row.put("projectName", projectName);
-        row.put("depositType", dep.getDepositType());
+        row.put("depositType", dtype);
         row.put("amount", safe(dep.getAmount()));
         row.put("status", dep.getStatus());
         row.put("releaseDate", dep.getReleaseDate());
         row.put("remarks", dep.getRemarks());
         row.put("completionDateActual", p.getCompletionDateActual());
         row.put("liabilityPeriodYears", p.getLiabilityPeriodYears());
-        row.put("liabilityEndDate", endDate);
+        row.put("liabilityEndDate", dueDate);
         row.put("timeRemainingText", timeRemainingText);
         row.put("daysRemaining", daysRemaining);
         row.put("alertLevel", alertLevel);
+        row.put("rmPercent", resolveRmPercentForRow(dtype, p));
+        row.put("releaseCondition", resolveReleaseConditionForRow(dtype, p));
         return row;
+    }
+
+    private LocalDate resolveDueDateForDeposit(String depositType, Project p) {
+        if (TYPE_RM_FIRST.equals(depositType)) {
+            return p.getRmFirstDueDate();
+        }
+        if (TYPE_RM_LAST.equals(depositType)) {
+            String cond = p.getRmLastReleaseCondition() != null ? p.getRmLastReleaseCondition() : "";
+            if (cond.toUpperCase().contains(CONDITION_AGAINST_FDR) && p.getRmLastDueDate() != null) {
+                return p.getRmLastDueDate();
+            }
+            return calculateLiabilityEndDate(p.getCompletionDateActual(), p.getLiabilityPeriodYears());
+        }
+        if (TYPE_SD.equals(depositType)) {
+            return calculateLiabilityEndDate(p.getCompletionDateActual(), p.getLiabilityPeriodYears());
+        }
+        return null;
+    }
+
+    private BigDecimal resolveRmPercentForRow(String depositType, Project p) {
+        if (TYPE_RM_FIRST.equals(depositType)) {
+            return p.getRmFirstPercent() != null ? p.getRmFirstPercent() : DEFAULT_RM_PCT;
+        }
+        if (TYPE_RM_LAST.equals(depositType)) {
+            return p.getRmLastPercent() != null ? p.getRmLastPercent() : DEFAULT_RM_PCT;
+        }
+        return null;
+    }
+
+    private String resolveReleaseConditionForRow(String depositType, Project p) {
+        if (TYPE_RM_FIRST.equals(depositType)) {
+            return p.getRmFirstReleaseCondition();
+        }
+        if (TYPE_RM_LAST.equals(depositType)) {
+            return p.getRmLastReleaseCondition();
+        }
+        return null;
     }
 
     public static LocalDate calculateLiabilityEndDate(LocalDate completionDate, BigDecimal yearsDecimal) {
@@ -360,12 +510,16 @@ public class DepositService {
     }
 
     public static String formatTimeRemaining(LocalDate endDate) {
+        return formatTimeRemaining(endDate, TYPE_SD);
+    }
+
+    public static String formatTimeRemaining(LocalDate endDate, String depositType) {
         if (endDate == null) {
-            return "Liability period not set";
+            return TYPE_RM_FIRST.equals(depositType) ? "Due date not set" : "Liability period not set";
         }
         LocalDate today = LocalDate.now(ZoneId.systemDefault());
         if (!today.isBefore(endDate)) {
-            return "Liability Period Completed";
+            return TYPE_RM_FIRST.equals(depositType) ? "Due for Release" : "Liability Period Completed";
         }
         Period period = Period.between(today, endDate);
         List<String> parts = new ArrayList<>();
@@ -382,13 +536,13 @@ public class DepositService {
     }
 
     private String resolveAlertLevel(
-            boolean isLiabilityType,
+            boolean tracksDueDate,
             String status,
             LocalDate releaseDate,
-            LocalDate endDate,
+            LocalDate dueDate,
             long daysRemaining
     ) {
-        if (!isLiabilityType || endDate == null) {
+        if (!tracksDueDate || dueDate == null) {
             return "NONE";
         }
         if (STATUS_RECEIVED.equalsIgnoreCase(status) && releaseDate != null) {
@@ -423,6 +577,20 @@ public class DepositService {
             return false;
         }
         return true;
+    }
+
+    private String normalizeDepositStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return STATUS_PENDING;
+        }
+        String trimmed = status.trim();
+        if (STATUS_RECEIVED.equalsIgnoreCase(trimmed) || RELEASED.equalsIgnoreCase(trimmed)) {
+            return STATUS_RECEIVED;
+        }
+        if (STATUS_NOT_RECEIVED.equalsIgnoreCase(trimmed)) {
+            return STATUS_NOT_RECEIVED;
+        }
+        return STATUS_PENDING;
     }
 
     private String mapEmdStatusToDepositStatus(String emdStatus) {

@@ -37,7 +37,9 @@ export class NewTendersComponent implements OnInit {
     awarded: 0,
     notAwarded: 0,
     resultPending: 0,
-    awardPercentage: 0
+    awardPercentage: 0,
+    notAwardedEmdPendingCount: 0,
+    notAwardedEmdPendingAmount: 0
   };
 
   departments: DepartmentMaster[] = [];
@@ -109,8 +111,14 @@ export class NewTendersComponent implements OnInit {
   get filteredTenders(): NewTender[] {
     const q = this.searchQuery.trim().toLowerCase();
     return this.tenders.filter(t => {
-      const matchResult = this.resultFilter === 'ALL'
-        || (t.tenderResult || 'Result Pending').toLowerCase() === this.resultFilter.toLowerCase();
+      const res = (t.tenderResult || 'Result Pending').toLowerCase();
+      const emdSt = (t.emdStatus || 'Pending').toLowerCase();
+      let matchResult = true;
+      if (this.resultFilter === 'NOT_AWARDED_EMD_PENDING') {
+        matchResult = res === 'not awarded' && emdSt === 'pending';
+      } else if (this.resultFilter !== 'ALL') {
+        matchResult = res === this.resultFilter.toLowerCase();
+      }
       if (!matchResult) return false;
       if (!q) return true;
       return (t.tenderId || '').toLowerCase().includes(q)
@@ -120,6 +128,22 @@ export class NewTendersComponent implements OnInit {
         || (t.nameOfWork || '').toLowerCase().includes(q)
         || (t.ourPosition || '').toLowerCase().includes(q);
     });
+  }
+
+  get notAwardedEmdPendingCount(): number {
+    return this.tenders.filter(t =>
+      (t.tenderResult || '').toLowerCase() === 'not awarded'
+      && (t.emdStatus || 'Pending').toLowerCase() === 'pending'
+    ).length;
+  }
+
+  get notAwardedEmdPendingAmount(): number {
+    return this.tenders
+      .filter(t =>
+        (t.tenderResult || '').toLowerCase() === 'not awarded'
+        && (t.emdStatus || 'Pending').toLowerCase() === 'pending'
+      )
+      .reduce((sum, t) => sum + (Number(t.emdAmt) || 0), 0);
   }
 
   get canCreate(): boolean {
@@ -183,7 +207,7 @@ export class NewTendersComponent implements OnInit {
     }
   }
 
-  saveTender(): void {
+  async saveTender(): Promise<void> {
     if (!this.form.departmentName?.trim()) {
       this.toastService.error(Constants.MESSAGES.VALIDATION.DEPARTMENT_NAME_REQUIRED);
       return;
@@ -195,6 +219,20 @@ export class NewTendersComponent implements OnInit {
     if (this.form.emdStatus === 'Released' && !this.form.emdReleaseDate) {
       this.toastService.error(Constants.TENDERS_DEPOSITS.EMD_RELEASE_DATE_REQUIRED_MSG);
       return;
+    }
+    if (this.form.tenderResult === 'Awarded' && !this.form.awardedProjectId) {
+      const confirmed = await this.confirmDialog.confirm({
+        title: Constants.CONFIRM_DIALOG.AWARD_TITLE,
+        message: this.form.savedProjectId
+          ? `${Constants.TENDERS_DEPOSITS.AWARD_CONFIRM_MSG} Previously saved bills, approvals, SD, and RM data will be restored.`
+          : Constants.TENDERS_DEPOSITS.AWARD_CONFIRM_MSG,
+        confirmText: 'Yes',
+        cancelText: 'Cancel',
+        variant: 'primary'
+      });
+      if (!confirmed) {
+        return;
+      }
     }
 
     this.isSaving = true;
@@ -218,8 +256,11 @@ export class NewTendersComponent implements OnInit {
     if (!tender.id || tender.awardedProjectId) return;
     const confirmed = await this.confirmDialog.confirm({
       title: Constants.CONFIRM_DIALOG.AWARD_TITLE,
-      message: `Mark Tender #${tender.tenderId} as Awarded and move all its data to Projects?`,
-      confirmText: 'Award & Move',
+      message: tender.savedProjectId
+        ? `${Constants.TENDERS_DEPOSITS.AWARD_CONFIRM_MSG} Previously saved bills, approvals, SD, and RM data will be restored.`
+        : Constants.TENDERS_DEPOSITS.AWARD_CONFIRM_MSG,
+      confirmText: 'Yes',
+      cancelText: 'Cancel',
       variant: 'primary'
     });
     if (!confirmed) {

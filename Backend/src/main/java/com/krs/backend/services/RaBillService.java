@@ -117,9 +117,15 @@ public class RaBillService {
     }
 
     private Map<Long, BigDecimal[]> loadProjectAggregates() {
+        Set<Long> activeIds = projectRepository.findByArchivedToNewTenderFalseOrArchivedToNewTenderIsNull().stream()
+                .map(Project::getId)
+                .collect(Collectors.toSet());
         Map<Long, BigDecimal[]> aggMap = new HashMap<>();
         for (Object[] row : raBillRepository.summarizeByProject()) {
             Long projectId = (Long) row[0];
+            if (!activeIds.contains(projectId)) {
+                continue;
+            }
             long count = ((Number) row[1]).longValue();
             BigDecimal gross = toBigDecimal(row[2]);
             BigDecimal netPaid = toBigDecimal(row[3]);
@@ -155,6 +161,10 @@ public class RaBillService {
     private void addActiveProjectPredicates(jakarta.persistence.criteria.Root<Project> root,
                                             jakarta.persistence.criteria.CriteriaBuilder cb,
                                             List<Predicate> predicates) {
+        predicates.add(cb.or(
+                cb.isNull(root.get("archivedToNewTender")),
+                cb.isFalse(root.get("archivedToNewTender"))
+        ));
         jakarta.persistence.criteria.Expression<String> statusLower = cb.lower(cb.coalesce(root.get("status"), ""));
         jakarta.persistence.criteria.Expression<String> awardedLower = cb.lower(cb.coalesce(root.get("workAwardedStatus"), ""));
         predicates.add(cb.not(statusLower.in("completed", "work completed", "tender not awarded", "tender documents not submitted")));
@@ -168,6 +178,10 @@ public class RaBillService {
             if ("active".equals(scope)) {
                 addActiveProjectPredicates(root, cb, predicates);
             } else if ("billed".equals(scope)) {
+                predicates.add(cb.or(
+                        cb.isNull(root.get("archivedToNewTender")),
+                        cb.isFalse(root.get("archivedToNewTender"))
+                ));
                 predicates.add(billedProjectIds.isEmpty()
                         ? cb.disjunction()
                         : root.get("id").in(billedProjectIds));
@@ -176,6 +190,11 @@ public class RaBillService {
                 if (!billedProjectIds.isEmpty()) {
                     predicates.add(cb.not(root.get("id").in(billedProjectIds)));
                 }
+            } else {
+                predicates.add(cb.or(
+                        cb.isNull(root.get("archivedToNewTender")),
+                        cb.isFalse(root.get("archivedToNewTender"))
+                ));
             }
 
             if (hasText(search)) {

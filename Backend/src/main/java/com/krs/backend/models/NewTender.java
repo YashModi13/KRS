@@ -90,6 +90,9 @@ public class NewTender {
     @Column(name = "awarded_project_id")
     private Long awardedProjectId;
 
+    @Column(name = "saved_project_id")
+    private Long savedProjectId;
+
     @Column(name = "remarks", columnDefinition = "TEXT")
     private String remarks;
 

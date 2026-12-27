@@ -96,6 +96,24 @@ export interface RaBill {
   withheldRelease?: number;
   withheldStatus?: string;
   withheldReleaseDate?: string;
+  archivedToNewTender?: boolean;
+  sourceNewTenderId?: number | null;
+  sdReleased?: boolean;
+  sdReleaseDate?: string | null;
+  rmFirstPercent?: number | null;
+  rmFirstReleaseCondition?: string | null;
+  rmFirstDueDate?: string | null;
+  rmFirstAmount?: number | null;
+  rmFirstStatus?: string | null;
+  rmFirstReleaseDate?: string | null;
+  rmLastPercent?: number | null;
+  rmLastReleaseCondition?: string | null;
+  rmLastDueDate?: string | null;
+  rmLastAmount?: number | null;
+  rmLastStatus?: string | null;
+  rmLastReleaseDate?: string | null;
+  totalSitesCount?: number;
+  completedSitesCount?: number;
   liquidityDamage?: number;
   netPayment?: number;
   invoiceSubmitted?: boolean;
@@ -147,6 +165,24 @@ export interface Project {
   liabilityPeriodYears?: number;
   withheldStatus?: string;
   withheldReleaseDate?: string;
+  archivedToNewTender?: boolean;
+  sourceNewTenderId?: number | null;
+  sdReleased?: boolean;
+  sdReleaseDate?: string | null;
+  rmFirstPercent?: number | null;
+  rmFirstReleaseCondition?: string | null;
+  rmFirstDueDate?: string | null;
+  rmFirstAmount?: number | null;
+  rmFirstStatus?: string | null;
+  rmFirstReleaseDate?: string | null;
+  rmLastPercent?: number | null;
+  rmLastReleaseCondition?: string | null;
+  rmLastDueDate?: string | null;
+  rmLastAmount?: number | null;
+  rmLastStatus?: string | null;
+  rmLastReleaseDate?: string | null;
+  totalSitesCount?: number;
+  completedSitesCount?: number;
   estimatedTenderCost?: number;
   tenderedCost?: number;
   aboveBelowPercentage?: number;
@@ -186,6 +222,19 @@ export interface Project {
   approvals?: Approval[];
 }
 
+export interface SubSiteTimeLimitAlert {
+  projectId: number;
+  tenderId?: string;
+  projectName: string;
+  subSiteName: string;
+  targetDate: string;
+  daysLeft: number;
+  daysOver: number;
+  expired: boolean;
+  extended: boolean;
+  progressPct: number;
+}
+
 export interface ProjectResponse {
   data: Project[];
   total: number;
@@ -197,6 +246,10 @@ export class ProjectService {
 
   getDashboardConfig(): Observable<{ maxTimeLimitDays: number }> {
     return this.krsService.get<{ maxTimeLimitDays: number }>(RestUrl.PROJECTS_CONFIG);
+  }
+
+  getSubSiteTimeLimits(): Observable<SubSiteTimeLimitAlert[]> {
+    return this.krsService.get<SubSiteTimeLimitAlert[]>(RestUrl.PROJECTS_SUB_SITE_TIME_LIMITS);
   }
 
   getAllProjects(limit: number = 10, offset: number = 0, sortBy?: string, sortDir?: string, filters?: any): Observable<ProjectResponse> {

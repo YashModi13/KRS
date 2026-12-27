@@ -63,6 +63,26 @@ public class NewTenderController {
         }
     }
 
+    @GetMapping("/project/{projectId}/rollback-preview")
+    @PreAuthorize("@rbac.can('PROJECTS', 'EDIT') and @rbac.can('NEW_TENDERS', 'EDIT')")
+    public ResponseEntity<Object> getRollbackPreview(@PathVariable Long projectId) {
+        try {
+            return ResponseEntity.ok(newTenderService.getRollbackPreview(projectId));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/project/{projectId}/rollback")
+    @PreAuthorize("@rbac.can('PROJECTS', 'EDIT') and @rbac.can('NEW_TENDERS', 'EDIT')")
+    public ResponseEntity<Object> rollbackProjectToNewTender(@PathVariable Long projectId) {
+        try {
+            return ResponseEntity.ok(newTenderService.rollbackProjectToNewTender(projectId));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
     @DeleteMapping("/{id}")
     @PreAuthorize("@rbac.can('NEW_TENDERS', 'DELETE')")
     public ResponseEntity<Object> deleteNewTender(@PathVariable Long id) {

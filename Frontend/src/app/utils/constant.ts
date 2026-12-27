@@ -93,6 +93,7 @@ export const Constants = {
     MASTER_DATA: 'MASTER_DATA',
     ERROR_LOGS: 'ERROR_LOGS',
     EMAIL_SETTINGS: 'EMAIL_SETTINGS',
+    DB_BACKUP: 'DB_BACKUP',
     SETTINGS: 'SETTINGS'
   },
   ACTION_KEYS: {
@@ -124,6 +125,7 @@ export const Constants = {
       MASTER_DATA: 'Master Data',
       ERROR_LOGS: 'System Error Logs',
       EMAIL_SETTINGS: 'Email & 2FA Settings',
+      DB_BACKUP: 'Database Backup',
       SETTINGS: 'Settings'
     } as Record<string, string>,
     PAGE_ICONS: {
@@ -141,6 +143,7 @@ export const Constants = {
       MASTER_DATA: '🗂️',
       ERROR_LOGS: '🚨',
       EMAIL_SETTINGS: '📧',
+      DB_BACKUP: '🗄️',
       SETTINGS: '⚙️'
     } as Record<string, string>,
     MODULE_SECTIONS: [
@@ -148,7 +151,7 @@ export const Constants = {
       { key: 'PROJECTS', label: 'Projects & Billing', pages: ['NEW_TENDERS', 'PROJECTS', 'RA_BILLS', 'DEPOSITS', 'APPROVALS', 'TIME_EXTENSIONS'] },
       { key: 'FIELD', label: 'Field Operations', pages: ['DAILY_TASKS'] },
       { key: 'FINANCE', label: 'Finance', pages: ['COMPLETION'] },
-      { key: 'ADMIN', label: 'Admin, Audit & Settings', pages: ['USER_MANAGEMENT', 'ROLE_MANAGEMENT', 'MASTER_DATA', 'ERROR_LOGS', 'EMAIL_SETTINGS', 'SETTINGS'] }
+      { key: 'ADMIN', label: 'Admin, Audit & Settings', pages: ['USER_MANAGEMENT', 'ROLE_MANAGEMENT', 'MASTER_DATA', 'ERROR_LOGS', 'EMAIL_SETTINGS', 'DB_BACKUP', 'SETTINGS'] }
     ] as ReadonlyArray<{ key: string; label: string; pages: readonly string[] }>,
     ACTION_ORDER: ['VIEW', 'CREATE', 'EDIT', 'DELETE', 'EXPORT', 'UPLOAD'] as const,
     ROUTE_BY_PAGE: [
@@ -166,6 +169,7 @@ export const Constants = {
       { page: 'MASTER_DATA', route: '/admin/master-data' },
       { page: 'ERROR_LOGS', route: '/admin/error-logs' },
       { page: 'EMAIL_SETTINGS', route: '/admin/email-settings' },
+      { page: 'DB_BACKUP', route: '/admin/db-backup' },
       { page: 'SETTINGS', route: '/settings' }
     ]
   },
@@ -177,11 +181,16 @@ export const Constants = {
     DEPOSIT_STATUS_OPTIONS: ['Pending', 'Received', 'Not Received'] as const,
     DEPOSIT_TYPE_OPTIONS: [
       { value: 'EMD', label: 'EMD' },
-      { value: 'RM', label: 'RM (Retention Money)' },
+      { value: 'RM_FIRST', label: 'RM (First)' },
+      { value: 'RM_LAST', label: 'RM (Last)' },
       { value: 'SD', label: 'SD (Security Deposit)' },
       { value: 'ADDITIONAL_SD', label: 'Additional SD' },
       { value: 'WITHHELD', label: 'Withheld' }
     ] as ReadonlyArray<{ value: string; label: string }>,
+    RM_LAST_CONDITION_OPTIONS: [
+      'After Liability Period',
+      'Against FDR'
+    ] as const,
     APPROVAL_TYPE_OPTIONS: [
       'Additional Amount',
       'Extra Work / Excess Amount',
@@ -197,7 +206,13 @@ export const Constants = {
     } as Record<string, string>,
     EMD_RELEASE_DATE_REQUIRED_MSG: 'EMD Release Date is required when EMD Status is Released.',
     WITHHELD_RELEASE_DATE_REQUIRED_MSG: 'Withheld Release Date is required when Withheld Status is Released.',
-    DEPOSIT_RELEASE_DATE_REQUIRED_MSG: 'Date of Release is required when Status is Received.'
+    SD_RELEASE_DATE_REQUIRED_MSG: 'SD Release Date is required when SD Released is checked.',
+    RM_FIRST_RELEASE_DATE_REQUIRED_MSG: 'First RM Release Date is required when First RM status is Received.',
+    RM_LAST_RELEASE_DATE_REQUIRED_MSG: 'Last RM Release Date is required when Last RM status is Received.',
+    DEPOSIT_RELEASE_DATE_REQUIRED_MSG: 'Date of Release is required when Status is Received.',
+    AWARD_CONFIRM_MSG: 'Move this tender to Projects?',
+    ROLLBACK_TITLE: 'Move Back to New Tender',
+    ROLLBACK_CONFIRM_MSG: 'Move this project back to the New Tender tab as Result Pending?'
   },
   RA_BILL_CHECKLIST: {
     LABELS: {
@@ -219,6 +234,15 @@ export const Constants = {
     DELETE_TITLE: 'Confirm Deletion',
     REMOVE_TITLE: 'Remove File',
     AWARD_TITLE: 'Award Tender'
+  },
+  DB_BACKUP: {
+    PAGE_TITLE: 'Database Backup & Restore',
+    PAGE_SUBTITLE: 'Download full PostgreSQL SQL backups (schema + all INSERT queries + sequences), restore from .sql files atomically, and audit full upload/download history.',
+    SQL_ONLY_MSG: 'Please select a .sql backup file.',
+    RESTORE_CONFIRM_TITLE: 'Restore Full Database',
+    RESTORE_CONFIRM_MSG: 'Restoring from "{{FILE}}" will replace current application data inside a single transaction (auto-rolled back on any error). Continue?',
+    DELETE_HISTORY_MSG: 'Delete this backup history entry and its stored snapshot file?',
+    BACKUP_DOWNLOADED_MSG: 'Full SQL backup downloaded successfully!'
   },
   EMAIL_ADMIN: {
     DEFAULT_DAILY_LIMIT: 300,

@@ -23,7 +23,9 @@ public interface ProjectRepository extends JpaRepository<Project, Long>, JpaSpec
 
     boolean existsByNoticeNo(String noticeNo);
 
-    @Query("SELECT DISTINCT p.tenderId FROM Project p WHERE p.tenderId IS NOT NULL AND p.tenderId != ''")
+    List<Project> findByArchivedToNewTenderFalseOrArchivedToNewTenderIsNull();
+
+    @Query("SELECT DISTINCT p.tenderId FROM Project p WHERE p.tenderId IS NOT NULL AND p.tenderId != '' AND (p.archivedToNewTender IS NULL OR p.archivedToNewTender = false)")
     Set<String> findAllExistingTenderIds();
 
     @Query("SELECT DISTINCT p.noticeNo FROM Project p WHERE p.noticeNo IS NOT NULL AND p.noticeNo != ''")

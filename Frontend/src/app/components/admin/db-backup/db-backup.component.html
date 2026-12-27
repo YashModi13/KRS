@@ -1,0 +1,267 @@
+<div class="dbb-header">
+  <div>
+    <h1 class="page-title">🗄️ {{ LABELS.PAGE_TITLE }}</h1>
+    <p class="page-sub">{{ LABELS.PAGE_SUBTITLE }}</p>
+  </div>
+  <div class="dbb-header-actions">
+    <button type="button" class="btn btn-secondary" (click)="refreshAll()">↻ Refresh</button>
+    <button
+      *ngIf="canExport"
+      type="button"
+      class="btn btn-primary"
+      (click)="downloadFullSql()"
+      [disabled]="isDownloading"
+    >
+      {{ isDownloading ? 'Generating SQL...' : '⬇ Download Full Backup (.sql)' }}
+    </button>
+  </div>
+</div>
+
+<!-- KPI Summary Strip -->
+<div class="dbb-kpi-grid">
+  <div class="dbb-kpi-card blue">
+    <div class="dbb-kpi-label">Schema</div>
+    <div class="dbb-kpi-val dbb-kpi-sm">{{ summary?.schema || 'krs_schema' }}</div>
+  </div>
+  <div class="dbb-kpi-card green">
+    <div class="dbb-kpi-label">Application Tables</div>
+    <div class="dbb-kpi-val">{{ summary?.tableCount ?? '—' }}</div>
+  </div>
+  <div class="dbb-kpi-card purple">
+    <div class="dbb-kpi-label">Total Records</div>
+    <div class="dbb-kpi-val">{{ (summary?.totalRows ?? 0) | number:'1.0-0' }}</div>
+  </div>
+  <div class="dbb-kpi-card amber">
+    <div class="dbb-kpi-label">Snapshot Storage</div>
+    <div class="dbb-kpi-val dbb-kpi-sm">{{ summary?.storageMode === 'EXTERNAL_S3' ? 'External S3' : 'Local Disk' }}</div>
+  </div>
+  <div class="dbb-kpi-card slate">
+    <div class="dbb-kpi-label">History Entries</div>
+    <div class="dbb-kpi-val">{{ history.length }}</div>
+    <div class="dbb-kpi-sub">{{ totalRestoresCount }} restore(s)</div>
+  </div>
+</div>
+
+<!-- Main Actions Grid -->
+<div class="dbb-actions-grid">
+  <!-- Download Card -->
+  <div class="card dbb-action-card">
+    <div class="card-hdr">
+      <span>⬇ Download Full Database SQL Backup</span>
+      <button
+        type="button"
+        class="btn btn-secondary dbb-btn-xs"
+        (click)="showTablesList = !showTablesList"
+        *ngIf="summary && summary.tables.length > 0"
+      >
+        {{ showTablesList ? 'Hide Tables' : 'View Tables (' + summary.tables.length + ')' }}
+      </button>
+    </div>
+    <div class="card-body">
+      <p class="dbb-card-desc">
+        Exports every application table in <strong>{{ summary?.schema || 'krs_schema' }}</strong> into a single portable PostgreSQL <code>.sql</code> file containing:
+      </p>
+      <ul class="dbb-feature-list">
+        <li><code>CREATE TABLE IF NOT EXISTS</code> schema DDL definitions</li>
+        <li>Foreign-key-safe <code>TRUNCATE TABLE ... RESTART IDENTITY CASCADE</code></li>
+        <li>All <code>INSERT INTO</code> data queries ordered parent-before-child</li>
+        <li>Serial sequence resets (<code>setval(...)</code>) for safe future inserts</li>
+      </ul>
+      <div class="dbb-note">
+        ℹ️ Liquibase changelog tables and <code>db_backup_history</code> are preserved automatically so migration tracking and backup audit logs stay intact.
+      </div>
+      <div class="dbb-btn-row">
+        <button
+          *ngIf="canExport"
+          type="button"
+          class="btn btn-primary"
+          (click)="downloadFullSql()"
+          [disabled]="isDownloading"
+        >
+          {{ isDownloading ? 'Generating Backup...' : '⬇ Generate & Download .sql' }}
+        </button>
+        <span *ngIf="!canExport" class="dbb-perm-note">👁 Export permission required to download backups.</span>
+      </div>
+
+      <!-- Expandable Table Row Counts -->
+      <div *ngIf="showTablesList && summary" class="dbb-tables-grid">
+        <div *ngFor="let t of summary.tables" class="dbb-table-chip">
+          <span class="dbb-table-name">{{ t.tableName }}</span>
+          <span class="dbb-table-count">{{ t.rowCount | number:'1.0-0' }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Upload / Restore Card -->
+  <div class="card dbb-action-card">
+    <div class="card-hdr">
+      <span>⬆ Upload &amp; Restore Database (.sql)</span>
+      <span class="badge badge-warning">Atomic Transaction</span>
+    </div>
+    <div class="card-body">
+      <p class="dbb-card-desc">
+        Upload a previously downloaded <code>.sql</code> backup file to restore the full database. All SQL queries run inside a <strong>single transaction</strong> — if any query fails, the entire restore rolls back cleanly with zero partial changes.
+      </p>
+
+      <div *ngIf="canUpload; else noUploadPerm">
+        <div class="dbb-drop-zone">
+          <input
+            id="dbbSqlFileInput"
+            type="file"
+            accept=".sql"
+            (change)="onFileSelected($event)"
+            style="display: none;"
+          >
+          <label for="dbbSqlFileInput" class="btn btn-secondary dbb-file-btn">
+            📂 Choose .sql Backup File
+          </label>
+          <div *ngIf="selectedFile" class="dbb-selected-file">
+            <span class="dbb-file-name">📄 {{ selectedFile.name }}</span>
+            <span class="dbb-file-size">({{ formatFileSize(selectedFile.size) }})</span>
+            <button type="button" class="dbb-clear-file" (click)="clearSelectedFile()" title="Remove selection">✕</button>
+          </div>
+          <div *ngIf="!selectedFile" class="dbb-file-hint">Max file size: 25 MB · Format: PostgreSQL <code>.sql</code></div>
+        </div>
+
+        <label for="dbbSafetyBackup" class="dbb-checkbox-row">
+          <input id="dbbSafetyBackup" type="checkbox" [(ngModel)]="createSafetyBackup">
+          <span>Create an automatic safety backup before restoring (recommended)</span>
+        </label>
+
+        <div class="dbb-warning-box">
+          ⚠️ Restoring replaces current records in the tables targeted by your <code>.sql</code> file. Every upload attempt (success or failure) is logged in the history table below.
+        </div>
+
+        <div class="dbb-btn-row">
+          <button
+            type="button"
+            class="btn dbb-btn-danger"
+            (click)="restoreDatabase()"
+            [disabled]="!selectedFile || isRestoring"
+          >
+            {{ isRestoring ? 'Restoring Database...' : '⬆ Restore Full Database' }}
+          </button>
+        </div>
+      </div>
+
+      <ng-template #noUploadPerm>
+        <div class="dbb-perm-box">
+          👁 You have view-only access. <strong>DB_BACKUP : UPLOAD</strong> permission is required to restore a database backup.
+        </div>
+      </ng-template>
+    </div>
+  </div>
+</div>
+
+<!-- Backup & Restore History Table -->
+<div class="card">
+  <div class="card-hdr dbb-history-hdr">
+    <span>📜 Backup &amp; Upload History ({{ filteredHistory.length }})</span>
+    <div class="dbb-filter-pills">
+      <button type="button" class="dbb-pill" [class.active]="historyFilter === 'ALL'" (click)="historyFilter = 'ALL'">All</button>
+      <button type="button" class="dbb-pill" [class.active]="historyFilter === 'DOWNLOAD'" (click)="historyFilter = 'DOWNLOAD'">Downloads</button>
+      <button type="button" class="dbb-pill" [class.active]="historyFilter === 'UPLOAD'" (click)="historyFilter = 'UPLOAD'">Restores</button>
+      <button type="button" class="dbb-pill" [class.active]="historyFilter === 'AUTO_BACKUP'" (click)="historyFilter = 'AUTO_BACKUP'">Safety Backups</button>
+      <button type="button" class="dbb-pill" [class.active]="historyFilter === 'FAILED'" (click)="historyFilter = 'FAILED'">Failed</button>
+    </div>
+  </div>
+
+  <div class="table-wrapper">
+    <table class="dbb-table">
+      <thead>
+        <tr>
+          <th>Operation</th>
+          <th>File Name</th>
+          <th class="text-right">Size</th>
+          <th class="text-center">Tables / Rows</th>
+          <th class="text-center">Queries</th>
+          <th class="text-center">Status</th>
+          <th>Performed By</th>
+          <th>Date &amp; Time</th>
+          <th class="text-center">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngIf="isLoadingHistory">
+          <td colspan="9" class="dbb-empty">Loading backup history...</td>
+        </tr>
+        <tr *ngIf="!isLoadingHistory && filteredHistory.length === 0">
+          <td colspan="9" class="dbb-empty">No backup or restore history entries found yet.</td>
+        </tr>
+        <tr *ngFor="let item of filteredHistory">
+          <td>
+            <span [ngClass]="getOperationClass(item.operationType)">
+              {{ getOperationLabel(item.operationType) }}
+            </span>
+          </td>
+          <td>
+            <div class="dbb-strong">{{ item.fileName }}</div>
+            <div class="dbb-sub" *ngIf="item.message">{{ item.message }}</div>
+          </td>
+          <td class="text-right dbb-num">{{ formatFileSize(item.fileSizeBytes) }}</td>
+          <td class="text-center dbb-num">
+            <span *ngIf="item.tableCount != null">{{ item.tableCount }} / {{ (item.rowCount || 0) | number:'1.0-0' }}</span>
+            <span *ngIf="item.tableCount == null" class="dbb-sub">—</span>
+          </td>
+          <td class="text-center dbb-num">{{ (item.statementsExecuted || 0) | number:'1.0-0' }}</td>
+          <td class="text-center">
+            <span class="badge" [ngClass]="item.status === 'SUCCESS' ? 'badge-success' : 'badge-danger'">
+              {{ item.status }}
+            </span>
+          </td>
+          <td>{{ item.performedBy || 'System' }}</td>
+          <td class="dbb-num">{{ item.createdAt ? (item.createdAt | date:'dd MMM yyyy, hh:mm a') : '—' }}</td>
+          <td class="text-center">
+            <div class="dbb-row-actions">
+              <button
+                *ngIf="canExport && item.fileStoragePath"
+                type="button"
+                class="btn btn-secondary dbb-btn-xs"
+                (click)="downloadHistorySnapshot(item)"
+                title="Download stored SQL file"
+              >
+                ⬇ SQL
+              </button>
+              <button
+                *ngIf="item.errorDetails"
+                type="button"
+                class="btn btn-secondary dbb-btn-xs"
+                (click)="openErrorModal(item)"
+                title="View failure details"
+              >
+                Error
+              </button>
+              <button
+                *ngIf="canDelete"
+                type="button"
+                class="btn-icon del"
+                (click)="deleteHistoryItem(item)"
+                title="Delete history entry"
+              >
+                🗑️
+              </button>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Restore Error Details Modal -->
+<div *ngIf="selectedErrorLog" class="dbb-modal-overlay" (click)="closeErrorModal()" (keydown.escape)="closeErrorModal()">
+  <div class="dbb-modal-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <div class="dbb-modal-hdr">
+      <h3>Restore Error Details — {{ selectedErrorLog.fileName }}</h3>
+      <button type="button" class="dbb-close-btn" (click)="closeErrorModal()" title="Close">✕</button>
+    </div>
+    <div class="dbb-modal-body">
+      <p class="dbb-card-desc">{{ selectedErrorLog.message }}</p>
+      <pre class="dbb-error-pre">{{ selectedErrorLog.errorDetails }}</pre>
+    </div>
+    <div class="dbb-modal-ftr">
+      <button type="button" class="btn btn-secondary" (click)="closeErrorModal()">Close</button>
+    </div>
+  </div>
+</div>

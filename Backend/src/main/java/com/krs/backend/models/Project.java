@@ -125,6 +125,60 @@ public class Project {
     @Column(name = "withheld_release_date")
     private LocalDate withheldReleaseDate;
 
+    @Column(name = "archived_to_new_tender")
+    private Boolean archivedToNewTender;
+
+    @Column(name = "source_new_tender_id")
+    private Long sourceNewTenderId;
+
+    @Column(name = "sd_released")
+    private Boolean sdReleased;
+
+    @Column(name = "sd_release_date")
+    private LocalDate sdReleaseDate;
+
+    @Column(name = "rm_first_percent", precision = 6, scale = 2)
+    private BigDecimal rmFirstPercent;
+
+    @Column(name = "rm_first_release_condition", columnDefinition = "TEXT")
+    private String rmFirstReleaseCondition;
+
+    @Column(name = "rm_first_due_date")
+    private LocalDate rmFirstDueDate;
+
+    @Column(name = "rm_first_amount", precision = 18, scale = 2)
+    private BigDecimal rmFirstAmount;
+
+    @Column(name = "rm_first_status", length = 30)
+    private String rmFirstStatus;
+
+    @Column(name = "rm_first_release_date")
+    private LocalDate rmFirstReleaseDate;
+
+    @Column(name = "rm_last_percent", precision = 6, scale = 2)
+    private BigDecimal rmLastPercent;
+
+    @Column(name = "rm_last_release_condition", length = 100)
+    private String rmLastReleaseCondition;
+
+    @Column(name = "rm_last_due_date")
+    private LocalDate rmLastDueDate;
+
+    @Column(name = "rm_last_amount", precision = 18, scale = 2)
+    private BigDecimal rmLastAmount;
+
+    @Column(name = "rm_last_status", length = 30)
+    private String rmLastStatus;
+
+    @Column(name = "rm_last_release_date")
+    private LocalDate rmLastReleaseDate;
+
+    @org.hibernate.annotations.Formula("(SELECT COUNT(*) FROM krs_schema.project_locations l WHERE l.project_id = id)")
+    private Integer totalSitesCount;
+
+    @org.hibernate.annotations.Formula("(SELECT COUNT(*) FROM krs_schema.project_locations l WHERE l.project_id = id AND LOWER(COALESCE(l.status, '')) IN ('completed', 'work completed', 'closed'))")
+    private Integer completedSitesCount;
+
     @Column(name = "estimated_tender_cost")
     private BigDecimal estimatedTenderCost;
 
@@ -229,6 +283,27 @@ public class Project {
     protected void onCreate() { 
         createdAt = LocalDateTime.now(ZoneId.systemDefault()); 
         updatedAt = LocalDateTime.now(ZoneId.systemDefault()); 
+        if (archivedToNewTender == null) {
+            archivedToNewTender = false;
+        }
+        if (sdReleased == null) {
+            sdReleased = false;
+        }
+        if (rmFirstPercent == null) {
+            rmFirstPercent = new BigDecimal("2.50");
+        }
+        if (rmLastPercent == null) {
+            rmLastPercent = new BigDecimal("2.50");
+        }
+        if (rmFirstStatus == null || rmFirstStatus.isBlank()) {
+            rmFirstStatus = "Pending";
+        }
+        if (rmLastStatus == null || rmLastStatus.isBlank()) {
+            rmLastStatus = "Pending";
+        }
+        if (rmLastReleaseCondition == null || rmLastReleaseCondition.isBlank()) {
+            rmLastReleaseCondition = "After Liability Period";
+        }
     }
 
     @PreUpdate

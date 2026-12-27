@@ -30,6 +30,11 @@
     <div class="nt-kpi-label">Award %</div>
     <div class="nt-kpi-val">{{ summary.awardPercentage | number:'1.0-2' }}%</div>
   </div>
+  <div class="nt-kpi-card red" style="cursor: pointer;" (click)="resultFilter = 'NOT_AWARDED_EMD_PENDING'" (keydown.enter)="resultFilter = 'NOT_AWARDED_EMD_PENDING'" (keydown.space)="resultFilter = 'NOT_AWARDED_EMD_PENDING'" tabindex="0" role="button" title="Click to view Not Awarded tenders with Pending EMD">
+    <div class="nt-kpi-label">Not Awarded · EMD Pending</div>
+    <div class="nt-kpi-val">{{ notAwardedEmdPendingCount }}</div>
+    <div class="nt-sub" style="margin-top: 2px; font-weight: 700;">₹{{ notAwardedEmdPendingAmount | number:'1.0-0' }}</div>
+  </div>
 </div>
 
 <!-- Filter Toolbar -->
@@ -47,7 +52,15 @@
       <button type="button" class="nt-pill" [class.active]="resultFilter === 'Result Pending'" (click)="resultFilter = 'Result Pending'">Result Pending</button>
       <button type="button" class="nt-pill" [class.active]="resultFilter === 'Awarded'" (click)="resultFilter = 'Awarded'">Awarded</button>
       <button type="button" class="nt-pill" [class.active]="resultFilter === 'Not Awarded'" (click)="resultFilter = 'Not Awarded'">Not Awarded</button>
+      <button type="button" class="nt-pill" [class.active]="resultFilter === 'NOT_AWARDED_EMD_PENDING'" (click)="resultFilter = 'NOT_AWARDED_EMD_PENDING'">
+        Not Awarded – EMD Pending ({{ notAwardedEmdPendingCount }})
+      </button>
     </div>
+  </div>
+
+  <div *ngIf="resultFilter === 'NOT_AWARDED_EMD_PENDING'" style="display: flex; justify-content: space-between; align-items: center; padding: 10px 18px; background: rgba(239, 68, 68, 0.08); border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text);">
+    <span>Showing <strong>{{ notAwardedEmdPendingCount }}</strong> Not Awarded tender(s) with <strong>EMD Pending</strong></span>
+    <span>Total Pending EMD: <strong style="color: #ef4444;">₹{{ notAwardedEmdPendingAmount | number:'1.0-0' }}</strong></span>
   </div>
 
   <div class="table-responsive">
@@ -87,6 +100,9 @@
           <td>
             <span [ngClass]="getResultClass(t.tenderResult)">{{ t.tenderResult || 'Result Pending' }}</span>
             <div class="nt-pos-chip" *ngIf="t.tenderResult === 'Not Awarded' && t.ourPosition">Position: {{ t.ourPosition }}</div>
+            <div class="nt-sub" *ngIf="t.savedProjectId && !t.awardedProjectId" style="color: #f59e0b; font-weight: 600; margin-top: 2px;">
+              ↺ Saved project data preserved
+            </div>
             <button *ngIf="t.awardedProjectId" type="button" class="nt-proj-link" (click)="goToProjects()">
               → Moved to Projects (#{{ t.awardedProjectId }})
             </button>
