@@ -129,10 +129,11 @@ All backend runtime and configurable values are defined in `Backend/src/main/res
 ### 3.2 REST Controllers & Endpoints
 
 #### Public Routes (no JWT required)
-Configured in `WebSecurityConfig`: `/api/auth/**`, `/api/test/**`, `/api/public/**`, `/healthz` (plus `DispatcherType.ASYNC` and `DispatcherType.ERROR`).
+Configured in `WebSecurityConfig`: `/`, `/favicon.ico`, `/healthz`, `/api/auth/**`, `/api/test/**`, `/api/public/**`, and `/ws/updates` (JWT validated inside WebSocket handshake) (plus `DispatcherType.ASYNC` and `DispatcherType.ERROR`).
 
 | Controller | Base Path | Methods & Paths |
 | --- | --- | --- |
+| `HealthController` | `/`, `/healthz` | `GET /`, `GET /healthz` (Render health-check probe, prevents spurious `401` logs) |
 | `AuthController` | `/api/auth` | `POST /login`, `POST /verify-otp`, `POST /resend-otp` |
 | `TestController` | `/api/test` | `GET /`, `GET /status`, `GET /s3` |
 
@@ -348,6 +349,7 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
     - Replaced hardcoded/unwired General Preferences on `/settings` with singleton `krs_schema.app_settings` (`app_name`, `organization_title`, `default_fiscal_year`, `login_tagline`, `login_footer`, custom S3/local `logo_storage_path` & content type).
     - Added `AppSettings`, `AppSettingsRepository`, `AppSettingsService`, and `AppSettingsController` (public read endpoints for Login screen + RBAC-guarded update/logo upload/reset endpoints storing custom logos in `S3StorageService` under `branding/` with PNG/JPG/WEBP & 2 MB validation).
     - Added `AppSettingsService` on frontend + `APP_SETTINGS` WebSocket topic (delivered to all active logged-in users) so updating the app name, organization title, tagline, footer, or logo reflects **live** across `/settings`, the header bar, favicon, browser tab title, and the **Login screen** without page refresh.
+  - Added public `HealthController` (`GET /`, `GET /healthz`) and permitted `/` & `/favicon.ico` in `WebSecurityConfig` so Render's automatic startup health-check probes return `200 OK` instead of triggering `401 AuthenticationException` logs.
 
 - **2026-12-26:**
   - Implemented **Database-Backed & Backend-Enforced Role/User RBAC Permissions**:

@@ -89,7 +89,7 @@ public class WebSecurityConfig {
             )
             .authorizeHttpRequests(auth -> auth
                 .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
-                .requestMatchers("/api/auth/**", "/api/test/**", "/api/public/**", "/healthz", websocketPath).permitAll()
+                .requestMatchers("/", "/favicon.ico", "/api/auth/**", "/api/test/**", "/api/public/**", "/healthz", websocketPath).permitAll()
                 .anyRequest().authenticated()
             );
 
