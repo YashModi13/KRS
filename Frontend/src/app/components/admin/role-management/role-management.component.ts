@@ -1,4 +1,6 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { RealtimeService } from '../../../services/realtime.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { UserService, Role } from '../../../services/user.service';
@@ -43,7 +45,9 @@ interface CompareSectionGroup {
   templateUrl: './role-management.component.html',
   styleUrls: ['./role-management.component.css']
 })
-export class RoleManagementComponent implements OnInit {
+export class RoleManagementComponent implements OnInit, OnDestroy {
+  private readonly realtimeService = inject(RealtimeService);
+  private wsSub?: Subscription;
   roles: Role[] = [];
   totalRoles: number = 0;
   limit: number = 10;
@@ -114,6 +118,23 @@ export class RoleManagementComponent implements OnInit {
 
     this.loadRoles();
     this.loadRoleSummaries();
+
+    const T = Constants.WEBSOCKET.TOPICS;
+    this.wsSub = this.realtimeService.onTopicsSilent(
+      [T.ROLES, T.PERMISSIONS],
+      () => {
+        this.loadRoles();
+        this.loadRoleSummaries();
+        if (this.activeTab === 'matrix' && !this.compareHasUnsavedChanges) {
+          this.loadCompareMatrix();
+        }
+      },
+      this.PAGE_KEY
+    );
+  }
+
+  ngOnDestroy(): void {
+    this.wsSub?.unsubscribe();
   }
 
   switchTab(tab: 'roles' | 'matrix') {

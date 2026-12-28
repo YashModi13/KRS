@@ -4,6 +4,8 @@ import com.krs.backend.models.DbBackupConfig;
 import com.krs.backend.models.DbBackupHistory;
 import com.krs.backend.repositories.DbBackupConfigRepository;
 import com.krs.backend.repositories.DbBackupHistoryRepository;
+import com.krs.backend.websocket.RealtimeEventService;
+import com.krs.backend.websocket.RealtimeTopic;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;
@@ -88,6 +90,7 @@ public class DbBackupService {
     private final DbBackupHistoryRepository historyRepository;
     private final DbBackupConfigRepository configRepository;
     private final S3StorageService s3StorageService;
+    private final RealtimeEventService realtimeEventService;
     private final AtomicBoolean scheduledRunInProgress = new AtomicBoolean(false);
 
     @Value("${app.name:KRS Construction}")
@@ -163,12 +166,14 @@ public class DbBackupService {
             DataSource dataSource,
             DbBackupHistoryRepository historyRepository,
             DbBackupConfigRepository configRepository,
-            S3StorageService s3StorageService
+            S3StorageService s3StorageService,
+            RealtimeEventService realtimeEventService
     ) {
         this.dataSource = dataSource;
         this.historyRepository = historyRepository;
         this.configRepository = configRepository;
         this.s3StorageService = s3StorageService;
+        this.realtimeEventService = realtimeEventService;
     }
 
     public record GeneratedBackup(DbBackupHistory history, byte[] bytes, String fileName) {}
@@ -286,6 +291,7 @@ public class DbBackupService {
                 config.setNextRunAt(computeNextRunAt(config, runAt));
             }
             configRepository.save(config);
+            realtimeEventService.broadcastTopics(Set.of(RealtimeTopic.DB_BACKUP), "SCHEDULED", "/api/admin/db-backup/scheduler", actor);
             return history;
         } catch (SQLException | IOException ex) {
             String errMsg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
@@ -297,6 +303,7 @@ public class DbBackupService {
                 config.setNextRunAt(computeNextRunAt(config, runAt));
             }
             configRepository.save(config);
+            realtimeEventService.broadcastTopics(Set.of(RealtimeTopic.DB_BACKUP), "SCHEDULED", "/api/admin/db-backup/scheduler", actor);
             if (!advanceSchedule) {
                 throw new IllegalArgumentException("Scheduled backup failed: " + errMsg, ex);
             }

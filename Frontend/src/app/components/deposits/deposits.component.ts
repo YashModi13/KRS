@@ -1,4 +1,6 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { RealtimeService } from '../../services/realtime.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DepositRow, DepositService } from '../../services/deposit.service';
@@ -14,8 +16,10 @@ import { Constants } from '../../utils/constant';
   templateUrl: './deposits.component.html',
   styleUrl: './deposits.component.css'
 })
-export class DepositsComponent implements OnInit {
+export class DepositsComponent implements OnInit, OnDestroy {
   private readonly depositService = inject(DepositService);
+  private readonly realtimeService = inject(RealtimeService);
+  private wsSub?: Subscription;
   private readonly toastService = inject(ToastService);
   readonly permissionService = inject(PermissionService);
 
@@ -47,6 +51,19 @@ export class DepositsComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadDeposits();
+
+    const T = Constants.WEBSOCKET.TOPICS;
+    this.wsSub = this.realtimeService.onTopicsSilent(
+      [T.DEPOSITS, T.PROJECTS, T.NEW_TENDERS, T.RA_BILLS],
+      () => {
+        this.loadDeposits();
+      },
+      this.PAGE_KEY
+    );
+  }
+
+  ngOnDestroy(): void {
+    this.wsSub?.unsubscribe();
   }
 
   get canEdit(): boolean {

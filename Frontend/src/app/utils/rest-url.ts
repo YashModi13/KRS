@@ -1,7 +1,13 @@
-import { API_BASE_URL } from './constant';
+import { API_BASE_URL, Constants } from './constant';
+
+const WS_BASE_URL = API_BASE_URL
+  .replace(/\/api\/?$/i, '')
+  .replace(/^https:/i, 'wss:')
+  .replace(/^http:/i, 'ws:');
 
 export const RestUrl = {
   API_BASE_URL: API_BASE_URL,
+  WS_URL: `${WS_BASE_URL}${Constants.WEBSOCKET.PATH}`,
 
   USERS: '/users',
   USER_THEME: '/users/theme',

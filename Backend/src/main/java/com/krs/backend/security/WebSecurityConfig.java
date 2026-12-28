@@ -33,6 +33,9 @@ public class WebSecurityConfig {
     @Value("${app.messages.error.unauthorized}")
     private String unauthorizedMessage;
 
+    @Value("${app.websocket.path:/ws/updates}")
+    private String websocketPath;
+
     public WebSecurityConfig(AuthTokenFilter authTokenFilter, SystemErrorLogService systemErrorLogService) {
         this.authTokenFilter = authTokenFilter;
         this.systemErrorLogService = systemErrorLogService;
@@ -86,7 +89,7 @@ public class WebSecurityConfig {
             )
             .authorizeHttpRequests(auth -> auth
                 .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
-                .requestMatchers("/api/auth/**", "/api/test/**", "/api/public/**", "/healthz").permitAll()
+                .requestMatchers("/api/auth/**", "/api/test/**", "/api/public/**", "/healthz", websocketPath).permitAll()
                 .anyRequest().authenticated()
             );
 

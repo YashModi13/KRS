@@ -9,7 +9,9 @@ import { ThemeService } from './services/theme.service';
 import { LoadingService } from './services/loading.service';
 import { PermissionService } from './services/permission.service';
 import { ConfirmDialogService, ConfirmDialogState } from './services/confirm-dialog.service';
+import { RealtimeService, WsConnectionState } from './services/realtime.service';
 import { Constants } from './utils/constant';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-root',
@@ -25,8 +27,12 @@ export class AppComponent implements OnInit {
   loadingService = inject(LoadingService);
   permissionService = inject(PermissionService);
   confirmDialogService = inject(ConfirmDialogService);
+  realtimeService = inject(RealtimeService);
   router = inject(Router);
   readonly PAGE = Constants.PAGE_KEYS;
+
+  wsState: WsConnectionState = 'disconnected';
+  private wsSubs: Subscription[] = [];
 
   loadingMessage = Constants.LOADING.DEFAULT_MESSAGE;
   confirmState: ConfirmDialogState | null = null;
@@ -79,6 +85,7 @@ export class AppComponent implements OnInit {
 
     this.toastService.toast$.subscribe(t => this.toast = t);
     this.confirmDialogService.state$.subscribe(state => this.confirmState = state);
+    this.realtimeService.connectionState$.subscribe(state => this.wsState = state);
 
     // Subscribe to reactive authState$ changes
     this.authService.authState$.subscribe(isLoggedIn => {
@@ -107,6 +114,9 @@ export class AppComponent implements OnInit {
         this.permissionService.loadMyPermissions().subscribe();
       }
 
+      this.realtimeService.connect(this.authService.getToken());
+      this.ensureRealtimeSubscriptions();
+
       this.notificationService.unreadCount$.subscribe(count => this.unreadCount = count);
       this.notificationService.fetchUnreadCount();
       
@@ -120,9 +130,67 @@ export class AppComponent implements OnInit {
       this.loggedInRole = '';
       this.notifications = [];
       this.unreadCount = 0;
+      this.clearRealtimeSubscriptions();
+      this.realtimeService.disconnect();
       this.permissionService.clearPermissions();
       this.themeService.resetToDefaultTheme();
     }
+  }
+
+  private ensureRealtimeSubscriptions(): void {
+    if (this.wsSubs.length > 0) {
+      return;
+    }
+    const T = Constants.WEBSOCKET.TOPICS;
+    this.wsSubs.push(
+      this.realtimeService.onTopicsSilent([T.NOTIFICATIONS], () => {
+        this.notificationService.fetchUnreadCount();
+        this.offset = 0;
+        this.hasMore = true;
+        this.notificationService.fetchNotifications(this.limit, 0).subscribe({
+          next: data => {
+            this.notifications = data || [];
+            this.offset = this.notifications.length;
+            this.hasMore = this.notifications.length >= this.limit;
+          }
+        });
+      }),
+      this.realtimeService.onTopicsSilent([T.PERMISSIONS, T.ROLES, T.USERS], () => {
+        this.permissionService.loadMyPermissions().subscribe({
+          next: () => this.redirectIfCurrentRouteRevoked()
+        });
+      })
+    );
+  }
+
+  private redirectIfCurrentRouteRevoked(): void {
+    if (!this.authService.isLoggedIn() || this.authService.isSuperAdmin()) {
+      return;
+    }
+    const activeRoute = this.getActiveRouteDataPage();
+    if (!activeRoute || this.permissionService.canViewPage(activeRoute)) {
+      return;
+    }
+    this.toastService.error(Constants.RBAC.ACCESS_DENIED_MSG);
+    const fallback = this.permissionService.getFirstAllowedRoute();
+    if (fallback) {
+      this.router.navigate([fallback]);
+    } else {
+      this.toastService.error(Constants.RBAC.NO_ACCESS_MSG);
+    }
+  }
+
+  private getActiveRouteDataPage(): string | null {
+    let current = this.router.routerState.snapshot.root;
+    while (current.firstChild) {
+      current = current.firstChild;
+    }
+    return (current.data?.['page'] as string) || null;
+  }
+
+  private clearRealtimeSubscriptions(): void {
+    this.wsSubs.forEach(s => s.unsubscribe());
+    this.wsSubs = [];
   }
 
   loadMoreNotifications() {

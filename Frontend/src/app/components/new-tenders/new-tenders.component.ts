@@ -1,4 +1,6 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { RealtimeService } from '../../services/realtime.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -23,8 +25,10 @@ import { Constants } from '../../utils/constant';
   templateUrl: './new-tenders.component.html',
   styleUrl: './new-tenders.component.css'
 })
-export class NewTendersComponent implements OnInit {
+export class NewTendersComponent implements OnInit, OnDestroy {
   private readonly newTenderService = inject(NewTenderService);
+  private readonly realtimeService = inject(RealtimeService);
+  private wsSub?: Subscription;
   private readonly masterDataService = inject(MasterDataService);
   private readonly toastService = inject(ToastService);
   private readonly confirmDialog = inject(ConfirmDialogService);
@@ -89,6 +93,20 @@ export class NewTendersComponent implements OnInit {
     });
     this.loadTenders();
     this.loadMasters();
+
+    const T = Constants.WEBSOCKET.TOPICS;
+    this.wsSub = this.realtimeService.onTopicsSilent(
+      [T.NEW_TENDERS, T.MASTER_DATA],
+      () => {
+        this.loadTenders();
+        this.loadMasters();
+      },
+      this.PAGE_KEY
+    );
+  }
+
+  ngOnDestroy(): void {
+    this.wsSub?.unsubscribe();
   }
 
   private openPendingEditIfPresent(): void {

@@ -1,4 +1,6 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { RealtimeService } from '../../../services/realtime.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SystemErrorLogService, SystemErrorLog } from '../../../services/system-error-log.service';
@@ -16,7 +18,9 @@ import { debounceTime } from 'rxjs/operators';
   templateUrl: './system-error-logs.component.html',
   styleUrl: './system-error-logs.component.css'
 })
-export class SystemErrorLogsComponent implements OnInit {
+export class SystemErrorLogsComponent implements OnInit, OnDestroy {
+  private readonly realtimeService = inject(RealtimeService);
+  private wsSub?: Subscription;
   private errorLogService = inject(SystemErrorLogService);
   private toastService = inject(ToastService);
   private confirmDialog = inject(ConfirmDialogService);
@@ -54,6 +58,15 @@ export class SystemErrorLogsComponent implements OnInit {
     });
 
     this.loadErrorLogs();
+
+    const T = Constants.WEBSOCKET.TOPICS;
+    this.wsSub = this.realtimeService.onTopicsSilent([T.ERROR_LOGS], () => {
+      this.loadErrorLogs();
+    }, this.PAGE_KEY);
+  }
+
+  ngOnDestroy(): void {
+    this.wsSub?.unsubscribe();
   }
 
   onSearchInput(): void {

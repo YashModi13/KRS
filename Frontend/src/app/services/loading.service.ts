@@ -7,10 +7,24 @@ import { Constants } from '../utils/constant';
 })
 export class LoadingService {
   private activeRequests = 0;
+  private silentDepth = 0;
   private showTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly loadingSubject = new BehaviorSubject<boolean>(false);
 
   readonly isLoading$ = this.loadingSubject.asObservable();
+
+  isSilent(): boolean {
+    return this.silentDepth > 0;
+  }
+
+  runSilently(fn: () => void): void {
+    this.silentDepth++;
+    try {
+      fn();
+    } finally {
+      this.silentDepth = Math.max(0, this.silentDepth - 1);
+    }
+  }
 
   shouldSkip(url: string): boolean {
     if (!url) {

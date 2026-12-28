@@ -1,4 +1,6 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { RealtimeService } from '../../services/realtime.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RaBillRateSettings } from '../../services/project.service';
@@ -13,8 +15,10 @@ import { Constants } from '../../utils/constant';
   imports: [CommonModule, FormsModule],
   templateUrl: './settings.component.html'
 })
-export class SettingsComponent implements OnInit {
+export class SettingsComponent implements OnInit, OnDestroy {
   private readonly raBillService = inject(RaBillService);
+  private readonly realtimeService = inject(RealtimeService);
+  private wsSub?: Subscription;
   private readonly toastService = inject(ToastService);
   readonly permissionService = inject(PermissionService);
   readonly PAGE_KEY = Constants.PAGE_KEYS.SETTINGS;
@@ -34,6 +38,15 @@ export class SettingsComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadDefaultRates();
+
+    const T = Constants.WEBSOCKET.TOPICS;
+    this.wsSub = this.realtimeService.onTopicsSilent([T.SETTINGS], () => {
+      this.loadDefaultRates();
+    }, this.PAGE_KEY);
+  }
+
+  ngOnDestroy(): void {
+    this.wsSub?.unsubscribe();
   }
 
   loadDefaultRates(): void {

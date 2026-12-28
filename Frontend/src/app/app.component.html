@@ -39,6 +39,16 @@
       </div>
 
       <div class="user-profile">
+        <span
+          class="ws-live-pill"
+          [class.connected]="wsState === 'connected'"
+          [class.connecting]="wsState === 'connecting'"
+          [title]="wsState === 'connected' ? 'Real-time sync active (WebSocket)' : (wsState === 'connecting' ? 'Connecting live sync...' : 'Live sync reconnecting...')"
+        >
+          <span class="ws-live-dot"></span>
+          <span class="ws-live-label">{{ wsState === 'connected' ? 'Live' : (wsState === 'connecting' ? 'Syncing' : 'Offline') }}</span>
+        </span>
+
         <button class="theme-toggle-btn" (click)="themeService.toggleTheme(loggedInUser)"
           [title]="themeService.isDark() ? 'Switch to Light Mode' : 'Switch to Dark Mode'">
           <svg *ngIf="!themeService.isDark()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"

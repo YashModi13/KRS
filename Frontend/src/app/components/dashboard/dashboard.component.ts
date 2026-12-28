@@ -1,4 +1,6 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { RealtimeService } from '../../services/realtime.service';
 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -17,7 +19,9 @@ import { Router, RouterLink } from '@angular/router';
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.css'
 })
-export class DashboardComponent implements OnInit {
+export class DashboardComponent implements OnInit, OnDestroy {
+  private readonly realtimeService = inject(RealtimeService);
+  private wsSub?: Subscription;
   readonly PAGE_DAILY_TASKS = Constants.PAGE_KEYS.DAILY_TASKS;
   readonly PAGE_DEPOSITS = Constants.PAGE_KEYS.DEPOSITS;
   readonly alertLabels = Constants.TENDERS_DEPOSITS.ALERT_LABELS;
@@ -110,6 +114,23 @@ export class DashboardComponent implements OnInit {
     this.loadLiabilityAlerts();
     this.loadSubSiteTimeLimits();
     this.loadSubmissionReminders();
+
+    const T = Constants.WEBSOCKET.TOPICS;
+    this.wsSub = this.realtimeService.onTopicsSilent(
+      [T.DASHBOARD, T.PROJECTS, T.NEW_TENDERS, T.DEPOSITS, T.RA_BILLS, T.APPROVALS, T.DAILY_TASKS],
+      () => {
+        this.loadTodos();
+        this.loadProjectMetrics();
+        this.loadLiabilityAlerts();
+        this.loadSubSiteTimeLimits();
+        this.loadSubmissionReminders();
+      },
+      Constants.PAGE_KEYS.DASHBOARD
+    );
+  }
+
+  ngOnDestroy(): void {
+    this.wsSub?.unsubscribe();
   }
 
   loadSubmissionReminders() {

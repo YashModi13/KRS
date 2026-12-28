@@ -1,4 +1,6 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { RealtimeService } from '../../../services/realtime.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -19,8 +21,10 @@ import { Constants } from '../../../utils/constant';
   templateUrl: './db-backup.component.html',
   styleUrl: './db-backup.component.css'
 })
-export class DbBackupComponent implements OnInit {
+export class DbBackupComponent implements OnInit, OnDestroy {
   private readonly dbBackupService = inject(DbBackupService);
+  private readonly realtimeService = inject(RealtimeService);
+  private wsSub?: Subscription;
   private readonly toastService = inject(ToastService);
   private readonly confirmDialog = inject(ConfirmDialogService);
   readonly permissionService = inject(PermissionService);
@@ -54,6 +58,15 @@ export class DbBackupComponent implements OnInit {
 
   ngOnInit(): void {
     this.refreshAll();
+
+    const T = Constants.WEBSOCKET.TOPICS;
+    this.wsSub = this.realtimeService.onTopicsSilent([T.DB_BACKUP], () => {
+      this.refreshAll();
+    }, this.PAGE_KEY);
+  }
+
+  ngOnDestroy(): void {
+    this.wsSub?.unsubscribe();
   }
 
   get canEdit(): boolean {

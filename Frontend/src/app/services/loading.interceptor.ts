@@ -9,7 +9,7 @@ export class LoadingInterceptor implements HttpInterceptor {
   private readonly loadingService = inject(LoadingService);
 
   intercept(req: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
-    if (this.loadingService.shouldSkip(req.url)) {
+    if (this.loadingService.isSilent() || this.loadingService.shouldSkip(req.url)) {
       return next.handle(req);
     }
     this.loadingService.show();

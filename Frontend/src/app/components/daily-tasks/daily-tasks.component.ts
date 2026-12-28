@@ -1,4 +1,6 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { RealtimeService } from '../../services/realtime.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TodoService, TodoGoal } from '../../services/todo.service';
@@ -12,7 +14,9 @@ import { Constants } from '../../utils/constant';
   templateUrl: './daily-tasks.component.html',
   styleUrl: './daily-tasks.component.css'
 })
-export class DailyTasksComponent implements OnInit {
+export class DailyTasksComponent implements OnInit, OnDestroy {
+  private readonly realtimeService = inject(RealtimeService);
+  private wsSub?: Subscription;
   todos: TodoGoal[] = [];
   newTodo: TodoGoal = { taskDescription: '', priority: 'MEDIUM', targetDate: '' };
   newTodoDate: string = this.localDateStr(new Date());
@@ -45,6 +49,15 @@ export class DailyTasksComponent implements OnInit {
 
   ngOnInit() {
     this.loadTodos();
+
+    const T = Constants.WEBSOCKET.TOPICS;
+    this.wsSub = this.realtimeService.onTopicsSilent([T.DAILY_TASKS], () => {
+      this.loadTodos();
+    }, this.PAGE_KEY);
+  }
+
+  ngOnDestroy(): void {
+    this.wsSub?.unsubscribe();
   }
 
   loadTodos() {

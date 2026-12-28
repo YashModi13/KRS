@@ -1,4 +1,6 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { RealtimeService } from '../../services/realtime.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject } from 'rxjs';
@@ -18,8 +20,10 @@ import { RaBillChecklistModalComponent } from '../shared/ra-bill-checklist-modal
   templateUrl: './ra-bills.component.html',
   styleUrl: './ra-bills.component.css'
 })
-export class RaBillsComponent implements OnInit {
+export class RaBillsComponent implements OnInit, OnDestroy {
   private readonly raBillService = inject(RaBillService);
+  private readonly realtimeService = inject(RealtimeService);
+  private wsSub?: Subscription;
   private readonly projectService = inject(ProjectService);
   private readonly toastService = inject(ToastService);
   private readonly confirmDialog = inject(ConfirmDialogService);
@@ -90,6 +94,28 @@ export class RaBillsComponent implements OnInit {
     });
     this.loadActiveProjects();
     this.loadProjects();
+
+    const T = Constants.WEBSOCKET.TOPICS;
+    this.wsSub = this.realtimeService.onTopicsSilent(
+      [T.RA_BILLS, T.PROJECTS, T.APPROVALS, T.SETTINGS],
+      () => {
+        this.loadActiveProjects();
+        this.loadProjects();
+        if (this.viewMode === 'bills') {
+          this.loadBills();
+        }
+        if (this.expandedProjectId) {
+          this.raBillService.getByProject(this.expandedProjectId).subscribe({
+            next: (rows: RaBill[]) => { this.expandedBills = rows || []; }
+          });
+        }
+      },
+      this.PAGE_KEY
+    );
+  }
+
+  ngOnDestroy(): void {
+    this.wsSub?.unsubscribe();
   }
 
   switchViewMode(mode: 'projects' | 'bills'): void {

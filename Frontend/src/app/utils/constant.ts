@@ -39,6 +39,32 @@ export const Constants = {
       '/roles/check-name'
     ]
   },
+  WEBSOCKET: {
+    PATH: '/ws/updates',
+    RECONNECT_BASE_MS: 2000,
+    RECONNECT_MAX_MS: 30000,
+    PING_INTERVAL_MS: 25000,
+    DEBOUNCE_MS: 250,
+    TOPICS: {
+      ALL: 'ALL',
+      DASHBOARD: 'DASHBOARD',
+      PROJECTS: 'PROJECTS',
+      NEW_TENDERS: 'NEW_TENDERS',
+      RA_BILLS: 'RA_BILLS',
+      DEPOSITS: 'DEPOSITS',
+      APPROVALS: 'APPROVALS',
+      DAILY_TASKS: 'DAILY_TASKS',
+      USERS: 'USERS',
+      ROLES: 'ROLES',
+      PERMISSIONS: 'PERMISSIONS',
+      MASTER_DATA: 'MASTER_DATA',
+      ERROR_LOGS: 'ERROR_LOGS',
+      EMAIL_SETTINGS: 'EMAIL_SETTINGS',
+      DB_BACKUP: 'DB_BACKUP',
+      NOTIFICATIONS: 'NOTIFICATIONS',
+      SETTINGS: 'SETTINGS'
+    }
+  },
   PROJECTS: {
     PAGE_TITLE: "Projects Repository",
     PAGE_SUBTITLE: "Comprehensive Master Record of Tenders, Agreements, and Status (Active & Completed)",

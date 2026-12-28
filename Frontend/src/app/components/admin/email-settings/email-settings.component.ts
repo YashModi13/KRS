@@ -1,4 +1,6 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { RealtimeService } from '../../../services/realtime.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -21,7 +23,9 @@ import { Constants } from '../../../utils/constant';
   templateUrl: './email-settings.component.html',
   styleUrl: './email-settings.component.css'
 })
-export class EmailSettingsComponent implements OnInit {
+export class EmailSettingsComponent implements OnInit, OnDestroy {
+  private readonly realtimeService = inject(RealtimeService);
+  private wsSub?: Subscription;
   private readonly emailAdminService = inject(EmailAdminService);
   private readonly authService = inject(AuthService);
   private readonly permissionService = inject(PermissionService);
@@ -94,6 +98,19 @@ export class EmailSettingsComponent implements OnInit {
     this.loadConfig();
     this.loadTemplates();
     this.loadLogs();
+
+    const T = Constants.WEBSOCKET.TOPICS;
+    this.wsSub = this.realtimeService.onTopicsSilent([T.EMAIL_SETTINGS], () => {
+      this.loadQuota();
+      this.loadLogs();
+      if (!this.editingTemplate && !this.isCreatingTemplate) {
+        this.loadTemplates();
+      }
+    }, Constants.PAGE_KEYS.EMAIL_SETTINGS);
+  }
+
+  ngOnDestroy(): void {
+    this.wsSub?.unsubscribe();
   }
 
   setTab(tab: 'config' | 'templates' | 'logs'): void {

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, HostListener } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, HostListener } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { ProjectService, Project, ProjectLocation, ProjectDocument, ProjectUploadHistory, ProjectTimeLimitItem, TimeLimitUnit, RaBill, Approval } from '../../services/project.service';
@@ -15,6 +15,7 @@ import { PermissionService } from '../../services/permission.service';
 import { ConfirmDialogService } from '../../services/confirm-dialog.service';
 import { NewTenderService } from '../../services/new-tender.service';
 import { IndianNumberDirective } from '../../directives/indian-number.directive';
+import { RealtimeService } from '../../services/realtime.service';
 import { Router } from '@angular/router';
 
 export type { TimeLimitUnit };
@@ -27,8 +28,10 @@ export type TimeLimitItem = ProjectTimeLimitItem;
   templateUrl: './projects.component.html',
   styleUrls: ['./projects.component.css', './projects-time-limits.css']
 })
-export class ProjectsComponent implements OnInit {
+export class ProjectsComponent implements OnInit, OnDestroy {
   readonly projectService = inject(ProjectService);
+  private readonly realtimeService = inject(RealtimeService);
+  private wsSub?: Subscription;
   readonly raBillService = inject(RaBillService);
   readonly masterDataService = inject(MasterDataService);
   readonly toastService = inject(ToastService);
@@ -409,6 +412,33 @@ export class ProjectsComponent implements OnInit {
 
     this.loadProjects();
     this.loadMasterData();
+
+    const T = Constants.WEBSOCKET.TOPICS;
+    this.wsSub = this.realtimeService.onTopicsSilent(
+      [T.PROJECTS, T.NEW_TENDERS, T.RA_BILLS, T.DEPOSITS, T.APPROVALS, T.MASTER_DATA],
+      () => {
+        this.loadMasterData();
+        if (this.mode === 'list') {
+          this.loadProjects();
+        } else if (this.mode === 'detail' && this.selectedProject?.id) {
+          const currentId = this.selectedProject.id;
+          this.loadProjects();
+          this.projectService.getProjectById(currentId).subscribe({
+            next: fresh => {
+              if (fresh && this.mode === 'detail' && this.selectedProject?.id === currentId) {
+                this.selectedProject = fresh;
+              }
+            }
+          });
+          this.loadProjectDocuments(currentId);
+        }
+      },
+      this.PAGE_KEY
+    );
+  }
+
+  ngOnDestroy(): void {
+    this.wsSub?.unsubscribe();
   }
 
   onSearchInput() {

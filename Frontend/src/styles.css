@@ -1266,3 +1266,76 @@ tr:hover { background: #f8fafc; }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* Real-Time WebSocket Live Status Pill */
+.ws-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.25px;
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  user-select: none;
+  white-space: nowrap;
+}
+
+.ws-live-pill.connecting {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+.ws-live-pill.connected {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.ws-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ws-live-pill.connected .ws-live-dot {
+  animation: krsLivePulse 2s ease-in-out infinite;
+}
+
+[data-theme="dark"] .ws-live-pill {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5; /* NOSONAR */
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+[data-theme="dark"] .ws-live-pill.connecting {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d; /* NOSONAR */
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+[data-theme="dark"] .ws-live-pill.connected {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7; /* NOSONAR */
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+@keyframes krsLivePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+@media (max-width: 640px) {
+  .ws-live-label {
+    display: none;
+  }
+  .ws-live-pill {
+    padding: 5px;
+  }
+}
+
+

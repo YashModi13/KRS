@@ -1,4 +1,6 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { RealtimeService } from '../../../services/realtime.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { UserService, User, Role } from '../../../services/user.service';
@@ -24,7 +26,9 @@ interface UserMatrixPageGroup {
   templateUrl: './user-management.component.html',
   styleUrls: ['./user-management.component.css']
 })
-export class UserManagementComponent implements OnInit {
+export class UserManagementComponent implements OnInit, OnDestroy {
+  private readonly realtimeService = inject(RealtimeService);
+  private wsSub?: Subscription;
   users: User[] = [];
   totalUsers: number = 0;
   limit: number = 10;
@@ -101,6 +105,20 @@ export class UserManagementComponent implements OnInit {
 
     this.loadUsers();
     this.loadRoles();
+
+    const T = Constants.WEBSOCKET.TOPICS;
+    this.wsSub = this.realtimeService.onTopicsSilent(
+      [T.USERS, T.ROLES, T.PERMISSIONS],
+      () => {
+        this.loadUsers();
+        this.loadRoles();
+      },
+      Constants.PAGE_KEYS.USER_MANAGEMENT
+    );
+  }
+
+  ngOnDestroy(): void {
+    this.wsSub?.unsubscribe();
   }
 
   onFilterChange() {
