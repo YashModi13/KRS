@@ -32,7 +32,7 @@ export class ThemeService {
       this.currentUsername = username;
     }
     const userSaved = username ? localStorage.getItem(`krs_theme_${username}`) : null;
-    const themeToUse = theme || userSaved || localStorage.getItem('krs_theme');
+    const themeToUse = theme || userSaved || this.theme() || localStorage.getItem('krs_theme');
     const selectedTheme: Theme = (themeToUse === Constants.THEME.DARK || themeToUse === Constants.THEME.LIGHT)
       ? (themeToUse as Theme)
       : this.DEFAULT_THEME;

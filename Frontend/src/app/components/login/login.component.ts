@@ -314,11 +314,15 @@ export class LoginComponent implements OnInit, AfterViewInit {
 
   private completeLogin(data: any, fallbackUsername: string) {
     this.loginSuccess = true;
+    const userTheme = data.theme || Constants.THEME.DEFAULT;
+    const resolvedUsername = data.username || fallbackUsername;
+    this.themeService.applyUserTheme(userTheme, resolvedUsername);
     this.authService.saveToken(data.token);
 
     const username = this.authService.getUsername();
-    const userTheme = data.theme || Constants.THEME.DEFAULT;
-    this.themeService.applyUserTheme(userTheme, username || fallbackUsername);
+    if (username && username !== resolvedUsername) {
+      this.themeService.applyUserTheme(userTheme, username);
+    }
     const role = this.authService.getRole();
     const msg = Constants.MESSAGES.SUCCESS.LOGIN_SUCCESS
       .replace('{{USERNAME}}', username)

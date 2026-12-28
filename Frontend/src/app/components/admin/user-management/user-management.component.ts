@@ -260,7 +260,12 @@ export class UserManagementComponent implements OnInit, OnDestroy {
 
     // Check if the user being edited is the currently logged-in user
     const originalUser = this.users.find(u => u.id === this.editingUser!.id);
-    const wasSelf = originalUser && originalUser.username === this.authService.getUsername();
+    const wasSelf = !!(originalUser && originalUser.username === this.authService.getUsername());
+    const oldRoleIds = (originalUser?.roles || []).map(r => r.id).filter(Boolean).sort().join(',');
+    const newRoleIds = (this.editingUser.roles || []).map(r => r.id).filter(Boolean).sort().join(',');
+    const usernameChanged = !!originalUser && originalUser.username !== this.editingUser.username;
+    const roleChanged = !!originalUser && oldRoleIds !== newRoleIds;
+    const mustRelogin = wasSelf && (usernameChanged || roleChanged);
 
     const payload: Partial<User> = {
       id: this.editingUser.id,
@@ -277,9 +282,8 @@ export class UserManagementComponent implements OnInit, OnDestroy {
 
     this.userService.updateUser(this.editingUser.id, payload, null).subscribe({
       next: () => {
-        if (wasSelf) {
-          // If the admin changed their own profile (which might include their username or role), 
-          // the current token is instantly stale. Log them out.
+        if (mustRelogin) {
+          // Username or role changed for the currently logged-in user, so the JWT token is stale.
           this.authService.logout();
           this.toastService.success(Constants.MESSAGES.SUCCESS.PROFILE_CHANGED_SELF);
           this.router.navigate(['/login']);

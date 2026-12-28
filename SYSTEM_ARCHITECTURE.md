@@ -372,6 +372,7 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
     - Locked down `GET /api/test/s3` (`@PreAuthorize("@rbac.can('DB_BACKUP', 'VIEW')")`, removed from `permitAll()`).
     - Added strict HTTP security headers in `WebSecurityConfig` (`X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `HSTS`, `CSP`, `Permissions-Policy`) and safe JSON error responses on `401`/`403`/`500` (`GlobalExceptionHandler` no longer leaks raw exception details to clients).
     - Added strict `sortBy` allowlists in `UserController` & `RoleController`, reserved-name check in `RoleController.createRole(...)`, and image magic-byte signature verification for logo uploads in `AppSettingsService`.
+  - Fixed **theme reset / unnecessary logout when updating only `Reports To`** on the logged-in user's profile: `UserManagementComponent.saveUser()` now forces re-login only when `username` or `roles` actually changed (updating `reportedToUserId`, `email`, or `2FA` preserves the active session and theme), and `LoginComponent` applies the user's DB theme before `saveToken(...)` fires `authState$`.
 
 - **2026-12-26:**
   - Implemented **Database-Backed & Backend-Enforced Role/User RBAC Permissions**:
