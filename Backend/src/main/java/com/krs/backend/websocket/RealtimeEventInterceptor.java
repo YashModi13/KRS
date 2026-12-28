@@ -38,7 +38,8 @@ public class RealtimeEventInterceptor implements HandlerInterceptor {
             new TopicRule("/api/department-masters", Set.of(RealtimeTopic.MASTER_DATA, RealtimeTopic.PROJECTS, RealtimeTopic.NEW_TENDERS)),
             new TopicRule("/api/ref-person-masters", Set.of(RealtimeTopic.MASTER_DATA, RealtimeTopic.PROJECTS, RealtimeTopic.NEW_TENDERS)),
             new TopicRule("/api/related-to-masters", Set.of(RealtimeTopic.MASTER_DATA, RealtimeTopic.PROJECTS, RealtimeTopic.NEW_TENDERS)),
-            new TopicRule("/api/tenders", Set.of(RealtimeTopic.PROJECTS, RealtimeTopic.DASHBOARD))
+            new TopicRule("/api/tenders", Set.of(RealtimeTopic.PROJECTS, RealtimeTopic.DASHBOARD)),
+            new TopicRule("/api/settings", Set.of(RealtimeTopic.APP_SETTINGS, RealtimeTopic.SETTINGS))
     );
 
     private final RealtimeEventService realtimeEventService;

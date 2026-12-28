@@ -10,6 +10,7 @@ import { LoadingService } from './services/loading.service';
 import { PermissionService } from './services/permission.service';
 import { ConfirmDialogService, ConfirmDialogState } from './services/confirm-dialog.service';
 import { RealtimeService, WsConnectionState } from './services/realtime.service';
+import { AppSettingsService } from './services/app-settings.service';
 import { Constants } from './utils/constant';
 import { Subscription } from 'rxjs';
 
@@ -28,9 +29,11 @@ export class AppComponent implements OnInit {
   permissionService = inject(PermissionService);
   confirmDialogService = inject(ConfirmDialogService);
   realtimeService = inject(RealtimeService);
+  appSettingsService = inject(AppSettingsService);
   router = inject(Router);
   readonly PAGE = Constants.PAGE_KEYS;
 
+  logoUrl = Constants.SETTINGS.DEFAULT_LOGO_PATH;
   wsState: WsConnectionState = 'disconnected';
   private wsSubs: Subscription[] = [];
 
@@ -83,9 +86,22 @@ export class AppComponent implements OnInit {
     this.title = Constants.APP.NAME;
     this.subTitle = Constants.APP.SUBTITLE;
 
+    this.appSettingsService.settings$.subscribe(cfg => {
+      this.title = cfg.appName;
+      this.subTitle = cfg.organizationTitle;
+      this.logoUrl = this.appSettingsService.getLogoUrl(cfg);
+      this.updateFavicon(this.logoUrl);
+    });
+    this.appSettingsService.loadPublicSettings().subscribe({
+      error: () => {
+        // Keep built-in defaults if public settings fetch fails
+      }
+    });
+
     this.toastService.toast$.subscribe(t => this.toast = t);
     this.confirmDialogService.state$.subscribe(state => this.confirmState = state);
     this.realtimeService.connectionState$.subscribe(state => this.wsState = state);
+    this.notificationService.unreadCount$.subscribe(count => this.unreadCount = count);
 
     // Subscribe to reactive authState$ changes
     this.authService.authState$.subscribe(isLoggedIn => {
@@ -117,7 +133,6 @@ export class AppComponent implements OnInit {
       this.realtimeService.connect(this.authService.getToken());
       this.ensureRealtimeSubscriptions();
 
-      this.notificationService.unreadCount$.subscribe(count => this.unreadCount = count);
       this.notificationService.fetchUnreadCount();
       
       if (this.notifications.length === 0) {
@@ -159,8 +174,25 @@ export class AppComponent implements OnInit {
         this.permissionService.loadMyPermissions().subscribe({
           next: () => this.redirectIfCurrentRouteRevoked()
         });
+      }),
+      this.realtimeService.onTopicsSilent([T.APP_SETTINGS], () => {
+        this.appSettingsService.loadPublicSettings().subscribe();
       })
     );
+  }
+
+  onHeaderLogoError(): void {
+    this.logoUrl = Constants.SETTINGS.DEFAULT_LOGO_PATH;
+  }
+
+  private updateFavicon(href: string): void {
+    if (typeof document === 'undefined') {
+      return;
+    }
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (link && link.getAttribute('href') !== href) {
+      link.setAttribute('href', href);
+    }
   }
 
   private redirectIfCurrentRouteRevoked(): void {

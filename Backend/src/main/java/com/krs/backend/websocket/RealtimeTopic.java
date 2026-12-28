@@ -19,6 +19,7 @@ public final class RealtimeTopic {
     public static final String DB_BACKUP = "DB_BACKUP";
     public static final String NOTIFICATIONS = "NOTIFICATIONS";
     public static final String SETTINGS = "SETTINGS";
+    public static final String APP_SETTINGS = "APP_SETTINGS";
 
     private RealtimeTopic() {
     }

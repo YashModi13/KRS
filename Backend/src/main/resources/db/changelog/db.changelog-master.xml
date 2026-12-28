@@ -47,5 +47,6 @@
     <include file="db/changelog/changes/v40_new_tender_submission_status.sql" />
     <include file="db/changelog/changes/v41_location_completion_fields.sql" />
     <include file="db/changelog/changes/v42_create_db_backup_scheduler_config.sql" />
+    <include file="db/changelog/changes/v43_create_app_settings.sql" />
 
 </databaseChangeLog>

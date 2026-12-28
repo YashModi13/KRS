@@ -14,6 +14,7 @@ import org.springframework.web.context.ServletContextAware;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Configuration
@@ -92,13 +93,15 @@ public class WebSocketServerConfig implements ServletContextAware {
         if (origin == null || origin.isBlank()) {
             return true;
         }
+        String lowerOrigin = origin.trim().toLowerCase(Locale.ENGLISH);
         for (String pattern : allowedPatterns) {
-            if ("*".equals(pattern) || pattern.equalsIgnoreCase(origin)) {
+            String lowerPattern = pattern.toLowerCase(Locale.ENGLISH);
+            if ("*".equals(lowerPattern) || lowerPattern.equals(lowerOrigin)) {
                 return true;
             }
-            if (pattern.contains("*")) {
-                String regex = "^" + pattern.replace(".", "\\.").replace("*", ".*") + "$";
-                if (origin.matches(regex)) {
+            if (lowerPattern.contains("*")) {
+                String regex = "^" + lowerPattern.replace(".", "\\.").replace("*", ".*") + "$";
+                if (lowerOrigin.matches(regex)) {
                     return true;
                 }
             }

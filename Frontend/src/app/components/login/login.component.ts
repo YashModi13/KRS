@@ -7,6 +7,7 @@ import { CommonModule } from '@angular/common';
 import { ToastService } from '../../services/toast.service';
 import { ThemeService } from '../../services/theme.service';
 import { PermissionService } from '../../services/permission.service';
+import { AppSettingsService } from '../../services/app-settings.service';
 import { Constants } from '../../utils/constant';
 
 @Component({
@@ -35,6 +36,11 @@ export class LoginComponent implements OnInit, AfterViewInit {
   otpExpiryMinutes = 10;
   private otpCooldownTimer: ReturnType<typeof setInterval> | null = null;
 
+  appName = Constants.APP.NAME;
+  loginTagline = Constants.SETTINGS.DEFAULT_LOGIN_TAGLINE;
+  loginFooter = Constants.SETTINGS.DEFAULT_LOGIN_FOOTER;
+  logoUrl = Constants.SETTINGS.DEFAULT_LOGO_PATH;
+
   @ViewChild('usernameInput') usernameInput!: ElementRef<HTMLInputElement>;
   @ViewChild('passwordInput') passwordInput!: ElementRef<HTMLInputElement>;
   @ViewChildren('otpInput') otpInputs!: QueryList<ElementRef<HTMLInputElement>>;
@@ -43,11 +49,18 @@ export class LoginComponent implements OnInit, AfterViewInit {
     private authService: AuthService,
     private themeService: ThemeService,
     private permissionService: PermissionService,
+    private appSettingsService: AppSettingsService,
     private router: Router,
     private toastService: ToastService
   ) {}
 
   ngOnInit() {
+    this.appSettingsService.settings$.subscribe(cfg => {
+      this.appName = cfg.appName;
+      this.loginTagline = cfg.loginTagline;
+      this.loginFooter = cfg.loginFooter;
+      this.logoUrl = this.appSettingsService.getLogoUrl(cfg);
+    });
     if (this.authService.isLoggedIn()) {
       this.permissionService.ensureLoaded().subscribe({
         next: () => {
@@ -59,6 +72,10 @@ export class LoginComponent implements OnInit, AfterViewInit {
         }
       });
     }
+  }
+
+  onLogoError(): void {
+    this.logoUrl = Constants.SETTINGS.DEFAULT_LOGO_PATH;
   }
 
   ngAfterViewInit() {

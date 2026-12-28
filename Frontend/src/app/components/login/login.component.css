@@ -33,6 +33,16 @@
   gap: 1.25rem;
   margin-bottom: 1rem;
 }
+.brand-logo-img {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  object-fit: cover;
+  background: #ffffff;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+  flex-shrink: 0;
+}
 .logo-wrapper h1 {
   font-size: 2.75rem;
   font-weight: 800;

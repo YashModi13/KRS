@@ -59,7 +59,8 @@ public class RealtimeEventService {
 
     private static final Set<String> ALWAYS_ALLOWED_TOPICS = Set.of(
             RealtimeTopic.NOTIFICATIONS,
-            RealtimeTopic.PERMISSIONS
+            RealtimeTopic.PERMISSIONS,
+            RealtimeTopic.APP_SETTINGS
     );
 
     private final JwtUtils jwtUtils;

@@ -100,6 +100,12 @@ export const RestUrl = {
     RESTORE: '/admin/db-backup/restore',
     HISTORY_DELETE: (id: number | string) => `/admin/db-backup/history/${id}`
   },
+  APP_SETTINGS: {
+    PUBLIC: '/public/app-settings',
+    PUBLIC_LOGO: '/public/app-settings/logo',
+    BASE: '/settings',
+    LOGO: '/settings/logo'
+  },
   DEPARTMENT_MASTERS: '/department-masters',
   REF_PERSON_MASTERS: '/ref-person-masters',
   RELATED_TO_MASTERS: '/related-to-masters'

@@ -137,8 +137,8 @@
 </div>
 
 <!-- Update Deposit Modal -->
-<div *ngIf="editingRow" class="dp-modal-overlay" (click)="closeEditModal()">
-  <div class="dp-modal-card" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+<div *ngIf="editingRow" class="dp-modal-overlay" (click)="closeEditModal()" (keydown.escape)="closeEditModal()">
+  <div class="dp-modal-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
     <div class="dp-modal-hdr">
       <h3>Update {{ getTypeLabel(editingRow.depositType) }} — {{ editingRow.projectName }}</h3>
       <button type="button" class="dp-close-btn" (click)="closeEditModal()">✕</button>

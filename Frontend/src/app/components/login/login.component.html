@@ -2,13 +2,10 @@
   <div class="brand-panel">
     <div class="brand-content">
       <div class="logo-wrapper">
-        <svg width="48" height="48" viewBox="0 0 32 32" fill="none">
-          <rect width="32" height="32" rx="8" fill="#ffffff" />
-          <path d="M6 24V14l10-8 10 8v10H20v-7h-8v7H6z" fill="#1e3a8a" />
-        </svg>
-        <h1>KRS Construction</h1>
+        <img [src]="logoUrl" alt="Application Logo" class="brand-logo-img" (error)="onLogoError()">
+        <h1>{{ appName }}</h1>
       </div>
-      <p class="tagline">Enterprise Project Management & PWD Tracking Platform</p>
+      <p class="tagline">{{ loginTagline }}</p>
       <div class="decorative-shapes">
          <div class="shape circle"></div>
          <div class="shape square"></div>
@@ -16,7 +13,7 @@
       </div>
     </div>
     <div class="footer-text">
-      &copy; 2026 Gujarat PWD. All rights reserved.
+      {{ loginFooter }}
     </div>
   </div>
   <div class="form-panel">

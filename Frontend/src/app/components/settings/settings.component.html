@@ -1,39 +1,98 @@
 <h1 class="page-title">⚙️ System Settings &amp; Preferences</h1>
-<p class="page-sub">Configure application preferences, email alerts, and default department rules</p>
+<p class="page-sub">Configure application branding, login page display, logo, fiscal year, and default department RA Bill rules</p>
 
-<div class="card" style="margin-bottom: 20px;">
-  <div class="card-hdr" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
-    <span>General Preferences</span>
+<div class="card settings-card">
+  <div class="card-hdr settings-card-hdr">
+    <span>General, Branding &amp; Login Page Preferences</span>
     <span *ngIf="!canEdit" class="badge badge-info">👁 View Only</span>
   </div>
   <div class="card-body">
+    <div class="settings-logo-panel">
+      <div class="settings-logo-preview-wrap">
+        <img [src]="logoPreviewUrl" alt="Application Logo Preview" class="settings-logo-preview" (error)="onLogoError()">
+      </div>
+      <div class="settings-logo-meta">
+        <div class="settings-logo-title">Application &amp; Login Logo</div>
+        <div class="settings-logo-hint">
+          Shown in the top header bar, Login screen, and browser tab icon. Allowed: PNG, JPG, WEBP (max 2 MB).
+        </div>
+        <div class="settings-logo-actions" *ngIf="canEdit">
+          <input
+            id="appLogoUploadInput"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            (change)="onLogoFileSelected($event)"
+            style="display: none;"
+          >
+          <label for="appLogoUploadInput" class="btn btn-secondary settings-logo-btn" [class.disabled]="isUploadingLogo">
+            {{ isUploadingLogo ? 'Uploading...' : '📷 Upload New Logo' }}
+          </label>
+          <button
+            *ngIf="appSettings.hasCustomLogo"
+            type="button"
+            class="btn btn-secondary settings-logo-reset-btn"
+            (click)="resetLogo()"
+            [disabled]="isUploadingLogo"
+          >
+            ↺ Reset Default
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div class="grid grid-2">
       <div class="form-group">
+        <label for="appNameInput">Application Name</label>
+        <input id="appNameInput" type="text" maxlength="120" [(ngModel)]="appSettings.appName" [disabled]="!canEdit" placeholder="e.g. KRS Construction">
+      </div>
+      <div class="form-group">
         <label for="orgTitle">Organization / Department Title</label>
-        <input id="orgTitle" type="text" value="Gujarat PWD SSA Region" [disabled]="!canEdit">
+        <input id="orgTitle" type="text" maxlength="180" [(ngModel)]="appSettings.organizationTitle" [disabled]="!canEdit" placeholder="e.g. Gujarat PWD">
       </div>
       <div class="form-group">
         <label for="fiscalYear">Default Fiscal Year</label>
-        <select id="fiscalYear" [disabled]="!canEdit">
-          <option selected>2026-2027</option>
-          <option>2025-2026</option>
+        <select id="fiscalYear" [(ngModel)]="appSettings.defaultFiscalYear" [disabled]="!canEdit">
+          <option *ngFor="let fy of fiscalYearOptions" [value]="fy">{{ fy }}</option>
         </select>
       </div>
+      <div class="form-group">
+        <label for="loginTaglineInput">Login Page Tagline</label>
+        <input id="loginTaglineInput" type="text" maxlength="255" [(ngModel)]="appSettings.loginTagline" [disabled]="!canEdit" placeholder="Displayed on the Login screen brand panel">
+      </div>
+      <div class="form-group settings-full-row">
+        <label for="loginFooterInput">Login Page Footer Text</label>
+        <input id="loginFooterInput" type="text" maxlength="255" [(ngModel)]="appSettings.loginFooter" [disabled]="!canEdit" placeholder="e.g. © 2026 Gujarat PWD. All rights reserved.">
+      </div>
     </div>
-    <button *ngIf="canEdit" type="button" class="btn btn-primary" style="margin-top: 10px;">Save Settings</button>
+
+    <div class="settings-footer-row">
+      <button
+        *ngIf="canEdit"
+        type="button"
+        class="btn btn-primary"
+        (click)="saveAppSettings()"
+        [disabled]="isSavingAppSettings || isLoadingAppSettings"
+      >
+        {{ isSavingAppSettings ? 'Saving...' : 'Save Settings' }}
+      </button>
+      <span class="settings-updated-meta" *ngIf="appSettings.updatedBy">
+        Last updated by <strong>{{ appSettings.updatedBy }}</strong>
+        <ng-container *ngIf="appSettings.updatedAt"> · {{ appSettings.updatedAt | date:'dd MMM yyyy, hh:mm a' }}</ng-container>
+      </span>
+    </div>
   </div>
 </div>
 
 <div class="card">
-  <div class="card-hdr" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+  <div class="card-hdr settings-card-hdr">
     <span>Default RA Bill Deduction &amp; GST Rates (%)</span>
-    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+    <div class="settings-hdr-badges">
       <span *ngIf="!canEdit" class="badge badge-info">👁 View Only</span>
       <span class="badge badge-info">Total GST: {{ totalGstRate }}%</span>
     </div>
   </div>
   <div class="card-body">
-    <p style="margin: 0 0 14px 0; font-size: 0.84rem; color: var(--muted);">
+    <p class="settings-desc">
       These default percentages auto-populate every new Pre-Audit RA Bill checklist. You can still override them on any individual bill.
     </p>
 
@@ -68,7 +127,7 @@
       </div>
     </div>
 
-    <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap;" *ngIf="canEdit">
+    <div class="settings-btn-row" *ngIf="canEdit">
       <button type="button" class="btn btn-primary" (click)="saveDefaultRates()" [disabled]="isSavingRates || isLoadingRates">
         {{ isSavingRates ? 'Saving...' : 'Save Default Rates' }}
       </button>

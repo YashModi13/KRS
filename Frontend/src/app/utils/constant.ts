@@ -33,6 +33,7 @@ export const Constants = {
     SHOW_DELAY_MS: 120,
     EXCLUDED_URL_PATTERNS: [
       '/notifications/unread-count',
+      '/public/app-settings',
       '/projects/check-tender-id',
       '/users/check-username',
       '/users/check-email',
@@ -62,8 +63,26 @@ export const Constants = {
       EMAIL_SETTINGS: 'EMAIL_SETTINGS',
       DB_BACKUP: 'DB_BACKUP',
       NOTIFICATIONS: 'NOTIFICATIONS',
-      SETTINGS: 'SETTINGS'
+      SETTINGS: 'SETTINGS',
+      APP_SETTINGS: 'APP_SETTINGS'
     }
+  },
+  SETTINGS: {
+    DEFAULT_FISCAL_YEAR: '2026-2027',
+    DEFAULT_LOGIN_TAGLINE: 'Enterprise Project Management & PWD Tracking Platform',
+    DEFAULT_LOGIN_FOOTER: '© 2026 Gujarat PWD. All rights reserved.',
+    DEFAULT_LOGO_PATH: 'assets/logo.jpg',
+    LOGO_MAX_SIZE_BYTES: 2 * 1024 * 1024,
+    LOGO_ALLOWED_TYPES: ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'],
+    LOGO_INVALID_TYPE_MSG: 'Please select a PNG, JPG, or WEBP image file.',
+    LOGO_TOO_LARGE_MSG: 'Logo image must be 2 MB or smaller.',
+    SAVED_MSG: 'Application settings saved successfully!',
+    LOGO_UPLOADED_MSG: 'Application logo updated successfully!',
+    LOGO_RESET_MSG: 'Application logo reset to default.',
+    LOGO_RESET_CONFIRM_MSG: 'Reset the application logo back to the default logo?',
+    NAME_REQUIRED_MSG: 'Application Name is required.',
+    ORG_REQUIRED_MSG: 'Organization / Department Title is required.',
+    FISCAL_YEARS: ['2024-2025', '2025-2026', '2026-2027', '2027-2028', '2028-2029']
   },
   PROJECTS: {
     PAGE_TITLE: "Projects Repository",
