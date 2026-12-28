@@ -5,6 +5,15 @@
       <span class="mt-online-chip" *ngIf="team && team.onlineReports > 0">{{ team.onlineReports }} Live</span>
     </div>
     <div class="mt-hdr-actions">
+      <button
+        *ngIf="hasNestedParents"
+        type="button"
+        class="mt-text-btn"
+        (click)="toggleExpandAll()"
+        [title]="allExpanded ? 'Collapse sub-teams' : 'Expand all sub-teams'"
+      >
+        {{ allExpanded ? 'Collapse' : 'Expand' }}
+      </button>
       <button type="button" class="mt-icon-btn" (click)="refreshTeam.emit()" title="Refresh team status" aria-label="Refresh team status">
         ↻
       </button>
@@ -19,7 +28,7 @@
       <span class="mt-kpi-val">{{ team.totalReports }}</span>
       <span class="mt-kpi-lbl">Team</span>
     </div>
-    <div class="mt-kpi">
+    <div class="mt-kpi kpi-live">
       <span class="mt-kpi-val live">{{ team.onlineReports }}</span>
       <span class="mt-kpi-lbl">Live Now</span>
     </div>
@@ -61,7 +70,10 @@
         <ng-container *ngIf="node.directCount > 0">{{ isExpanded(node.id) ? '▾' : '▸' }}</ng-container>
       </span>
 
-      <span class="mt-status-dot" [class.online]="node.online" aria-hidden="true"></span>
+      <div class="mt-avatar" [style.background]="getAvatarColor(node.username)" aria-hidden="true">
+        {{ getInitials(node.username) }}
+        <span class="mt-status-dot" [class.online]="node.online"></span>
+      </div>
 
       <div class="mt-node-info">
         <div class="mt-node-name-line">
@@ -70,17 +82,25 @@
             ({{ node.directCount }})
           </span>
         </div>
-        <div class="mt-node-sub">
-          <span class="mt-role-text" *ngIf="node.roles">{{ node.roles }}</span>
+        <div class="mt-node-role" *ngIf="node.roles">{{ node.roles }}</div>
+        <div class="mt-last-seen-line" *ngIf="node.online">
+          <span class="mt-active-now">● Active now</span>
+        </div>
+        <div class="mt-last-seen-line" *ngIf="!node.online && node.lastSeenAt">
+          <span>🕒 Last live: {{ node.lastSeenAt | localDateTime:'dd MMM, hh:mm a' }}</span>
+        </div>
+        <div class="mt-last-seen-line muted" *ngIf="!node.online && !node.lastSeenAt">
+          <span>Not seen yet</span>
         </div>
       </div>
 
       <span
         class="mt-presence-pill"
         [class.live]="node.online"
-        [title]="node.online ? 'Currently online' : (node.lastSeenAt ? ('Last seen: ' + (node.lastSeenAt | localDateTime:'dd MMM yyyy, hh:mm:ss a')) : 'Never connected')"
+        [class.has-time]="!node.online && !!node.lastSeenAt"
+        [title]="node.online ? 'Currently online' : (node.lastSeenAt ? ('Last live: ' + (node.lastSeenAt | localDateTime:'dd MMM yyyy, hh:mm:ss a')) : 'User has not connected since presence tracking was enabled')"
       >
-        {{ formatLastSeen(node) }}
+        {{ formatLastSeenBadge(node) }}
       </span>
     </div>
 

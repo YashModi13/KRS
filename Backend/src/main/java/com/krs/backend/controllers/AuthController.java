@@ -16,6 +16,8 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -117,6 +119,10 @@ public class AuthController {
     }
 
     private Map<String, Object> buildJwtResponse(User user, String username, String role) {
+        if (user != null) {
+            user.setLastSeenAt(LocalDateTime.now(ZoneId.systemDefault()));
+            userRepository.save(user);
+        }
         String passwordHash = user != null ? user.getPassword() : "";
         String jwt = jwtUtils.generateJwtToken(username, role, passwordHash);
         String theme = user != null && user.getTheme() != null
