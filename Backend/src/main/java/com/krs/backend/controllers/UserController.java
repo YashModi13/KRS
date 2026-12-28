@@ -6,6 +6,7 @@ import com.krs.backend.models.ThemeMode;
 import com.krs.backend.models.User;
 import com.krs.backend.repositories.RoleRepository;
 import com.krs.backend.repositories.UserRepository;
+import com.krs.backend.services.AuditSnapshotService;
 import com.krs.backend.services.NotificationService;
 import com.krs.backend.websocket.RealtimeEventInterceptor;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,6 +45,7 @@ public class UserController {
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final NotificationService notificationService;
+    private final AuditSnapshotService auditSnapshotService;
 
     @Value("${app.messages.auth.user-email-required-for-2fa:A valid email address is required to enable 2FA.}")
     private String emailRequiredFor2faMsg;
@@ -67,12 +69,14 @@ public class UserController {
             UserRepository userRepository,
             RoleRepository roleRepository,
             PasswordEncoder passwordEncoder,
-            NotificationService notificationService
+            NotificationService notificationService,
+            AuditSnapshotService auditSnapshotService
     ) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
         this.notificationService = notificationService;
+        this.auditSnapshotService = auditSnapshotService;
     }
 
     @GetMapping
@@ -283,14 +287,25 @@ public class UserController {
         String roleText = formatRoleNames(created.getRoles());
         if (created.getReportedToUserId() != null) {
             userRepository.findById(created.getReportedToUserId()).ifPresent(manager -> {
+                List<AuditSnapshotService.AuditFieldChange> createdFields = List.of(
+                        new AuditSnapshotService.AuditFieldChange("username", "Username", null, created.getUsername()),
+                        new AuditSnapshotService.AuditFieldChange("email", "Email", null, created.getEmail() != null ? created.getEmail() : "—"),
+                        new AuditSnapshotService.AuditFieldChange("roles", "Roles", null, roleText),
+                        new AuditSnapshotService.AuditFieldChange("reportedToUserId", "Reports To", null, manager.getUsername()),
+                        new AuditSnapshotService.AuditFieldChange("twoFactorEnabled", "2FA Enabled", null, String.valueOf(Boolean.TRUE.equals(created.getTwoFactorEnabled())))
+                );
+                String metaJson = auditSnapshotService.buildCustomMetadataJson(
+                        "CREATE", "User Management", created.getUsername(), createdFields
+                );
                 Notification mgrNotif = Notification.builder()
                         .title("New Team Member Assigned")
                         .message(created.getUsername() + " (" + roleText + ") has been added and assigned to report to you by " + actorName + ".")
                         .type("GENERAL")
                         .priority("NORMAL")
-                        .targetRoute("/admin/users")
+                        .targetRoute("/admin/users?editId=" + created.getId())
                         .entityType("USER")
                         .entityId(String.valueOf(created.getId()))
+                        .metadataJson(metaJson)
                         .createdBy(actorName)
                         .build();
                 notificationService.notifyUsers(mgrNotif, List.of(manager), actorName);
@@ -316,13 +331,19 @@ public class UserController {
         String newMgrName = newManager != null ? newManager.getUsername() : "None (Top Level)";
 
         List<String> userChanges = new ArrayList<>();
+        List<AuditSnapshotService.AuditFieldChange> diffFields = new ArrayList<>();
         if (roleChanged) {
             userChanges.add("Role changed from " + oldRoleNames + " to " + newRoleNames);
+            diffFields.add(new AuditSnapshotService.AuditFieldChange("roles", "Roles", oldRoleNames, newRoleNames));
         }
         if (reportedToChanged) {
             userChanges.add("Reporting manager changed from " + oldMgrName + " to " + newMgrName);
+            diffFields.add(new AuditSnapshotService.AuditFieldChange("reportedToUserId", "Reports To", oldMgrName, newMgrName));
         }
         String summary = String.join("; ", userChanges);
+        String metaJson = auditSnapshotService.buildCustomMetadataJson(
+                "UPDATE", "User Management", updated.getUsername(), diffFields
+        );
 
         // 1. Notify affected user
         Notification userNotif = Notification.builder()
@@ -330,9 +351,10 @@ public class UserController {
                 .message(summary + " (updated by " + actorName + ").")
                 .type("GENERAL")
                 .priority("HIGH")
-                .targetRoute(null)
+                .targetRoute("/admin/users?editId=" + updated.getId())
                 .entityType("USER")
                 .entityId(String.valueOf(updated.getId()))
+                .metadataJson(metaJson)
                 .createdBy(actorName)
                 .build();
         notificationService.notifyUsers(userNotif, List.of(updated), actorName);
@@ -344,9 +366,10 @@ public class UserController {
                     .message(updated.getUsername() + " (" + newRoleNames + ") — " + summary + " (by " + actorName + ").")
                     .type("GENERAL")
                     .priority("NORMAL")
-                    .targetRoute("/admin/users")
+                    .targetRoute("/admin/users?editId=" + updated.getId())
                     .entityType("USER")
                     .entityId(String.valueOf(updated.getId()))
+                    .metadataJson(metaJson)
                     .createdBy(actorName)
                     .build();
             notificationService.notifyUsers(newMgrNotif, List.of(newManager), actorName);
@@ -360,9 +383,10 @@ public class UserController {
                     .message(updated.getUsername() + " has been moved from your reporting team to " + newMgrName + " by " + actorName + ".")
                     .type("GENERAL")
                     .priority("NORMAL")
-                    .targetRoute("/admin/users")
+                    .targetRoute("/admin/users?editId=" + updated.getId())
                     .entityType("USER")
                     .entityId(String.valueOf(updated.getId()))
+                    .metadataJson(metaJson)
                     .createdBy(actorName)
                     .build();
             notificationService.notifyUsers(oldMgrNotif, List.of(oldManager), actorName);

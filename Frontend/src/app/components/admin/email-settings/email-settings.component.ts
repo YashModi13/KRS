@@ -15,12 +15,13 @@ import { PermissionService } from '../../../services/permission.service';
 import { ToastService } from '../../../services/toast.service';
 import { ConfirmDialogService } from '../../../services/confirm-dialog.service';
 import { LocalDateTimePipe } from '../../../pipes/local-date-time.pipe';
+import { SandboxedEmailHtmlDirective } from '../../../directives/sandboxed-email-html.directive';
 import { Constants } from '../../../utils/constant';
 
 @Component({
   selector: 'app-email-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, LocalDateTimePipe],
+  imports: [CommonModule, FormsModule, LocalDateTimePipe, SandboxedEmailHtmlDirective],
   templateUrl: './email-settings.component.html',
   styleUrl: './email-settings.component.css'
 })

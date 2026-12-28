@@ -44,9 +44,9 @@ public class ActivityHierarchyNotificationService {
             new ModuleMeta("/api/users", "User Management", "/admin/users", "GENERAL"),
             new ModuleMeta("/api/roles", "Role Management", "/admin/roles", "GENERAL"),
             new ModuleMeta("/api/permissions", "Permissions", "/admin/roles", "GENERAL"),
-            new ModuleMeta("/api/department-masters", "Department Master", "/admin/master-data", "GENERAL"),
-            new ModuleMeta("/api/ref-person-masters", "Ref Person Master", "/admin/master-data", "GENERAL"),
-            new ModuleMeta("/api/related-to-masters", "Related To Master", "/admin/master-data", "GENERAL"),
+            new ModuleMeta("/api/department-masters", "Department Master", "/admin/master-data?tab=department", "GENERAL"),
+            new ModuleMeta("/api/ref-person-masters", "Ref Person Master", "/admin/master-data?tab=ref_person", "GENERAL"),
+            new ModuleMeta("/api/related-to-masters", "Related To Master", "/admin/master-data?tab=related_to", "GENERAL"),
             new ModuleMeta("/api/settings", "System Settings", "/settings", "GENERAL"),
             new ModuleMeta("/api/tenders", "Projects", "/projects", "GENERAL")
     );
@@ -69,7 +69,12 @@ public class ActivityHierarchyNotificationService {
         this.notificationService = notificationService;
     }
 
-    public void notifyManagersAsync(String actorUsername, String method, String path) {
+    public void notifyManagersAsync(
+            String actorUsername,
+            String method,
+            String path,
+            AuditSnapshotService.AuditChangePayload auditPayload
+    ) {
         if (!hierarchyEnabled || actorUsername == null || actorUsername.isBlank() || "System".equalsIgnoreCase(actorUsername)) {
             return;
         }
@@ -77,10 +82,25 @@ public class ActivityHierarchyNotificationService {
         if (module == null) {
             return;
         }
-        virtualExecutor.execute(() -> dispatchToManagers(actorUsername, method, path, module));
+        virtualExecutor.execute(() -> dispatchToManagers(actorUsername, method, path, module, auditPayload));
     }
 
-    private void dispatchToManagers(String actorUsername, String method, String path, ModuleMeta module) {
+    public String resolveModuleLabel(String path) {
+        ModuleMeta module = resolveModule(path);
+        if (module == null) {
+            return null;
+        }
+        String sub = resolveSubSectionLabel(path, module.prefix());
+        return sub != null ? sub : module.label();
+    }
+
+    private void dispatchToManagers(
+            String actorUsername,
+            String method,
+            String path,
+            ModuleMeta module,
+            AuditSnapshotService.AuditChangePayload auditPayload
+    ) {
         try {
             User actor = userRepository.findUserByUsername(actorUsername);
             if (actor == null || actor.getReportedToUserId() == null) {
@@ -92,9 +112,12 @@ public class ActivityHierarchyNotificationService {
             }
 
             String actionVerb = resolveActionVerb(method, path);
-            String entityId = extractEntityId(path);
-            String title = module.label() + " " + actionVerb + " by " + actor.getUsername();
-            String message = buildMessage(actor.getUsername(), actionVerb, module.label(), path, entityId);
+            String primaryId = resolveEffectiveTargetId(path, module, auditPayload);
+            String subSection = resolveSubSectionLabel(path, module.prefix());
+            String targetRoute = buildDeepLinkRoute(method, path, module, primaryId);
+            String title = buildTitle(module.label(), subSection, actionVerb, actor.getUsername());
+            String baseMessage = buildMessage(actor.getUsername(), actionVerb, module.label(), subSection, primaryId);
+            String message = appendSummary(baseMessage, auditPayload);
             String priority = resolvePriority(method, path);
 
             Notification notification = Notification.builder()
@@ -102,9 +125,10 @@ public class ActivityHierarchyNotificationService {
                     .message(message)
                     .type(module.notifType())
                     .priority(priority)
-                    .targetRoute(module.route())
+                    .targetRoute(targetRoute)
                     .entityType(module.label().toUpperCase(Locale.ENGLISH).replace(' ', '_'))
-                    .entityId(entityId)
+                    .entityId(primaryId)
+                    .metadataJson(auditPayload != null ? auditPayload.metadataJson() : null)
                     .createdBy(actor.getUsername())
                     .build();
 
@@ -113,6 +137,13 @@ public class ActivityHierarchyNotificationService {
             logger.warn("Failed to send hierarchy notification for [actor={}, {} {}]: {}",
                     actorUsername, method, path, ex.getMessage());
         }
+    }
+
+    private String appendSummary(String baseMessage, AuditSnapshotService.AuditChangePayload auditPayload) {
+        if (auditPayload == null || auditPayload.summaryText() == null || auditPayload.summaryText().isBlank()) {
+            return baseMessage;
+        }
+        return baseMessage + " " + auditPayload.summaryText();
     }
 
     private List<User> collectReportingManagers(User actor) {
@@ -153,6 +184,60 @@ public class ActivityHierarchyNotificationService {
         return null;
     }
 
+    private String resolveSubSectionLabel(String path, String prefix) {
+        if (path == null || !"/api/projects".equals(prefix)) {
+            return null;
+        }
+        String lower = path.toLowerCase(Locale.ENGLISH);
+        if (lower.contains("/locations")) return "Location Sub-Site";
+        if (lower.contains("/documents")) return "Document";
+        if (lower.contains("/approvals")) return "Approval";
+        if (lower.contains("/ra-bills")) return "RA Bill";
+        if (lower.contains("/completion")) return "Completion";
+        if (lower.contains("/rollback")) return "Rollback";
+        return null;
+    }
+
+    private String buildDeepLinkRoute(String method, String path, ModuleMeta module, String primaryId) {
+        String lowerPath = path != null ? path.toLowerCase(Locale.ENGLISH) : "";
+        if (lowerPath.endsWith("/award")) {
+            return primaryId != null ? "/projects?openId=" + primaryId : "/projects";
+        }
+        if (lowerPath.endsWith("/rollback")) {
+            return primaryId != null ? "/new-tenders?editId=" + primaryId : "/new-tenders";
+        }
+        boolean isRootDelete = "DELETE".equalsIgnoreCase(method) && isDirectItemPath(path, module.prefix());
+        if (primaryId == null || isRootDelete) {
+            return module.route();
+        }
+        return switch (module.prefix()) {
+            case "/api/projects", "/api/tenders" -> buildProjectDeepLink(path, primaryId);
+            case "/api/new-tenders" -> "/new-tenders?editId=" + primaryId;
+            case "/api/ra-bills" -> "/ra-bills?billId=" + primaryId;
+            case "/api/users" -> "/admin/users?editId=" + primaryId;
+            case "/api/roles" -> "/admin/roles?editId=" + primaryId;
+            default -> module.route();
+        };
+    }
+
+    private String buildProjectDeepLink(String path, String projectId) {
+        String lower = path.toLowerCase(Locale.ENGLISH);
+        String base = "/projects?openId=" + projectId;
+        if (lower.contains("/locations")) return base + "&tab=locations";
+        if (lower.contains("/documents")) return base + "&tab=documents";
+        if (lower.contains("/approvals")) return base + "&tab=approvals";
+        if (lower.contains("/ra-bills")) return base + "&tab=rabills";
+        return base;
+    }
+
+    private boolean isDirectItemPath(String path, String prefix) {
+        if (path == null || !path.startsWith(prefix)) {
+            return false;
+        }
+        String remainder = path.substring(prefix.length());
+        return remainder.matches("^/\\d+/?$");
+    }
+
     private String resolveActionVerb(String method, String path) {
         String lowerPath = path.toLowerCase(Locale.ENGLISH);
         if (lowerPath.endsWith("/award")) return "Awarded";
@@ -180,21 +265,44 @@ public class ActivityHierarchyNotificationService {
         return "NORMAL";
     }
 
-    private String buildMessage(String actorName, String actionVerb, String moduleLabel, String path, String entityId) {
-        String ref = entityId != null ? " (Ref #" + entityId + ")" : "";
-        return actorName + " performed \"" + actionVerb + "\" in " + moduleLabel + ref + " [" + path + "].";
+    private String buildTitle(String moduleLabel, String subSection, String actionVerb, String actorName) {
+        if (subSection != null) {
+            return subSection + " " + actionVerb + " by " + actorName;
+        }
+        return moduleLabel + " " + actionVerb + " by " + actorName;
     }
 
-    private String extractEntityId(String path) {
+    private String resolveEffectiveTargetId(String path, ModuleMeta module, AuditSnapshotService.AuditChangePayload auditPayload) {
+        String lower = path != null ? path.toLowerCase(Locale.ENGLISH) : "";
+        if (lower.endsWith("/award") || lower.endsWith("/rollback")) {
+            return (auditPayload != null && auditPayload.createdId() != null) ? auditPayload.createdId() : null;
+        }
+        String primaryId = extractPrimaryEntityId(path, module.prefix());
+        if (primaryId == null && auditPayload != null && auditPayload.createdId() != null) {
+            return auditPayload.createdId();
+        }
+        return primaryId;
+    }
+
+    private String buildMessage(String actorName, String actionVerb, String moduleLabel, String subSection, String entityId) {
+        String ref = entityId != null ? " #" + entityId : "";
+        if ("Completion Updated".equals(actionVerb)) {
+            String target = subSection != null ? (subSection + " in Project" + ref) : (moduleLabel + ref);
+            return actorName + " updated completion of " + target + ".";
+        }
+        if (subSection != null) {
+            return actorName + " " + actionVerb.toLowerCase(Locale.ENGLISH) + " " + subSection + " in Project" + ref + ".";
+        }
+        return actorName + " " + actionVerb.toLowerCase(Locale.ENGLISH) + " " + moduleLabel + ref + ".";
+    }
+
+    private String extractPrimaryEntityId(String path, String prefix) {
         if (path == null) {
             return null;
         }
-        Matcher matcher = NUMERIC_ID_PATTERN.matcher(path);
-        String last = null;
-        while (matcher.find()) {
-            last = matcher.group(1);
-        }
-        return last;
+        String scope = path.startsWith(prefix) ? path.substring(prefix.length()) : path;
+        Matcher matcher = NUMERIC_ID_PATTERN.matcher(scope);
+        return matcher.find() ? matcher.group(1) : null;
     }
 
     @PreDestroy

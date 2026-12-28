@@ -9,7 +9,7 @@ import { debounceTime } from 'rxjs/operators';
 import { Constants } from '../../../utils/constant';
 import { AuthService } from '../../../services/auth.service';
 import { PermissionService, UserMatrixRow } from '../../../services/permission.service';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ToastService } from '../../../services/toast.service';
 
 interface UserMatrixPageGroup {
@@ -28,6 +28,9 @@ interface UserMatrixPageGroup {
 })
 export class UserManagementComponent implements OnInit, OnDestroy {
   private readonly realtimeService = inject(RealtimeService);
+  private readonly route = inject(ActivatedRoute);
+  private queryParamSub?: Subscription;
+  private pendingEditUserId: number | null = null;
   private wsSub?: Subscription;
   users: User[] = [];
   totalUsers: number = 0;
@@ -109,6 +112,15 @@ export class UserManagementComponent implements OnInit, OnDestroy {
     this.loadRoles();
     this.loadManagers();
 
+    this.queryParamSub = this.route.queryParams.subscribe(params => {
+      const editId = Number(params['editId']);
+      if (editId > 0) {
+        this.pendingEditUserId = editId;
+        this.tryOpenPendingEditUser();
+        this.router.navigate([], { queryParams: { editId: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      }
+    });
+
     const T = Constants.WEBSOCKET.TOPICS;
     this.wsSub = this.realtimeService.onTopicsSilent(
       [T.USERS, T.ROLES, T.PERMISSIONS],
@@ -123,6 +135,33 @@ export class UserManagementComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.wsSub?.unsubscribe();
+    this.queryParamSub?.unsubscribe();
+  }
+
+  private tryOpenPendingEditUser(): void {
+    if (!this.pendingEditUserId) {
+      return;
+    }
+    if (!this.permissionService.can(Constants.PAGE_KEYS.USER_MANAGEMENT, Constants.ACTION_KEYS.EDIT)) {
+      this.pendingEditUserId = null;
+      return;
+    }
+    const targetId = this.pendingEditUserId;
+    const found = this.users.find(u => u.id === targetId);
+    if (found) {
+      this.pendingEditUserId = null;
+      this.editUser(found);
+      return;
+    }
+    this.userService.getUsers(100, 0).subscribe({
+      next: res => {
+        const match = (res.data || []).find(u => u.id === targetId);
+        if (match && this.pendingEditUserId === targetId) {
+          this.pendingEditUserId = null;
+          this.editUser(match);
+        }
+      }
+    });
   }
 
   onFilterChange() {

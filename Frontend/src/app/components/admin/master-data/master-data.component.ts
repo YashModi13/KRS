@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { RealtimeService } from '../../../services/realtime.service';
+import { ActivatedRoute } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MasterDataService, DepartmentMaster, RefPersonMaster, RelatedToMaster } from '../../../services/master-data.service';
@@ -19,6 +20,8 @@ type MasterTab = 'department' | 'ref_person' | 'related_to';
 })
 export class MasterDataComponent implements OnInit, OnDestroy {
   private readonly realtimeService = inject(RealtimeService);
+  private readonly route = inject(ActivatedRoute);
+  private queryParamSub?: Subscription;
   private wsSub?: Subscription;
   activeTab: MasterTab = Constants.MASTER_DATA.TABS.DEPARTMENT as MasterTab;
   pageSizeOptions = Constants.PAGINATION.OPTIONS;
@@ -54,7 +57,14 @@ export class MasterDataComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.loadData();
+    this.queryParamSub = this.route.queryParams.subscribe(params => {
+      const tab = String(params['tab'] || '').toLowerCase();
+      if (tab === 'department' || tab === 'ref_person' || tab === 'related_to') {
+        this.activeTab = tab;
+        this.page = 0;
+      }
+      this.loadData();
+    });
 
     const T = Constants.WEBSOCKET.TOPICS;
     this.wsSub = this.realtimeService.onTopicsSilent([T.MASTER_DATA], () => {
@@ -64,6 +74,7 @@ export class MasterDataComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.wsSub?.unsubscribe();
+    this.queryParamSub?.unsubscribe();
   }
 
   setTab(tab: MasterTab): void {

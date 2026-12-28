@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { RealtimeService } from '../../services/realtime.service';
+import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject } from 'rxjs';
@@ -22,7 +23,10 @@ import { RaBillChecklistModalComponent } from '../shared/ra-bill-checklist-modal
 })
 export class RaBillsComponent implements OnInit, OnDestroy {
   private readonly raBillService = inject(RaBillService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly realtimeService = inject(RealtimeService);
+  private queryParamSub?: Subscription;
   private wsSub?: Subscription;
   private readonly projectService = inject(ProjectService);
   private readonly toastService = inject(ToastService);
@@ -95,6 +99,26 @@ export class RaBillsComponent implements OnInit, OnDestroy {
     this.loadActiveProjects();
     this.loadProjects();
 
+    this.queryParamSub = this.route.queryParams.subscribe(params => {
+      const billId = Number(params['billId']);
+      const projectId = Number(params['projectId']);
+      if (billId > 0) {
+        this.raBillService.getById(billId).subscribe({
+          next: bill => {
+            if (bill) {
+              this.switchViewMode('bills');
+              this.openBillModal(bill, this.permissionService.can(this.PAGE_KEY, this.ACTION.EDIT) ? 'edit' : 'view');
+            }
+          }
+        });
+        this.router.navigate([], { queryParams: { billId: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      } else if (projectId > 0) {
+        this.selectedProjectId = projectId;
+        this.switchViewMode('bills');
+        this.router.navigate([], { queryParams: { projectId: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      }
+    });
+
     const T = Constants.WEBSOCKET.TOPICS;
     this.wsSub = this.realtimeService.onTopicsSilent(
       [T.RA_BILLS, T.PROJECTS, T.APPROVALS, T.SETTINGS],
@@ -116,6 +140,7 @@ export class RaBillsComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.wsSub?.unsubscribe();
+    this.queryParamSub?.unsubscribe();
   }
 
   switchViewMode(mode: 'projects' | 'bills'): void {

@@ -225,7 +225,7 @@
         </div>
         <div class="preview-subject" *ngIf="previewSubject">Subject: <strong>{{ previewSubject }}</strong></div>
         <div class="iframe-stage" [class.mobile]="previewViewport === 'mobile'">
-          <iframe title="Email template live preview" class="email-preview-iframe" sandbox="" [attr.srcdoc]="previewSrcDoc"></iframe>
+          <iframe title="Email template live preview" class="email-preview-iframe" sandbox="" [appSandboxedEmailHtml]="previewSrcDoc"></iframe>
         </div>
       </div>
     </div>
@@ -317,7 +317,7 @@
     </div>
     <div class="modal-body-scroll">
       <div class="iframe-stage" [class.mobile]="previewViewport === 'mobile'">
-        <iframe title="Email template preview modal" class="email-preview-iframe tall" sandbox="" [attr.srcdoc]="previewSrcDoc"></iframe>
+        <iframe title="Email template preview modal" class="email-preview-iframe tall" sandbox="" [appSandboxedEmailHtml]="previewSrcDoc"></iframe>
       </div>
     </div>
   </div>
@@ -351,7 +351,7 @@
         <div class="mail-meta-full"><span class="mail-meta-lbl">Provider Message ID / Error</span><div class="mail-meta-mono">{{ selectedLogModal.errorMessage || selectedLogModal.providerMessageId || 'OK' }}</div></div>
       </div>
       <div *ngIf="selectedLogModal.bodyHtml" class="iframe-stage" [class.mobile]="logPreviewViewport === 'mobile'">
-        <iframe title="Full dispatched email preview" class="email-preview-iframe tall" sandbox="" [attr.srcdoc]="selectedLogModal.bodyHtml"></iframe>
+        <iframe title="Full dispatched email preview" class="email-preview-iframe tall" sandbox="" [appSandboxedEmailHtml]="selectedLogModal.bodyHtml"></iframe>
       </div>
       <div *ngIf="!selectedLogModal.bodyHtml" class="mail-empty-body">
         ℹ️ Full HTML body was not archived for this older email record. All newly dispatched emails automatically store and display their complete HTML content here.

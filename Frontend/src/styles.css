@@ -1598,5 +1598,101 @@ tr:hover { background: #f8fafc; }
   }
 }
 
+/* Inline Dynamic Audit Diff inside Notification Drawer */
+.notif-diff-box {
+  margin: 8px 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.notif-diff-hdr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.notif-diff-act {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.notif-diff-act.act-create { background: rgba(16, 185, 129, 0.16); color: #15803d; /* NOSONAR */ }
+.notif-diff-act.act-update { background: rgba(37, 99, 235, 0.14); color: #1d4ed8; /* NOSONAR */ }
+.notif-diff-act.act-delete { background: rgba(239, 68, 68, 0.16); color: #b91c1c; /* NOSONAR */ }
+
+[data-theme="dark"] .notif-diff-act.act-create { color: #6ee7b7; /* NOSONAR */ }
+[data-theme="dark"] .notif-diff-act.act-update { color: #93c5fd; /* NOSONAR */ }
+[data-theme="dark"] .notif-diff-act.act-delete { color: #fca5a5; /* NOSONAR */ }
+
+.notif-diff-rec {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  word-break: break-word;
+}
+
+.notif-diff-list {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.notif-diff-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--border);
+  font-size: 11.2px;
+}
+
+.notif-diff-row:last-child {
+  border-bottom: none;
+}
+
+.notif-diff-key {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.notif-diff-val {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  word-break: break-word;
+}
+
+.notif-val-old {
+  color: #b91c1c;
+  text-decoration: line-through;
+}
+
+.notif-val-arrow {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.notif-val-new {
+  color: #15803d;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .notif-val-old { color: #fca5a5; /* NOSONAR */ }
+[data-theme="dark"] .notif-val-new { color: #6ee7b7; /* NOSONAR */ }
+
 
 

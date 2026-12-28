@@ -13,19 +13,29 @@ import { RealtimeService, RealtimeNotificationPayload, WsConnectionState } from 
 import { AppSettingsService } from './services/app-settings.service';
 import { NotificationSoundService } from './services/notification-sound.service';
 import { LocalDateTimePipe } from './pipes/local-date-time.pipe';
+import { NotificationContextBannerComponent } from './components/shared/notification-context-banner/notification-context-banner.component';
+import { NotificationFocusService } from './services/notification-focus.service';
 import { parseServerTimestamp } from './utils/date-time.util';
+import {
+  formatNotificationMessage,
+  parseAuditMetadata,
+  resolveNotificationTarget,
+  AuditMetadata,
+  NotificationTarget
+} from './utils/notification-route.util';
 import { Constants } from './utils/constant';
 import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, CommonModule, LocalDateTimePipe],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, CommonModule, LocalDateTimePipe, NotificationContextBannerComponent],
   templateUrl: './app.component.html'
 })
 export class AppComponent implements OnInit {
   authService = inject(AuthService);
   notificationService = inject(NotificationService);
+  notificationFocusService = inject(NotificationFocusService);
   toastService = inject(ToastService);
   themeService = inject(ThemeService);
   loadingService = inject(LoadingService);
@@ -49,7 +59,13 @@ export class AppComponent implements OnInit {
     type: string;
     priority: string;
     targetRoute?: string | null;
+    entityType?: string | null;
+    entityId?: string | null;
+    metadataJson?: string | null;
+    actionLabel?: string | null;
+    resolvedUrl?: string | null;
     createdBy?: string | null;
+    createdAt?: string | null;
     durationMs: number;
     remainingMs: number;
     paused: boolean;
@@ -168,6 +184,7 @@ export class AppComponent implements OnInit {
       this.notifications = [];
       this.unreadCount = 0;
       this.clearRealtimeSubscriptions();
+      this.notificationFocusService.clear();
       this.realtimeService.disconnect();
       this.permissionService.clearPermissions();
       this.themeService.resetToDefaultTheme();
@@ -227,15 +244,22 @@ export class AppComponent implements OnInit {
 
     const durationMs = Constants.NOTIFICATION_POPUP.DURATION_MS;
     const uid = `${payload.id ?? 'n'}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const resolved = resolveNotificationTarget(payload, this.permissionService);
     const popup = {
       uid,
       id: payload.id,
       title: payload.title?.trim() || 'New Notification',
-      message: payload.message,
+      message: formatNotificationMessage(payload.message),
       type: (payload.type || 'GENERAL').toUpperCase(),
       priority: (payload.priority || 'NORMAL').toUpperCase(),
       targetRoute: payload.targetRoute ?? null,
+      entityType: payload.entityType ?? null,
+      entityId: payload.entityId ?? null,
+      metadataJson: payload.metadataJson ?? null,
+      actionLabel: resolved?.label ?? null,
+      resolvedUrl: resolved?.url ?? null,
       createdBy: payload.createdBy ?? null,
+      createdAt: payload.createdAt ?? null,
       durationMs,
       remainingMs: durationMs,
       paused: false,
@@ -290,7 +314,21 @@ export class AppComponent implements OnInit {
     this.livePopups = this.livePopups.filter(p => p.uid !== uid);
   }
 
-  openLivePopup(popup: { uid: string; id?: number; targetRoute?: string | null }): void {
+  openLivePopup(popup: {
+    uid: string;
+    id?: number;
+    title?: string;
+    priority?: string;
+    createdBy?: string | null;
+    createdAt?: string | null;
+    metadataJson?: string | null;
+    resolvedUrl?: string | null;
+    targetRoute?: string | null;
+    entityType?: string | null;
+    entityId?: string | null;
+    message?: string;
+    type?: string;
+  }): void {
     if (popup.id) {
       this.notificationService.markAsRead(popup.id).subscribe();
       const match = this.notifications.find(n => n.id === popup.id);
@@ -300,11 +338,25 @@ export class AppComponent implements OnInit {
       }
     }
     this.dismissLivePopup(popup.uid);
-    if (popup.targetRoute) {
-      this.router.navigateByUrl(popup.targetRoute);
+    const targetUrl = popup.resolvedUrl || resolveNotificationTarget(popup, this.permissionService)?.url;
+    if (targetUrl) {
+      this.notificationFocusService.setFocused(popup, targetUrl);
+      this.router.navigateByUrl(targetUrl);
     } else {
       this.isNotifOpen = true;
     }
+  }
+
+  getNotificationTarget(notif: Notification): NotificationTarget | null {
+    return resolveNotificationTarget(notif, this.permissionService);
+  }
+
+  getNotificationAudit(notif: Notification): AuditMetadata | null {
+    return parseAuditMetadata(notif.metadataJson);
+  }
+
+  displayNotificationMessage(message: string | null | undefined): string {
+    return formatNotificationMessage(message);
   }
 
   getPopupIcon(type: string): string {
@@ -419,9 +471,11 @@ export class AppComponent implements OnInit {
       this.unreadCount = Math.max(0, this.unreadCount - 1);
       this.notificationService.markAsRead(notif.id).subscribe();
     }
-    if (notif.targetRoute) {
+    const target = resolveNotificationTarget(notif, this.permissionService);
+    if (target) {
       this.isNotifOpen = false;
-      this.router.navigateByUrl(notif.targetRoute);
+      this.notificationFocusService.setFocused(notif, target.url);
+      this.router.navigateByUrl(target.url);
     }
   }
 

@@ -17,7 +17,7 @@ import { NewTenderService } from '../../services/new-tender.service';
 import { IndianNumberDirective } from '../../directives/indian-number.directive';
 import { LocalDateTimePipe } from '../../pipes/local-date-time.pipe';
 import { RealtimeService } from '../../services/realtime.service';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 
 export type { TimeLimitUnit };
 export type TimeLimitItem = ProjectTimeLimitItem;
@@ -31,7 +31,9 @@ export type TimeLimitItem = ProjectTimeLimitItem;
 })
 export class ProjectsComponent implements OnInit, OnDestroy {
   readonly projectService = inject(ProjectService);
+  private readonly route = inject(ActivatedRoute);
   private readonly realtimeService = inject(RealtimeService);
+  private queryParamSub?: Subscription;
   private wsSub?: Subscription;
   readonly raBillService = inject(RaBillService);
   readonly masterDataService = inject(MasterDataService);
@@ -414,6 +416,30 @@ export class ProjectsComponent implements OnInit, OnDestroy {
     this.loadProjects();
     this.loadMasterData();
 
+    this.queryParamSub = this.route.queryParams.subscribe(params => {
+      const openId = Number(params['openId']);
+      const editId = Number(params['editId']);
+      const tabParam = String(params['tab'] || '').toLowerCase();
+      const validTabs = ['overview', 'locations', 'rabills', 'approvals', 'milestones', 'team', 'documents'];
+      const targetTab = validTabs.includes(tabParam)
+        ? (tabParam as 'overview' | 'locations' | 'rabills' | 'approvals' | 'milestones' | 'team' | 'documents')
+        : 'overview';
+
+      if (openId > 0) {
+        this.viewDetails(openId, targetTab);
+        this.router.navigate([], { queryParams: { openId: null, tab: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      } else if (editId > 0) {
+        this.projectService.getProjectById(editId).subscribe({
+          next: fullProject => {
+            if (fullProject) {
+              this.editProject(fullProject, new Event('click'));
+            }
+          }
+        });
+        this.router.navigate([], { queryParams: { editId: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      }
+    });
+
     const T = Constants.WEBSOCKET.TOPICS;
     this.wsSub = this.realtimeService.onTopicsSilent(
       [T.PROJECTS, T.NEW_TENDERS, T.RA_BILLS, T.DEPOSITS, T.APPROVALS, T.MASTER_DATA],
@@ -440,6 +466,7 @@ export class ProjectsComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.wsSub?.unsubscribe();
+    this.queryParamSub?.unsubscribe();
   }
 
   onSearchInput() {
@@ -783,12 +810,12 @@ export class ProjectsComponent implements OnInit, OnDestroy {
     }
   }
 
-  viewDetails(id: number) {
+  viewDetails(id: number, initialTab: 'overview' | 'locations' | 'rabills' | 'approvals' | 'milestones' | 'team' | 'documents' = 'overview') {
     this.isLoading = true;
     this.projectService.getProjectById(id).subscribe({
       next: (data) => {
         this.selectedProject = data;
-        this.activeTab = 'overview';
+        this.activeTab = initialTab;
         this.mode = 'detail';
         this.isLoading = false;
         this.loadProjectDocuments(id);

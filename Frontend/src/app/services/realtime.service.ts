@@ -13,6 +13,9 @@ export interface RealtimeNotificationPayload {
   type?: string;
   priority?: string;
   targetRoute?: string | null;
+  entityType?: string | null;
+  entityId?: string | null;
+  metadataJson?: string | null;
   createdBy?: string | null;
   createdAt?: string | null;
 }

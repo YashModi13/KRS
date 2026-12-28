@@ -13,6 +13,8 @@ export interface Notification {
   targetRoute?: string | null;
   entityType?: string | null;
   entityId?: string | null;
+  metadataJson?: string | null;
+  createdBy?: string | null;
   isRead: boolean;
   read?: boolean;
   createdAt: string;

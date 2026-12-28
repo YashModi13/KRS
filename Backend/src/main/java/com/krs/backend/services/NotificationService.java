@@ -46,6 +46,8 @@ public class NotificationService {
         private String targetRoute;
         private String entityType;
         private String entityId;
+        private String metadataJson;
+        private String createdBy;
 
         @JsonProperty("isRead")
         private boolean isRead;
@@ -171,6 +173,9 @@ public class NotificationService {
             preview.put("type", saved.getType());
             preview.put("priority", saved.getPriority() != null ? saved.getPriority() : "NORMAL");
             preview.put("targetRoute", saved.getTargetRoute());
+            preview.put("entityType", saved.getEntityType());
+            preview.put("entityId", saved.getEntityId());
+            preview.put("metadataJson", saved.getMetadataJson());
             preview.put("createdBy", saved.getCreatedBy());
             preview.put("createdAt", saved.getCreatedAt() != null ? saved.getCreatedAt().toString() : null);
             realtimeEventService.sendTopicsToUsers(
@@ -221,6 +226,8 @@ public class NotificationService {
         dto.setTargetRoute(n.getTargetRoute());
         dto.setEntityType(n.getEntityType());
         dto.setEntityId(n.getEntityId());
+        dto.setMetadataJson(n.getMetadataJson());
+        dto.setCreatedBy(n.getCreatedBy());
         dto.setRead(Boolean.TRUE.equals(mapping.getIsRead()));
         dto.setCreatedAt(mapping.getCreatedDate() != null ? mapping.getCreatedDate() : n.getCreatedAt());
         dto.setReadDate(mapping.getReadDate());

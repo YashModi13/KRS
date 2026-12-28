@@ -1,13 +1,17 @@
 package com.krs.backend.websocket;
 
 import com.krs.backend.services.ActivityHierarchyNotificationService;
+import com.krs.backend.services.AuditSnapshotService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.util.ContentCachingRequestWrapper;
+import org.springframework.web.util.ContentCachingResponseWrapper;
 
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -17,7 +21,9 @@ import java.util.Set;
 public class RealtimeEventInterceptor implements HandlerInterceptor {
 
     public static final String ATTR_SKIP_HIERARCHY_NOTIF = "KRS_SKIP_HIERARCHY_NOTIF";
+    private static final String ATTR_AUDIT_BEFORE = "KRS_AUDIT_BEFORE_SNAPSHOT";
     private static final Set<String> MUTATING_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
+    private static final Set<String> SNAPSHOT_BEFORE_METHODS = Set.of("PUT", "PATCH", "DELETE");
 
     private record TopicRule(String prefix, Set<String> topics) {}
 
@@ -45,13 +51,29 @@ public class RealtimeEventInterceptor implements HandlerInterceptor {
 
     private final RealtimeEventService realtimeEventService;
     private final ActivityHierarchyNotificationService hierarchyNotificationService;
+    private final AuditSnapshotService auditSnapshotService;
 
     public RealtimeEventInterceptor(
             RealtimeEventService realtimeEventService,
-            ActivityHierarchyNotificationService hierarchyNotificationService
+            ActivityHierarchyNotificationService hierarchyNotificationService,
+            AuditSnapshotService auditSnapshotService
     ) {
         this.realtimeEventService = realtimeEventService;
         this.hierarchyNotificationService = hierarchyNotificationService;
+        this.auditSnapshotService = auditSnapshotService;
+    }
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        String method = request.getMethod() != null ? request.getMethod().toUpperCase(Locale.ENGLISH) : "";
+        String path = request.getRequestURI();
+        if (SNAPSHOT_BEFORE_METHODS.contains(method) && !shouldSkipPath(path)) {
+            AuditSnapshotService.EntitySnapshot before = auditSnapshotService.captureSnapshot(path);
+            if (before != null) {
+                request.setAttribute(ATTR_AUDIT_BEFORE, before);
+            }
+        }
+        return true;
     }
 
     @Override
@@ -79,8 +101,55 @@ public class RealtimeEventInterceptor implements HandlerInterceptor {
         realtimeEventService.broadcastTopics(topics, method, path, actor);
 
         if (!Boolean.TRUE.equals(request.getAttribute(ATTR_SKIP_HIERARCHY_NOTIF))) {
-            hierarchyNotificationService.notifyManagersAsync(actor, method, path);
+            AuditSnapshotService.AuditChangePayload auditPayload = buildAuditPayload(request, response, method, path);
+            hierarchyNotificationService.notifyManagersAsync(actor, method, path, auditPayload);
         }
+    }
+
+    private AuditSnapshotService.AuditChangePayload buildAuditPayload(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            String method,
+            String path
+    ) {
+        String moduleLabel = hierarchyNotificationService.resolveModuleLabel(path);
+        if (moduleLabel == null) {
+            return null;
+        }
+        String reqBody = extractCachedRequestBody(request);
+        String resBody = extractCachedResponseBody(response);
+        AuditSnapshotService.EntitySnapshot before =
+                (AuditSnapshotService.EntitySnapshot) request.getAttribute(ATTR_AUDIT_BEFORE);
+
+        if ("POST".equals(method)) {
+            return auditSnapshotService.buildCreatePayload(moduleLabel, path, resBody, reqBody);
+        }
+        if ("DELETE".equals(method)) {
+            String fallbackId = before != null && before.entityId() != null ? String.valueOf(before.entityId()) : null;
+            return auditSnapshotService.buildDeletePayload(moduleLabel, before, fallbackId);
+        }
+        AuditSnapshotService.EntitySnapshot after = auditSnapshotService.captureSnapshot(path);
+        return auditSnapshotService.buildUpdatePayload(moduleLabel, before, after, resBody, reqBody);
+    }
+
+    private String extractCachedRequestBody(HttpServletRequest request) {
+        if (request instanceof ContentCachingRequestWrapper wrapper) {
+            byte[] bytes = wrapper.getContentAsByteArray();
+            if (bytes.length > 0) {
+                return new String(bytes, StandardCharsets.UTF_8);
+            }
+        }
+        return null;
+    }
+
+    private String extractCachedResponseBody(HttpServletResponse response) {
+        if (response instanceof ContentCachingResponseWrapper wrapper) {
+            byte[] bytes = wrapper.getContentAsByteArray();
+            if (bytes.length > 0) {
+                return new String(bytes, StandardCharsets.UTF_8);
+            }
+        }
+        return null;
     }
 
     private boolean shouldSkipPath(String path) {

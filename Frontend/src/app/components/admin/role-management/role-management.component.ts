@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { RealtimeService } from '../../../services/realtime.service';
+import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { UserService, Role } from '../../../services/user.service';
@@ -47,6 +48,10 @@ interface CompareSectionGroup {
 })
 export class RoleManagementComponent implements OnInit, OnDestroy {
   private readonly realtimeService = inject(RealtimeService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private queryParamSub?: Subscription;
+  private pendingEditRoleId: number | null = null;
   private wsSub?: Subscription;
   roles: Role[] = [];
   totalRoles: number = 0;
@@ -119,6 +124,15 @@ export class RoleManagementComponent implements OnInit, OnDestroy {
     this.loadRoles();
     this.loadRoleSummaries();
 
+    this.queryParamSub = this.route.queryParams.subscribe(params => {
+      const editId = Number(params['editId']);
+      if (editId > 0) {
+        this.pendingEditRoleId = editId;
+        this.tryOpenPendingEditRole();
+        this.router.navigate([], { queryParams: { editId: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      }
+    });
+
     const T = Constants.WEBSOCKET.TOPICS;
     this.wsSub = this.realtimeService.onTopicsSilent(
       [T.ROLES, T.PERMISSIONS],
@@ -135,6 +149,33 @@ export class RoleManagementComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.wsSub?.unsubscribe();
+    this.queryParamSub?.unsubscribe();
+  }
+
+  private tryOpenPendingEditRole(): void {
+    if (!this.pendingEditRoleId) {
+      return;
+    }
+    if (!this.permissionService.can(this.PAGE_KEY, Constants.ACTION_KEYS.EDIT)) {
+      this.pendingEditRoleId = null;
+      return;
+    }
+    const targetId = this.pendingEditRoleId;
+    const found = this.roles.find(r => r.id === targetId);
+    if (found) {
+      this.pendingEditRoleId = null;
+      this.editRole(found);
+      return;
+    }
+    this.userService.getRoles(100, 0).subscribe({
+      next: res => {
+        const match = (res.data || []).find(r => r.id === targetId);
+        if (match && this.pendingEditRoleId === targetId) {
+          this.pendingEditRoleId = null;
+          this.editRole(match);
+        }
+      }
+    });
   }
 
   switchTab(tab: 'roles' | 'matrix') {

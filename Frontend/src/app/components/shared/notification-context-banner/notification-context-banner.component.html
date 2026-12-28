@@ -1,0 +1,80 @@
+<ng-container *ngIf="focusService.active$ | async as ctx">
+  <section class="ncb-card" [ngClass]="getActionClass(ctx)" role="status" aria-live="polite">
+    <div class="ncb-header">
+      <div class="ncb-title-row">
+        <span class="ncb-badge" [ngClass]="getActionClass(ctx)">{{ getActionLabel(ctx) }}</span>
+        <strong class="ncb-title">{{ ctx.title }}</strong>
+        <span *ngIf="ctx.metadata?.recordLabel" class="ncb-record-pill">{{ ctx.metadata?.recordLabel }}</span>
+      </div>
+      <div class="ncb-actions">
+        <span class="ncb-meta" *ngIf="ctx.createdAt">{{ ctx.createdAt | localDateTime:'dd MMM yyyy, hh:mm a' }}</span>
+        <button
+          *ngIf="ctx.metadata?.fields?.length"
+          type="button"
+          class="ncb-btn"
+          (click)="toggleExpand()"
+        >
+          {{ isExpanded ? 'Hide Details' : ('Show Details (' + ctx.metadata?.fields?.length + ')') }}
+        </button>
+        <button
+          type="button"
+          class="ncb-close"
+          (click)="dismiss()"
+          aria-label="Dismiss notification details"
+          title="Dismiss"
+        >✕</button>
+      </div>
+    </div>
+
+    <p class="ncb-message">{{ ctx.message }}</p>
+
+    <div class="ncb-table-wrap" *ngIf="isExpanded && ctx.metadata?.fields?.length">
+      <table class="ncb-table" *ngIf="ctx.metadata?.action === 'UPDATE'">
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>Old Value</th>
+            <th>New Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let f of ctx.metadata?.fields">
+            <td class="ncb-field-col">{{ f.label }}</td>
+            <td class="ncb-old-col">{{ f.oldValue || '—' }}</td>
+            <td class="ncb-new-col">{{ f.newValue || '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table class="ncb-table" *ngIf="ctx.metadata?.action === 'CREATE'">
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>Created Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let f of ctx.metadata?.fields">
+            <td class="ncb-field-col">{{ f.label }}</td>
+            <td class="ncb-new-col">{{ f.newValue || '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table class="ncb-table" *ngIf="ctx.metadata?.action === 'DELETE'">
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>Deleted Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let f of ctx.metadata?.fields">
+            <td class="ncb-field-col">{{ f.label }}</td>
+            <td class="ncb-del-col">{{ f.oldValue || '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</ng-container>
