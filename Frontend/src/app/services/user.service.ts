@@ -22,8 +22,17 @@ export interface User {
   email: string;
   isActive: boolean;
   twoFactorEnabled?: boolean;
+  reportedToUserId?: number | null;
+  reportedToUsername?: string | null;
+  updateReportedTo?: boolean;
   roles: Role[];
   password?: string;
+}
+
+export interface ManagerCandidate {
+  id: number;
+  username: string;
+  roles: string[];
 }
 
 export interface UserResponse {
@@ -46,10 +55,19 @@ export class UserService {
       if (filters.email) params.email = filters.email;
       if (filters.status !== undefined && filters.status !== '') params.status = filters.status;
       if (filters.roleId !== undefined && filters.roleId !== '') params.roleId = filters.roleId;
+      if (filters.reportedToUserId !== undefined && filters.reportedToUserId !== '') params.reportedToUserId = filters.reportedToUserId;
       if (filters.sortBy) params.sortBy = filters.sortBy;
       if (filters.sortDir) params.sortDir = filters.sortDir;
     }
     return this.krsService.get<UserResponse>(RestUrl.USERS, params);
+  }
+
+  getReportingCandidates(excludeId?: number): Observable<ManagerCandidate[]> {
+    const params: Record<string, number> = {};
+    if (excludeId !== undefined && excludeId !== null) {
+      params['excludeId'] = excludeId;
+    }
+    return this.krsService.get<ManagerCandidate[]>(RestUrl.USERS_MANAGERS, params);
   }
 
   createUser(user: User): Observable<User> {

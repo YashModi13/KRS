@@ -3,7 +3,7 @@ import { Subscription } from 'rxjs';
 import { RealtimeService } from '../../../services/realtime.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { UserService, User, Role } from '../../../services/user.service';
+import { UserService, User, Role, ManagerCandidate } from '../../../services/user.service';
 import { Subject } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { Constants } from '../../../utils/constant';
@@ -35,6 +35,7 @@ export class UserManagementComponent implements OnInit, OnDestroy {
   offset: number = 0;
   
   roles: Role[] = [];
+  managers: ManagerCandidate[] = [];
   
   addingUser: Partial<User> | null = null;
   editingUser: User | null = null;
@@ -68,7 +69,8 @@ export class UserManagementComponent implements OnInit, OnDestroy {
     username: '',
     email: '',
     status: '',
-    roleId: ''
+    roleId: '',
+    reportedToUserId: ''
   };
 
   private filterSubject = new Subject<void>();
@@ -105,6 +107,7 @@ export class UserManagementComponent implements OnInit, OnDestroy {
 
     this.loadUsers();
     this.loadRoles();
+    this.loadManagers();
 
     const T = Constants.WEBSOCKET.TOPICS;
     this.wsSub = this.realtimeService.onTopicsSilent(
@@ -112,6 +115,7 @@ export class UserManagementComponent implements OnInit, OnDestroy {
       () => {
         this.loadUsers();
         this.loadRoles();
+        this.loadManagers();
       },
       Constants.PAGE_KEYS.USER_MANAGEMENT
     );
@@ -172,8 +176,52 @@ export class UserManagementComponent implements OnInit, OnDestroy {
     this.userService.getRoles(100, 0).subscribe(res => this.roles = res.data);
   }
 
+  loadManagers(): void {
+    this.userService.getReportingCandidates().subscribe({
+      next: rows => {
+        this.managers = rows || [];
+      },
+      error: () => {
+        this.managers = [];
+      }
+    });
+  }
+
+  getManagerOptions(excludeUserId?: number | null): ManagerCandidate[] {
+    if (!excludeUserId) {
+      return this.managers;
+    }
+    return this.managers.filter(m => m.id !== excludeUserId);
+  }
+
+  isSuperAdminRoleList(roles?: Role[]): boolean {
+    if (!roles || roles.length === 0) {
+      return false;
+    }
+    return roles.some(r => {
+      const normalized = (r?.name || '').replace(/^ROLE_/i, '').trim().toUpperCase();
+      return normalized === Constants.AUTH.SUPER_ADMIN_ROLE;
+    });
+  }
+
+  isReportedToRequired(target: Partial<User> | null): boolean {
+    if (!target) {
+      return false;
+    }
+    return !this.isSuperAdminRoleList(target.roles);
+  }
+
+  isReportedToMissing(target: Partial<User> | null): boolean {
+    return this.isReportedToRequired(target) && !target?.reportedToUserId;
+  }
+
   editUser(user: User) {
-    this.editingUser = { ...user, roles: [...user.roles] };
+    this.editingUser = {
+      ...user,
+      reportedToUserId: user.reportedToUserId ?? null,
+      roles: [...user.roles]
+    };
+    this.loadManagers();
   }
 
   cancelEdit() {
@@ -183,7 +231,14 @@ export class UserManagementComponent implements OnInit, OnDestroy {
     this.isRoleDropdownOpen = false;
   }
 
+  get isCurrentSuperAdmin(): boolean {
+    return this.authService.isSuperAdmin();
+  }
+
   toggleRole(role: Role) {
+    if (!this.isCurrentSuperAdmin) {
+      return;
+    }
     if (this.editingUser) {
       this.editingUser.roles = [role];
     } else if (this.addingUser) {
@@ -194,12 +249,33 @@ export class UserManagementComponent implements OnInit, OnDestroy {
 
   saveUser() {
     if (!this.editingUser || this.usernameError || this.emailError || this.isUsernameValidating || this.isEmailValidating) return;
-    
+    if (!this.editingUser.roles || this.editingUser.roles.length === 0) {
+      this.toastService.error('Please assign a role to the user');
+      return;
+    }
+    if (this.isReportedToMissing(this.editingUser)) {
+      this.toastService.error(Constants.USER_MANAGEMENT.REPORTED_TO_REQUIRED_MSG);
+      return;
+    }
+
     // Check if the user being edited is the currently logged-in user
     const originalUser = this.users.find(u => u.id === this.editingUser!.id);
     const wasSelf = originalUser && originalUser.username === this.authService.getUsername();
 
-    this.userService.updateUser(this.editingUser.id, this.editingUser, null).subscribe({
+    const payload: Partial<User> = {
+      id: this.editingUser.id,
+      username: this.editingUser.username,
+      email: this.editingUser.email,
+      twoFactorEnabled: this.editingUser.twoFactorEnabled,
+      isActive: this.editingUser.isActive
+    };
+    if (this.isCurrentSuperAdmin) {
+      payload.roles = this.editingUser.roles;
+      payload.reportedToUserId = this.editingUser.reportedToUserId ?? null;
+      payload.updateReportedTo = true;
+    }
+
+    this.userService.updateUser(this.editingUser.id, payload, null).subscribe({
       next: () => {
         if (wasSelf) {
           // If the admin changed their own profile (which might include their username or role), 
@@ -210,6 +286,7 @@ export class UserManagementComponent implements OnInit, OnDestroy {
         } else {
           this.toastService.success(Constants.MESSAGES.SUCCESS.DEFAULT_UPDATE);
           this.loadUsers();
+          this.loadManagers();
           this.editingUser = null;
           this.isRoleDropdownOpen = false;
         }
@@ -400,14 +477,20 @@ export class UserManagementComponent implements OnInit, OnDestroy {
   }
 
   openAddUser() {
+    if (!this.isCurrentSuperAdmin) {
+      this.toastService.error('Only SUPER_ADMIN can create users with roles and reporting hierarchy.');
+      return;
+    }
     this.addingUser = {
       username: '',
       email: '',
       password: '',
       roles: [],
       isActive: true,
-      twoFactorEnabled: false
+      twoFactorEnabled: false,
+      reportedToUserId: null
     };
+    this.loadManagers();
     this.usernameError = null;
     this.emailError = null;
     this.confirmPassword = '';
@@ -430,14 +513,19 @@ export class UserManagementComponent implements OnInit, OnDestroy {
       this.toastService.error("Please assign a role to the user");
       return;
     }
+    if (this.isReportedToMissing(this.addingUser)) {
+      this.toastService.error(Constants.USER_MANAGEMENT.REPORTED_TO_REQUIRED_MSG);
+      return;
+    }
 
     this.userService.createUser(this.addingUser as User).subscribe({
       next: () => {
-        this.filters = { username: '', email: '', status: '', roleId: '' };
+        this.filters = { username: '', email: '', status: '', roleId: '', reportedToUserId: '' };
         this.sortColumn = 'username';
         this.sortDirection = 'asc';
         this.offset = 0;
         this.loadUsers();
+        this.loadManagers();
         this.addingUser = null;
       }
     });

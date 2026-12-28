@@ -122,7 +122,8 @@ All backend runtime and configurable values are defined in `Backend/src/main/res
 | `app.email.logo-url` | `EMAIL_LOGO_URL` | Application logo URL embedded in OTP and email templates |
 | `app.auth.otp.expiry-minutes` / `max-attempts` / `resend-cooldown-seconds` | `OTP_*` | Default 2FA OTP validity, retry limit, and resend cooldown |
 | `app.messages.email.*` | — | Configurable email service status/error messages |
-| `app.messages.rbac.role-not-found` / `user-not-found` / `super-admin-protected` | — | RBAC permission matrix validation messages |
+| `app.notifications.hierarchy-enabled` / `notify-full-chain` | `NOTIFICATIONS_HIERARCHY_ENABLED`, `NOTIFICATIONS_NOTIFY_FULL_CHAIN` | Automatically notifies reporting managers (full chain with cycle guard) when inner/subordinate users add, update, delete, or restore data |
+| `app.messages.rbac.role-not-found` / `user-not-found` / `super-admin-protected` / `super-admin-only-role-hierarchy` | — | RBAC permission matrix & SUPER_ADMIN-only role/hierarchy validation messages |
 
 > **Security Note:** Do not commit real credentials into docs. In production, override DB, JWT, and S3 properties strictly through environment variables (`render.yaml` / platform secrets).
 
@@ -147,7 +148,7 @@ Configured in `WebSecurityConfig`: `/`, `/favicon.ico`, `/healthz`, `/api/auth/*
 | `DashboardController` | `/api/tasks` | `GET /`, `POST /`, `PUT /{id}/status` |
 | `TodoGoalController` | `/api/todos` | `GET /`, `POST /`, `PUT /{id}`, `PUT /{id}/toggle-done`, `DELETE /{id}` |
 | `NotificationController` | `/api/notifications` | `GET /unread-count`, `GET /`, `PUT /{id}/read`, `PUT /{id}/unread`, `PUT /read-all`, `PUT /{id}/archive` (backed by `notification_user_mapping` & targeted WebSocket pushes) |
-| `UserController` | `/api/users` | `GET /`, `GET /check-username`, `GET /check-email`, `POST /`, `PUT /{id}`, `PUT /theme` |
+| `UserController` | `/api/users` | `GET /` (with `reportedToUserId` filter), `GET /managers`, `GET /check-username`, `GET /check-email`, `POST /`, `PUT /{id}` (enforces mandatory reporting hierarchy for non-`SUPER_ADMIN` roles), `PUT /theme` |
 | `RoleController` | `/api/roles` | `GET /`, `GET /check-name`, `POST /`, `PUT /{id}` |
 | `PermissionController` | `/api/permissions` | `GET /me`, `GET /user/{userId}`, `GET /roles/summary`, `GET /roles/matrix`, `PUT /roles/matrix`, `GET /role/{roleId}/matrix`, `PUT /role/{roleId}`, `GET /user/{userId}/matrix`, `PUT /user/{userId}` |
 | `DepartmentMasterController` | `/api/department-masters` | `GET /` (authenticated dropdown), `GET /page`, `POST /`, `PUT /{id}` (`MASTER_DATA`) |
@@ -355,6 +356,12 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
     - Created `notification_user_mapping` (`id`, `user_id`, `notification_id`, `is_read`, `is_archived`, `created_date`, `read_date`, unique `(user_id, notification_id)`) with 6 performance indexes (`idx_num_user_unread`, `idx_num_user_feed`, `idx_num_notification_id`, `idx_notifications_created_at`, `idx_notifications_entity`, partial `idx_notifications_expires_at`).
     - Safely migrated existing read/unread rows for currently existing users and dropped legacy `user_notification_reads`. Brand-new users now start with zero old notifications, and notifications can be targeted per user or RBAC permission.
     - Added `NotificationService` (`notifyUsers`, `notifyAllActiveUsers`, `notifyUsersWithPagePermission`, `archiveForUser`), `RealtimeEventService.sendTopicsToUsers(...)` for targeted WebSocket pushes, removed `/api/notifications` from global `RealtimeEventInterceptor`, wired live scheduled-backup notifications for `DB_BACKUP:VIEW` users, and upgraded frontend `NotificationService` & `AppComponent` (fixing slice-based `unreadCount$` overwrite, adding dismiss/archive and click-to-navigate `targetRoute`).
+  - Added **User Reporting Hierarchy (`reported_to_user_id`)** (Liquibase `v45_add_user_reporting_hierarchy.sql`):
+    - Added nullable FK column `users.reported_to_user_id` (NO default value) with index `idx_users_reported_to_user_id`.
+    - One-time migration assigned existing non-`SUPER_ADMIN` users to `DUSHYANT` (`SUPER_ADMIN` users remain `NULL`/Top Level).
+    - Enforced mandatory reporting user validation for non-`SUPER_ADMIN` roles (optional for `SUPER_ADMIN`), self-report block, and circular-loop detection in `UserController` (`POST /api/users`, `PUT /api/users/{id}`, plus `GET /api/users/managers` and `reportedToUserId` filter on `GET /api/users`).
+    - Added **Reports To** column, **All Managers** filter, and dynamic mandatory/optional **Reports To** dropdowns in both **Add New User** & **Change Profile** modals on `/admin/users`.
+    - Enforced **`SUPER_ADMIN`-only role & reporting-manager changes** (HTTP `403` on backend + disabled/locked UI controls for non-`SUPER_ADMIN` admins), automatic **targeted notifications** to affected user + new manager + previous manager on any role/reporting change, and automatic async (virtual-thread) **hierarchy activity notifications** via `ActivityHierarchyNotificationService` hooked into `RealtimeEventInterceptor` so reporting managers receive live WebSocket bell alerts whenever subordinate users add, update, delete, award, rollback, or restore data across any module.
 
 - **2026-12-26:**
   - Implemented **Database-Backed & Backend-Enforced Role/User RBAC Permissions**:

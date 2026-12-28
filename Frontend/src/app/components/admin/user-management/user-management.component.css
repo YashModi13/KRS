@@ -1038,3 +1038,49 @@
   color: #fca5a5;
 }
 
+/* Reporting Hierarchy Badges & Select */
+.badge-reports-to {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--sky);
+  color: var(--accent);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+  white-space: nowrap;
+}
+
+.badge-top-level {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .badge-reports-to {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd; /* NOSONAR */
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+[data-theme="dark"] .badge-top-level {
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1; /* NOSONAR */
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+.um-select {
+  height: 46px;
+  font-size: 14.5px;
+  cursor: pointer;
+}
+
+

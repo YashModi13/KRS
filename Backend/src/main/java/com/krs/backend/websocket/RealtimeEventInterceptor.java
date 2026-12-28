@@ -1,5 +1,6 @@
 package com.krs.backend.websocket;
 
+import com.krs.backend.services.ActivityHierarchyNotificationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.Authentication;
@@ -15,6 +16,7 @@ import java.util.Set;
 @Component
 public class RealtimeEventInterceptor implements HandlerInterceptor {
 
+    public static final String ATTR_SKIP_HIERARCHY_NOTIF = "KRS_SKIP_HIERARCHY_NOTIF";
     private static final Set<String> MUTATING_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
 
     private record TopicRule(String prefix, Set<String> topics) {}
@@ -42,9 +44,14 @@ public class RealtimeEventInterceptor implements HandlerInterceptor {
     );
 
     private final RealtimeEventService realtimeEventService;
+    private final ActivityHierarchyNotificationService hierarchyNotificationService;
 
-    public RealtimeEventInterceptor(RealtimeEventService realtimeEventService) {
+    public RealtimeEventInterceptor(
+            RealtimeEventService realtimeEventService,
+            ActivityHierarchyNotificationService hierarchyNotificationService
+    ) {
         this.realtimeEventService = realtimeEventService;
+        this.hierarchyNotificationService = hierarchyNotificationService;
     }
 
     @Override
@@ -70,6 +77,10 @@ public class RealtimeEventInterceptor implements HandlerInterceptor {
         }
         String actor = resolveCurrentActor();
         realtimeEventService.broadcastTopics(topics, method, path, actor);
+
+        if (!Boolean.TRUE.equals(request.getAttribute(ATTR_SKIP_HIERARCHY_NOTIF))) {
+            hierarchyNotificationService.notifyManagersAsync(actor, method, path);
+        }
     }
 
     private boolean shouldSkipPath(String path) {

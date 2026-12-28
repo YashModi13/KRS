@@ -116,7 +116,9 @@ export const Constants = {
     }
   },
   USER_MANAGEMENT: {
-    CREDENTIALS_SHARE_TEMPLATE: "Hello,\n\nHere are your login credentials for {{APP_NAME}}:\n\nLogin URL: {{URL}}\nUsername: {{USERNAME}}\nEmail: {{EMAIL}}\nPassword: {{PASSWORD}}\nRoles: {{ROLES}}\n\nPlease keep this secure."
+    CREDENTIALS_SHARE_TEMPLATE: "Hello,\n\nHere are your login credentials for {{APP_NAME}}:\n\nLogin URL: {{URL}}\nUsername: {{USERNAME}}\nEmail: {{EMAIL}}\nPassword: {{PASSWORD}}\nRoles: {{ROLES}}\n\nPlease keep this secure.",
+    REPORTED_TO_REQUIRED_MSG: "Reporting user (Reports To) is mandatory for non-SUPER_ADMIN roles.",
+    TOP_LEVEL_LABEL: "Top Level (None)"
   },
   AUTH: {
     OTP_REQUIRED_MSG: "Please enter the 6-digit verification code sent to your email.",

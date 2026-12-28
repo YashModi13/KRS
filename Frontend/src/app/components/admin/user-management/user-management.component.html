@@ -4,7 +4,7 @@
     <p class="page-sub">Manage users and assign roles</p>
   </div>
   <div style="display: flex; gap: 12px; align-items: center;">
-    <button *ngIf="permissionService.can(PAGE_KEY, ACTION.CREATE)" type="button" class="btn btn-primary btn-add" (click)="openAddUser()">+ Add User</button>
+    <button *ngIf="isCurrentSuperAdmin && permissionService.can(PAGE_KEY, ACTION.CREATE)" type="button" class="btn btn-primary btn-add" (click)="openAddUser()">+ Add User</button>
   </div>
 </div>
 
@@ -27,6 +27,7 @@
           </th>
           <th class="text-center">2FA</th>
           <th>Roles</th>
+          <th>Reports To</th>
           <th class="text-center">Actions</th>
         </tr>
         <tr class="filter-row">
@@ -44,6 +45,12 @@
             <select class="col-filter text-center-select" [(ngModel)]="filters.roleId" (change)="onFilterChange()">
               <option value="">All Roles</option>
               <option *ngFor="let role of roles" [ngValue]="role.id">{{role.name}}</option>
+            </select>
+          </td>
+          <td>
+            <select class="col-filter text-center-select" [(ngModel)]="filters.reportedToUserId" (change)="onFilterChange()">
+              <option value="">All Managers</option>
+              <option *ngFor="let mgr of managers" [ngValue]="mgr.id">{{ mgr.username }}</option>
             </select>
           </td>
           <td></td>
@@ -69,6 +76,10 @@
           </td>
           <td>
             <span class="badge-role" [ngClass]="role.name === 'SUPER_ADMIN' ? 'badge-super-admin' : (role.name === 'ADMIN' ? 'badge-admin' : 'badge-user')" *ngFor="let role of user.roles">{{role.name}}</span>
+          </td>
+          <td>
+            <span *ngIf="user.reportedToUsername" class="badge-reports-to">👤 {{ user.reportedToUsername }}</span>
+            <span *ngIf="!user.reportedToUsername" class="badge-top-level">{{ isSuperAdminRoleList(user.roles) ? 'Top Level' : '—' }}</span>
           </td>
           <td class="text-center actions-cell" style="position: relative;">
             <button class="btn-icon" (click)="toggleDropdown(user.username, $event)" title="Options">
@@ -96,7 +107,7 @@
           </td>
         </tr>
         <tr *ngIf="users.length === 0">
-          <td colspan="6" class="empty-state-cell">No users found.</td>
+          <td colspan="7" class="empty-state-cell">No users found.</td>
         </tr>
       </tbody>
     </table>
@@ -178,6 +189,16 @@
     </div>
 
     <div class="form-group" style="margin-bottom: 20px;">
+      <label for="edit-reported-to" style="font-weight: 600; color: var(--text); font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; display: block;">Reports To (Reporting Hierarchy) <span *ngIf="isReportedToRequired(editingUser)" style="color: #dc2626;">*</span> <span *ngIf="!isReportedToRequired(editingUser)" style="color: var(--muted); font-weight: 500; text-transform: none;">(Optional for SUPER_ADMIN)</span></label>
+      <select id="edit-reported-to" class="form-control um-select" [(ngModel)]="editingUser.reportedToUserId" [disabled]="!isCurrentSuperAdmin" [ngStyle]="{'border-color': isReportedToMissing(editingUser) ? '#dc2626' : ''}">
+        <option [ngValue]="null">{{ isReportedToRequired(editingUser) ? '-- Select Reporting User --' : '-- None (Top Level) --' }}</option>
+        <option *ngFor="let mgr of getManagerOptions(editingUser.id)" [ngValue]="mgr.id">{{ mgr.username }} ({{ mgr.roles.join(', ') }})</option>
+      </select>
+      <div *ngIf="isReportedToMissing(editingUser)" style="color: #dc2626; font-size: 12.5px; margin-top: 4px; font-weight: 500;">Reporting user is mandatory for non-SUPER_ADMIN roles.</div>
+      <div *ngIf="!isCurrentSuperAdmin" style="color: var(--muted); font-size: 12px; margin-top: 6px; font-weight: 600;">🔒 Only SUPER_ADMIN can change Role or Reporting Manager.</div>
+    </div>
+
+    <div class="form-group" style="margin-bottom: 20px;">
       <label for="edit-2fa" style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; color: var(--text);">
         <input id="edit-2fa" type="checkbox" [(ngModel)]="editingUser.twoFactorEnabled" style="width: 18px; height: 18px;">
         <span>Enable Two-Factor Authentication (Email OTP on login)</span>
@@ -186,7 +207,7 @@
 
     <div class="modal-actions" style="display: flex; justify-content: flex-end; gap: 16px;">
       <button class="btn-secondary" (click)="cancelEdit()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;">Cancel</button>
-      <button class="btn-primary" (click)="saveUser()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;" [disabled]="usernameError || emailError || isUsernameValidating || isEmailValidating || !editingUser.username || !editingUser.email" [style.opacity]="(usernameError || emailError || isUsernameValidating || isEmailValidating || !editingUser.username || !editingUser.email) ? '0.5' : '1'" [style.cursor]="(usernameError || emailError || isUsernameValidating || isEmailValidating || !editingUser.username || !editingUser.email) ? 'not-allowed' : 'pointer'">Save Changes</button>
+      <button type="button" class="btn-primary" (click)="saveUser()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;" [disabled]="usernameError || emailError || isUsernameValidating || isEmailValidating || !editingUser.username || !editingUser.email || isReportedToMissing(editingUser)" [style.opacity]="(usernameError || emailError || isUsernameValidating || isEmailValidating || !editingUser.username || !editingUser.email || isReportedToMissing(editingUser)) ? '0.5' : '1'" [style.cursor]="(usernameError || emailError || isUsernameValidating || isEmailValidating || !editingUser.username || !editingUser.email || isReportedToMissing(editingUser)) ? 'not-allowed' : 'pointer'">Save Changes</button>
     </div>
   </div>
 </div>
@@ -320,6 +341,15 @@
     </div>
 
     <div class="form-group" style="margin-bottom: 20px;">
+      <label for="add-reported-to" style="font-weight: 600; color: var(--text); font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; display: block;">Reports To (Reporting Hierarchy) <span *ngIf="isReportedToRequired(addingUser)" style="color: #dc2626;">*</span> <span *ngIf="!isReportedToRequired(addingUser)" style="color: var(--muted); font-weight: 500; text-transform: none;">(Optional for SUPER_ADMIN)</span></label>
+      <select id="add-reported-to" class="form-control um-select" [(ngModel)]="addingUser.reportedToUserId" [ngStyle]="{'border-color': isReportedToMissing(addingUser) ? '#dc2626' : ''}">
+        <option [ngValue]="null">{{ isReportedToRequired(addingUser) ? '-- Select Reporting User --' : '-- None (Top Level) --' }}</option>
+        <option *ngFor="let mgr of getManagerOptions()" [ngValue]="mgr.id">{{ mgr.username }} ({{ mgr.roles.join(', ') }})</option>
+      </select>
+      <div *ngIf="isReportedToMissing(addingUser)" style="color: #dc2626; font-size: 12.5px; margin-top: 4px; font-weight: 500;">Reporting user is mandatory for non-SUPER_ADMIN roles.</div>
+    </div>
+
+    <div class="form-group" style="margin-bottom: 20px;">
       <label for="add-2fa" style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; color: var(--text);">
         <input id="add-2fa" type="checkbox" [(ngModel)]="addingUser.twoFactorEnabled" style="width: 18px; height: 18px;">
         <span>Enable Two-Factor Authentication (Email OTP on login)</span>
@@ -397,7 +427,7 @@
       <div style="display: flex; gap: 16px;">
         <button class="btn-secondary" (click)="cancelAdd()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;">Cancel</button>
         <button class="btn-primary" (click)="createUser()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;" 
-                [disabled]="!isPasswordValid || usernameError || emailError || isUsernameValidating || isEmailValidating || !addingUser.username || !addingUser.email" 
+                [disabled]="!isPasswordValid || usernameError || emailError || isUsernameValidating || isEmailValidating || !addingUser.username || !addingUser.email || isReportedToMissing(addingUser)" 
                 [style.opacity]="(!isPasswordValid || usernameError || emailError || isUsernameValidating || isEmailValidating || !addingUser.username || !addingUser.email) ? '0.5' : '1'" 
                 [style.cursor]="(!isPasswordValid || usernameError || emailError || isUsernameValidating || isEmailValidating || !addingUser.username || !addingUser.email) ? 'not-allowed' : 'pointer'">Create User</button>
       </div>

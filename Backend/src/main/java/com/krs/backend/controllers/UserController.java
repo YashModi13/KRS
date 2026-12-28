@@ -1,33 +1,77 @@
 package com.krs.backend.controllers;
 
-import com.krs.backend.models.User;
+import com.krs.backend.models.Notification;
+import com.krs.backend.models.Role;
 import com.krs.backend.models.ThemeMode;
+import com.krs.backend.models.User;
+import com.krs.backend.repositories.RoleRepository;
 import com.krs.backend.repositories.UserRepository;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.security.crypto.password.PasswordEncoder;
-
+import com.krs.backend.services.NotificationService;
+import com.krs.backend.websocket.RealtimeEventInterceptor;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.bind.annotation.*;
+
+import java.security.Principal;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/users")
 @CrossOrigin(origins = "${app.cors.origins}", maxAge = 3600)
 public class UserController {
 
+    private static final String SUPER_ADMIN_ROLE = "SUPER_ADMIN";
+
     private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final NotificationService notificationService;
 
     @Value("${app.messages.auth.user-email-required-for-2fa:A valid email address is required to enable 2FA.}")
     private String emailRequiredFor2faMsg;
 
-    public UserController(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    @Value("${app.messages.rbac.super-admin-only-role-hierarchy:Only SUPER_ADMIN can assign or change a user's role or reporting manager.}")
+    private String superAdminOnlyRoleHierarchyMsg;
+
+    @Value("${app.messages.validation.reported-user-required:Reporting user (Reports To) is mandatory for non-SUPER_ADMIN roles.}")
+    private String reportedUserRequiredMsg;
+
+    @Value("${app.messages.validation.reported-user-not-found:Selected reporting user was not found.}")
+    private String reportedUserNotFoundMsg;
+
+    @Value("${app.messages.validation.reported-user-self:A user cannot report to themselves.}")
+    private String reportedUserSelfMsg;
+
+    @Value("${app.messages.validation.reported-user-cycle:Invalid reporting hierarchy: this creates a circular reporting loop.}")
+    private String reportedUserCycleMsg;
+
+    public UserController(
+            UserRepository userRepository,
+            RoleRepository roleRepository,
+            PasswordEncoder passwordEncoder,
+            NotificationService notificationService
+    ) {
         this.userRepository = userRepository;
+        this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
+        this.notificationService = notificationService;
     }
 
     @GetMapping
@@ -39,25 +83,52 @@ public class UserController {
             @RequestParam(required = false) String email,
             @RequestParam(required = false) Boolean status,
             @RequestParam(required = false) Long roleId,
+            @RequestParam(required = false) Long reportedToUserId,
             @RequestParam(required = false, defaultValue = "id") String sortBy,
             @RequestParam(required = false, defaultValue = "asc") String sortDir) {
-        
-        int page = offset / limit;
+
+        int safeLimit = Math.max(1, limit);
+        int page = Math.max(0, offset) / safeLimit;
         Long safeRoleId = (roleId == null) ? -1L : roleId;
-        
-        org.springframework.data.domain.Sort sort = org.springframework.data.domain.Sort.by(
-            sortDir.equalsIgnoreCase("desc") ? org.springframework.data.domain.Sort.Direction.DESC : org.springframework.data.domain.Sort.Direction.ASC,
-            sortBy
+        Long safeReportedToId = (reportedToUserId == null) ? -1L : reportedToUserId;
+
+        Sort sort = Sort.by(
+                sortDir.equalsIgnoreCase("desc") ? Sort.Direction.DESC : Sort.Direction.ASC,
+                sortBy
         );
-        
-        Page<User> userPage = userRepository.searchUsers(username, email, status, safeRoleId, PageRequest.of(page, limit, sort));
-        
+
+        Page<User> userPage = userRepository.searchUsers(
+                username, email, status, safeRoleId, safeReportedToId, PageRequest.of(page, safeLimit, sort)
+        );
+        populateReportedToUsernames(userPage.getContent());
+
         Map<String, Object> response = new HashMap<>();
         response.put("data", userPage.getContent());
         response.put("total", userPage.getTotalElements());
-        
         return ResponseEntity.ok(response);
     }
+
+    @GetMapping("/managers")
+    @PreAuthorize("@rbac.canAny('USER_MANAGEMENT', 'VIEW', 'USER_MANAGEMENT', 'CREATE') or @rbac.can('USER_MANAGEMENT', 'EDIT')")
+    public ResponseEntity<List<Map<String, Object>>> getReportingCandidates(
+            @RequestParam(required = false) Long excludeId) {
+        List<Map<String, Object>> managers = userRepository.findAll().stream()
+                .filter(u -> !Boolean.FALSE.equals(u.getIsActive()))
+                .filter(u -> excludeId == null || !u.getId().equals(excludeId))
+                .sorted(Comparator.comparing(u -> u.getUsername() != null ? u.getUsername().toLowerCase(Locale.ENGLISH) : ""))
+                .map(u -> {
+                    Map<String, Object> item = new HashMap<>();
+                    item.put("id", u.getId());
+                    item.put("username", u.getUsername());
+                    item.put("roles", u.getRoles() != null
+                            ? u.getRoles().stream().map(Role::getName).sorted().toList()
+                            : List.of());
+                    return item;
+                })
+                .toList();
+        return ResponseEntity.ok(managers);
+    }
+
     @GetMapping("/check-username")
     @PreAuthorize("@rbac.canAny('USER_MANAGEMENT', 'CREATE', 'USER_MANAGEMENT', 'EDIT')")
     public ResponseEntity<Boolean> checkUsernameExists(@RequestParam String username, @RequestParam(required = false) Long excludeId) {
@@ -65,7 +136,7 @@ public class UserController {
         boolean exists = user != null && (excludeId == null || !user.getId().equals(excludeId));
         return ResponseEntity.ok(exists);
     }
-    
+
     @GetMapping("/check-email")
     @PreAuthorize("@rbac.canAny('USER_MANAGEMENT', 'CREATE', 'USER_MANAGEMENT', 'EDIT')")
     public ResponseEntity<Boolean> checkEmailExists(@RequestParam String email, @RequestParam(required = false) Long excludeId) {
@@ -76,11 +147,26 @@ public class UserController {
 
     @PostMapping
     @PreAuthorize("@rbac.can('USER_MANAGEMENT', 'CREATE')")
-    public ResponseEntity<Object> createUser(@RequestBody User userDetails) {
+    public ResponseEntity<Object> createUser(@RequestBody User userDetails, Principal principal, HttpServletRequest request) {
+        String actorName = principal != null ? principal.getName() : "System";
+        boolean actorIsSuperAdmin = isUsernameSuperAdmin(actorName);
+
+        if (!actorIsSuperAdmin) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", superAdminOnlyRoleHierarchyMsg));
+        }
+
         if (Boolean.TRUE.equals(userDetails.getTwoFactorEnabled())
                 && (userDetails.getEmail() == null || userDetails.getEmail().trim().isEmpty())) {
             return ResponseEntity.badRequest().body(Map.of("message", emailRequiredFor2faMsg));
         }
+
+        Set<Role> resolvedRoles = resolveRoles(userDetails.getRoles());
+        String hierarchyError = validateReportingHierarchy(null, resolvedRoles, userDetails.getReportedToUserId());
+        if (hierarchyError != null) {
+            return ResponseEntity.badRequest().body(Map.of("message", hierarchyError));
+        }
+
+        userDetails.setRoles(resolvedRoles);
         if (userDetails.getPassword() != null && !userDetails.getPassword().isEmpty()) {
             userDetails.setPassword(passwordEncoder.encode(userDetails.getPassword()));
         }
@@ -90,46 +176,96 @@ public class UserController {
         if (userDetails.getTwoFactorEnabled() == null) {
             userDetails.setTwoFactorEnabled(false);
         }
-        return ResponseEntity.ok(userRepository.save(userDetails));
+
+        User saved = userRepository.save(userDetails);
+        populateReportedToUsernames(List.of(saved));
+        request.setAttribute(RealtimeEventInterceptor.ATTR_SKIP_HIERARCHY_NOTIF, true);
+        notifyUserCreated(saved, actorName);
+        return ResponseEntity.ok(saved);
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("@rbac.can('USER_MANAGEMENT', 'EDIT')")
-    public ResponseEntity<Object> updateUser(@PathVariable Long id, @RequestBody User userDetails) {
-        return userRepository.findById(id).map(user -> {
-            // Only update fields that are explicitly provided (non-null)
-            if (userDetails.getUsername() != null && !userDetails.getUsername().isEmpty()) {
-                user.setUsername(userDetails.getUsername());
+    public ResponseEntity<Object> updateUser(
+            @PathVariable Long id,
+            @RequestBody User userDetails,
+            Principal principal,
+            HttpServletRequest request) {
+        String actorName = principal != null ? principal.getName() : "System";
+        return userRepository.findById(id)
+                .map(user -> applyUserUpdates(user, userDetails, actorName, request))
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    private ResponseEntity<Object> applyUserUpdates(User user, User userDetails, String actorName, HttpServletRequest request) {
+        if (userDetails.getUsername() != null && !userDetails.getUsername().isEmpty()) {
+            user.setUsername(userDetails.getUsername());
+        }
+        if (userDetails.getEmail() != null && !userDetails.getEmail().isEmpty()) {
+            user.setEmail(userDetails.getEmail());
+        }
+        if (userDetails.getIsActive() != null) {
+            user.setIsActive(userDetails.getIsActive());
+        }
+        if (userDetails.getTwoFactorEnabled() != null) {
+            if (Boolean.TRUE.equals(userDetails.getTwoFactorEnabled())
+                    && (user.getEmail() == null || user.getEmail().trim().isEmpty())) {
+                return ResponseEntity.badRequest().body(Map.of("message", emailRequiredFor2faMsg));
             }
-            if (userDetails.getEmail() != null && !userDetails.getEmail().isEmpty()) {
-                user.setEmail(userDetails.getEmail());
+            user.setTwoFactorEnabled(userDetails.getTwoFactorEnabled());
+        }
+
+        Set<Long> oldRoleIds = extractRoleIds(user.getRoles());
+        String oldRoleNames = formatRoleNames(user.getRoles());
+        Long oldReportedToId = user.getReportedToUserId();
+
+        boolean rolesProvided = userDetails.getRoles() != null && !userDetails.getRoles().isEmpty();
+        boolean reportedToProvided = Boolean.TRUE.equals(userDetails.getUpdateReportedTo())
+                || userDetails.getReportedToUserId() != null;
+
+        Set<Role> effectiveRoles = rolesProvided ? resolveRoles(userDetails.getRoles()) : user.getRoles();
+        Long effectiveReportedTo = resolveEffectiveReportedTo(user.getReportedToUserId(), userDetails);
+
+        boolean roleChanged = rolesProvided && !extractRoleIds(effectiveRoles).equals(oldRoleIds);
+        boolean reportedToChanged = reportedToProvided && !Objects.equals(effectiveReportedTo, oldReportedToId);
+
+        if ((roleChanged || reportedToChanged) && !isUsernameSuperAdmin(actorName)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", superAdminOnlyRoleHierarchyMsg));
+        }
+
+        if (rolesProvided || reportedToProvided) {
+            String hierarchyError = validateReportingHierarchy(user.getId(), effectiveRoles, effectiveReportedTo);
+            if (hierarchyError != null) {
+                return ResponseEntity.badRequest().body(Map.of("message", hierarchyError));
             }
-            if (userDetails.getIsActive() != null) {
-                user.setIsActive(userDetails.getIsActive());
+            if (rolesProvided) {
+                user.setRoles(effectiveRoles);
             }
-            if (userDetails.getTwoFactorEnabled() != null) {
-                if (Boolean.TRUE.equals(userDetails.getTwoFactorEnabled())
-                        && (user.getEmail() == null || user.getEmail().trim().isEmpty())) {
-                    return ResponseEntity.badRequest().body((Object) Map.of("message", emailRequiredFor2faMsg));
-                }
-                user.setTwoFactorEnabled(userDetails.getTwoFactorEnabled());
-            }
-            if (userDetails.getRoles() != null && !userDetails.getRoles().isEmpty()) {
-                user.setRoles(userDetails.getRoles());
-            }
-            if (userDetails.getPassword() != null && !userDetails.getPassword().isEmpty()) {
-                user.setPassword(passwordEncoder.encode(userDetails.getPassword()));
-            }
-            if (userDetails.getTheme() != null) {
-                user.setTheme(userDetails.getTheme());
-            }
-            return ResponseEntity.ok((Object) userRepository.save(user));
-        }).orElse(ResponseEntity.notFound().build());
+            user.setReportedToUserId(effectiveReportedTo);
+        }
+
+        if (userDetails.getPassword() != null && !userDetails.getPassword().isEmpty()) {
+            user.setPassword(passwordEncoder.encode(userDetails.getPassword()));
+        }
+        if (userDetails.getTheme() != null) {
+            user.setTheme(userDetails.getTheme());
+        }
+
+        User saved = userRepository.save(user);
+        populateReportedToUsernames(List.of(saved));
+
+        if (roleChanged || reportedToChanged) {
+            request.setAttribute(RealtimeEventInterceptor.ATTR_SKIP_HIERARCHY_NOTIF, true);
+            notifyRoleAndHierarchyChanges(saved, oldRoleNames, oldReportedToId, roleChanged, reportedToChanged, actorName);
+        }
+        return ResponseEntity.ok(saved);
     }
 
     @PutMapping("/theme")
-    public ResponseEntity<Map<String, String>> updateUserTheme(@RequestBody Map<String, String> body, java.security.Principal principal) {
-        if (principal == null) return ResponseEntity.status(401).build();
+    public ResponseEntity<Map<String, String>> updateUserTheme(@RequestBody Map<String, String> body, Principal principal) {
+        if (principal == null) {
+            return ResponseEntity.status(401).build();
+        }
         ThemeMode requestedTheme = ThemeMode.fromValue(body.get("theme"));
         User user = userRepository.findUserByUsername(principal.getName());
         if (user != null) {
@@ -139,5 +275,220 @@ public class UserController {
         Map<String, String> res = new HashMap<>();
         res.put("theme", requestedTheme.getValue());
         return ResponseEntity.ok(res);
+    }
+
+    private void notifyUserCreated(User created, String actorName) {
+        String roleText = formatRoleNames(created.getRoles());
+        if (created.getReportedToUserId() != null) {
+            userRepository.findById(created.getReportedToUserId()).ifPresent(manager -> {
+                Notification mgrNotif = Notification.builder()
+                        .title("New Team Member Assigned")
+                        .message(created.getUsername() + " (" + roleText + ") has been added and assigned to report to you by " + actorName + ".")
+                        .type("GENERAL")
+                        .priority("NORMAL")
+                        .targetRoute("/admin/users")
+                        .entityType("USER")
+                        .entityId(String.valueOf(created.getId()))
+                        .createdBy(actorName)
+                        .build();
+                notificationService.notifyUsers(mgrNotif, List.of(manager), actorName);
+            });
+        }
+    }
+
+    private void notifyRoleAndHierarchyChanges(
+            User updated,
+            String oldRoleNames,
+            Long oldManagerId,
+            boolean roleChanged,
+            boolean reportedToChanged,
+            String actorName
+    ) {
+        String newRoleNames = formatRoleNames(updated.getRoles());
+        User oldManager = oldManagerId != null ? userRepository.findById(oldManagerId).orElse(null) : null;
+        User newManager = updated.getReportedToUserId() != null
+                ? userRepository.findById(updated.getReportedToUserId()).orElse(null)
+                : null;
+
+        String oldMgrName = oldManager != null ? oldManager.getUsername() : "None (Top Level)";
+        String newMgrName = newManager != null ? newManager.getUsername() : "None (Top Level)";
+
+        List<String> userChanges = new ArrayList<>();
+        if (roleChanged) {
+            userChanges.add("Role changed from " + oldRoleNames + " to " + newRoleNames);
+        }
+        if (reportedToChanged) {
+            userChanges.add("Reporting manager changed from " + oldMgrName + " to " + newMgrName);
+        }
+        String summary = String.join("; ", userChanges);
+
+        // 1. Notify affected user
+        Notification userNotif = Notification.builder()
+                .title("Account Role / Reporting Updated")
+                .message(summary + " (updated by " + actorName + ").")
+                .type("GENERAL")
+                .priority("HIGH")
+                .targetRoute("/dashboard")
+                .entityType("USER")
+                .entityId(String.valueOf(updated.getId()))
+                .createdBy(actorName)
+                .build();
+        notificationService.notifyUsers(userNotif, List.of(updated), actorName);
+
+        // 2. Notify new reporting manager (if present)
+        if (newManager != null) {
+            Notification newMgrNotif = Notification.builder()
+                    .title("Team Member Update: " + updated.getUsername())
+                    .message(updated.getUsername() + " (" + newRoleNames + ") — " + summary + " (by " + actorName + ").")
+                    .type("GENERAL")
+                    .priority("NORMAL")
+                    .targetRoute("/admin/users")
+                    .entityType("USER")
+                    .entityId(String.valueOf(updated.getId()))
+                    .createdBy(actorName)
+                    .build();
+            notificationService.notifyUsers(newMgrNotif, List.of(newManager), actorName);
+        }
+
+        // 3. Notify previous reporting manager if different from new manager
+        if (reportedToChanged && oldManager != null
+                && (newManager == null || !oldManager.getId().equals(newManager.getId()))) {
+            Notification oldMgrNotif = Notification.builder()
+                    .title("Team Member Reassigned: " + updated.getUsername())
+                    .message(updated.getUsername() + " has been moved from your reporting team to " + newMgrName + " by " + actorName + ".")
+                    .type("GENERAL")
+                    .priority("NORMAL")
+                    .targetRoute("/admin/users")
+                    .entityType("USER")
+                    .entityId(String.valueOf(updated.getId()))
+                    .createdBy(actorName)
+                    .build();
+            notificationService.notifyUsers(oldMgrNotif, List.of(oldManager), actorName);
+        }
+    }
+
+    private Long resolveEffectiveReportedTo(Long existingReportedTo, User userDetails) {
+        if (Boolean.TRUE.equals(userDetails.getUpdateReportedTo())) {
+            return userDetails.getReportedToUserId();
+        }
+        if (userDetails.getReportedToUserId() != null) {
+            return userDetails.getReportedToUserId();
+        }
+        return existingReportedTo;
+    }
+
+    private boolean isUsernameSuperAdmin(String username) {
+        if (username == null || username.isBlank()) {
+            return false;
+        }
+        User actor = userRepository.findUserByUsername(username);
+        return actor != null && hasSuperAdminRole(actor.getRoles());
+    }
+
+    private Set<Long> extractRoleIds(Set<Role> roles) {
+        if (roles == null || roles.isEmpty()) {
+            return Set.of();
+        }
+        Set<Long> ids = new LinkedHashSet<>();
+        for (Role r : roles) {
+            if (r != null && r.getId() != null) {
+                ids.add(r.getId());
+            }
+        }
+        return ids;
+    }
+
+    private String formatRoleNames(Set<Role> roles) {
+        if (roles == null || roles.isEmpty()) {
+            return "None";
+        }
+        return roles.stream()
+                .map(Role::getName)
+                .filter(Objects::nonNull)
+                .sorted()
+                .collect(Collectors.joining(", "));
+    }
+
+    private Set<Role> resolveRoles(Set<Role> incomingRoles) {
+        if (incomingRoles == null || incomingRoles.isEmpty()) {
+            return Set.of();
+        }
+        Set<Role> resolved = new HashSet<>();
+        for (Role role : incomingRoles) {
+            if (role == null) {
+                continue;
+            }
+            if (role.getId() != null) {
+                roleRepository.findById(role.getId()).ifPresent(resolved::add);
+            } else {
+                resolved.add(role);
+            }
+        }
+        return resolved;
+    }
+
+    private boolean hasSuperAdminRole(Set<Role> roles) {
+        if (roles == null || roles.isEmpty()) {
+            return false;
+        }
+        return roles.stream().anyMatch(r -> {
+            String roleName = r != null && r.getName() != null ? r.getName() : "";
+            String normalized = roleName.replaceFirst("(?i)^ROLE_", "").trim().toUpperCase(Locale.ENGLISH);
+            return SUPER_ADMIN_ROLE.equals(normalized);
+        });
+    }
+
+    private String validateReportingHierarchy(Long currentUserId, Set<Role> roles, Long reportedToUserId) {
+        boolean isSuperAdmin = hasSuperAdminRole(roles);
+        if (reportedToUserId == null) {
+            return isSuperAdmin ? null : reportedUserRequiredMsg;
+        }
+        if (currentUserId != null && currentUserId.equals(reportedToUserId)) {
+            return reportedUserSelfMsg;
+        }
+        if (!userRepository.existsById(reportedToUserId)) {
+            return reportedUserNotFoundMsg;
+        }
+        if (currentUserId != null && wouldCreateCycle(currentUserId, reportedToUserId)) {
+            return reportedUserCycleMsg;
+        }
+        return null;
+    }
+
+    private boolean wouldCreateCycle(Long userId, Long candidateManagerId) {
+        Map<Long, Long> managerMap = userRepository.findAll().stream()
+                .filter(u -> u.getId() != null && u.getReportedToUserId() != null)
+                .collect(Collectors.toMap(User::getId, User::getReportedToUserId, (a, b) -> a));
+
+        Set<Long> visited = new HashSet<>();
+        Long cursor = candidateManagerId;
+        while (cursor != null) {
+            if (cursor.equals(userId)) {
+                return true;
+            }
+            if (!visited.add(cursor)) {
+                return false;
+            }
+            cursor = managerMap.get(cursor);
+        }
+        return false;
+    }
+
+    private void populateReportedToUsernames(List<User> users) {
+        if (users == null || users.isEmpty()) {
+            return;
+        }
+        boolean anyLinked = users.stream().anyMatch(u -> u.getReportedToUserId() != null);
+        if (!anyLinked) {
+            return;
+        }
+        Map<Long, String> usernameMap = userRepository.findAll().stream()
+                .filter(u -> u.getId() != null && u.getUsername() != null)
+                .collect(Collectors.toMap(User::getId, User::getUsername, (a, b) -> a));
+        for (User u : users) {
+            if (u.getReportedToUserId() != null) {
+                u.setReportedToUsername(usernameMap.get(u.getReportedToUserId()));
+            }
+        }
     }
 }
