@@ -9,8 +9,9 @@ import { ThemeService } from './services/theme.service';
 import { LoadingService } from './services/loading.service';
 import { PermissionService } from './services/permission.service';
 import { ConfirmDialogService, ConfirmDialogState } from './services/confirm-dialog.service';
-import { RealtimeService, WsConnectionState } from './services/realtime.service';
+import { RealtimeService, RealtimeNotificationPayload, WsConnectionState } from './services/realtime.service';
 import { AppSettingsService } from './services/app-settings.service';
+import { NotificationSoundService } from './services/notification-sound.service';
 import { Constants } from './utils/constant';
 import { Subscription } from 'rxjs';
 
@@ -30,12 +31,30 @@ export class AppComponent implements OnInit {
   confirmDialogService = inject(ConfirmDialogService);
   realtimeService = inject(RealtimeService);
   appSettingsService = inject(AppSettingsService);
+  soundService = inject(NotificationSoundService);
   router = inject(Router);
   readonly PAGE = Constants.PAGE_KEYS;
 
   logoUrl = Constants.SETTINGS.DEFAULT_LOGO_PATH;
   wsState: WsConnectionState = 'disconnected';
   private wsSubs: Subscription[] = [];
+
+  livePopups: Array<{
+    uid: string;
+    id?: number;
+    title: string;
+    message: string;
+    type: string;
+    priority: string;
+    targetRoute?: string | null;
+    createdBy?: string | null;
+    durationMs: number;
+    remainingMs: number;
+    paused: boolean;
+    startedAt: number;
+    timer: ReturnType<typeof setTimeout> | null;
+  }> = [];
+  private readonly shownPopupIds = new Set<number>();
 
   loadingMessage = Constants.LOADING.DEFAULT_MESSAGE;
   confirmState: ConfirmDialogState | null = null;
@@ -125,6 +144,7 @@ export class AppComponent implements OnInit {
       
       const savedUserTheme = this.loggedInUser ? localStorage.getItem(`krs_theme_${this.loggedInUser}`) : null;
       this.themeService.applyUserTheme(savedUserTheme, this.loggedInUser);
+      this.soundService.initForUser(this.loggedInUser);
 
       if (!this.permissionService.isLoaded) {
         this.permissionService.loadMyPermissions().subscribe();
@@ -177,8 +197,121 @@ export class AppComponent implements OnInit {
       }),
       this.realtimeService.onTopicsSilent([T.APP_SETTINGS], () => {
         this.appSettingsService.loadPublicSettings().subscribe();
+      }),
+      this.realtimeService.notificationPopups$.subscribe(evt => {
+        if (evt.payload) {
+          this.showLivePopup(evt.payload);
+        }
       })
     );
+  }
+
+  private showLivePopup(payload: RealtimeNotificationPayload): void {
+    if (!payload.message) {
+      return;
+    }
+    if (payload.id != null) {
+      if (this.shownPopupIds.has(payload.id)) {
+        return;
+      }
+      this.shownPopupIds.add(payload.id);
+      if (this.shownPopupIds.size > 100) {
+        const first = this.shownPopupIds.values().next().value;
+        if (first !== undefined) {
+          this.shownPopupIds.delete(first);
+        }
+      }
+    }
+
+    const durationMs = Constants.NOTIFICATION_POPUP.DURATION_MS;
+    const uid = `${payload.id ?? 'n'}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const popup = {
+      uid,
+      id: payload.id,
+      title: payload.title?.trim() || 'New Notification',
+      message: payload.message,
+      type: (payload.type || 'GENERAL').toUpperCase(),
+      priority: (payload.priority || 'NORMAL').toUpperCase(),
+      targetRoute: payload.targetRoute ?? null,
+      createdBy: payload.createdBy ?? null,
+      durationMs,
+      remainingMs: durationMs,
+      paused: false,
+      startedAt: Date.now(),
+      timer: null as ReturnType<typeof setTimeout> | null
+    };
+
+    popup.timer = setTimeout(() => this.dismissLivePopup(uid), durationMs);
+    this.livePopups = [popup, ...this.livePopups];
+    this.soundService.playChime(popup.priority);
+
+    while (this.livePopups.length > Constants.NOTIFICATION_POPUP.MAX_VISIBLE) {
+      const oldest = this.livePopups.pop();
+      if (oldest?.timer) {
+        clearTimeout(oldest.timer);
+      }
+    }
+  }
+
+  pauseLivePopup(uid: string): void {
+    const popup = this.livePopups.find(p => p.uid === uid);
+    if (!popup || popup.paused) {
+      return;
+    }
+    popup.paused = true;
+    const elapsed = Date.now() - popup.startedAt;
+    popup.remainingMs = Math.max(400, popup.remainingMs - elapsed);
+    if (popup.timer) {
+      clearTimeout(popup.timer);
+      popup.timer = null;
+    }
+  }
+
+  resumeLivePopup(uid: string): void {
+    const popup = this.livePopups.find(p => p.uid === uid);
+    if (!popup || !popup.paused) {
+      return;
+    }
+    popup.paused = false;
+    popup.startedAt = Date.now();
+    popup.timer = setTimeout(() => this.dismissLivePopup(uid), popup.remainingMs);
+  }
+
+  dismissLivePopup(uid: string, event?: Event): void {
+    if (event) {
+      event.stopPropagation();
+    }
+    const target = this.livePopups.find(p => p.uid === uid);
+    if (target?.timer) {
+      clearTimeout(target.timer);
+    }
+    this.livePopups = this.livePopups.filter(p => p.uid !== uid);
+  }
+
+  openLivePopup(popup: { uid: string; id?: number; targetRoute?: string | null }): void {
+    if (popup.id) {
+      this.notificationService.markAsRead(popup.id).subscribe();
+      const match = this.notifications.find(n => n.id === popup.id);
+      if (match && !match.isRead) {
+        match.isRead = true;
+        match.read = true;
+      }
+    }
+    this.dismissLivePopup(popup.uid);
+    if (popup.targetRoute) {
+      this.router.navigateByUrl(popup.targetRoute);
+    } else {
+      this.isNotifOpen = true;
+    }
+  }
+
+  getPopupIcon(type: string): string {
+    const upper = (type || '').toUpperCase();
+    if (upper.includes('OVERDUE')) return '🚨';
+    if (upper.includes('DB_BACKUP')) return '🗄️';
+    if (upper.includes('RM') || upper.includes('SD')) return '🔒';
+    if (upper.includes('APPROVAL')) return '📑';
+    return '🔔';
   }
 
   onHeaderLogoError(): void {
@@ -223,6 +356,13 @@ export class AppComponent implements OnInit {
   private clearRealtimeSubscriptions(): void {
     this.wsSubs.forEach(s => s.unsubscribe());
     this.wsSubs = [];
+    this.livePopups.forEach(p => {
+      if (p.timer) {
+        clearTimeout(p.timer);
+      }
+    });
+    this.livePopups = [];
+    this.shownPopupIds.clear();
   }
 
   loadMoreNotifications() {

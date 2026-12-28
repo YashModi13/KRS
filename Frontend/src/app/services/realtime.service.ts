@@ -6,6 +6,17 @@ import { Constants } from '../utils/constant';
 import { LoadingService } from './loading.service';
 import { PermissionService } from './permission.service';
 
+export interface RealtimeNotificationPayload {
+  id?: number;
+  title?: string | null;
+  message?: string;
+  type?: string;
+  priority?: string;
+  targetRoute?: string | null;
+  createdBy?: string | null;
+  createdAt?: string | null;
+}
+
 export interface RealtimeEvent {
   type: 'DATA_CHANGED' | 'CONNECTED' | 'PING' | 'PONG' | string;
   topics?: string[];
@@ -13,6 +24,7 @@ export interface RealtimeEvent {
   path?: string;
   actor?: string;
   timestamp?: string;
+  payload?: RealtimeNotificationPayload | null;
 }
 
 export type WsConnectionState = 'connected' | 'connecting' | 'disconnected';
@@ -37,6 +49,9 @@ export class RealtimeService {
 
   readonly events$ = this.eventSubject.asObservable();
   readonly connectionState$ = this.stateSubject.asObservable();
+  readonly notificationPopups$ = this.events$.pipe(
+    filter(evt => evt.type === 'DATA_CHANGED' && !!evt.payload?.message)
+  );
 
   connect(token: string | null): void {
     if (!token) {

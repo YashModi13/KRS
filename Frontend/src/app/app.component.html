@@ -86,6 +86,23 @@
           </svg>
         </button>
 
+        <button type="button" class="theme-toggle-btn" (click)="soundService.toggleMute()"
+          [title]="soundService.muted ? 'Unmute notification sound' : 'Mute notification sound'"
+          [attr.aria-label]="soundService.muted ? 'Unmute notification sound' : 'Mute notification sound'">
+          <svg *ngIf="!soundService.muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg *ngIf="soundService.muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+
         <button type="button" class="notify-btn" (click)="toggleNotifications()"
           [title]="computedUnreadCount + ' unread notification' + (computedUnreadCount === 1 ? '' : 's')"
           [attr.aria-label]="computedUnreadCount + ' unread notifications'"
@@ -277,6 +294,42 @@
 <ng-template #unauthTemplate>
   <router-outlet></router-outlet>
 </ng-template>
+
+<!-- Live WebSocket Notification Popups (Left Side Stack) -->
+<div *ngIf="authService.isLoggedIn() && livePopups.length > 0" class="ws-notif-stack" aria-live="polite" aria-label="Live notifications">
+  <div
+    *ngFor="let p of livePopups"
+    class="ws-notif-popup"
+    [class.priority-high]="p.priority === 'HIGH' || p.priority === 'URGENT'"
+    [class.priority-backup]="p.type === 'DB_BACKUP'"
+    [class.paused]="p.paused"
+    role="button"
+    tabindex="0"
+    (mouseenter)="pauseLivePopup(p.uid)"
+    (mouseleave)="resumeLivePopup(p.uid)"
+    (click)="openLivePopup(p)"
+    (keydown.enter)="openLivePopup(p)"
+    (keydown.space)="$event.preventDefault(); openLivePopup(p)"
+  >
+    <div class="ws-notif-icon" aria-hidden="true">{{ getPopupIcon(p.type) }}</div>
+    <div class="ws-notif-body">
+      <div class="ws-notif-top">
+        <span class="ws-notif-title">{{ p.title }}</span>
+        <span class="ws-notif-time">Just now</span>
+      </div>
+      <div class="ws-notif-msg">{{ p.message }}</div>
+      <div class="ws-notif-meta" *ngIf="p.targetRoute">Click to view details →</div>
+    </div>
+    <button
+      type="button"
+      class="ws-notif-close"
+      (click)="dismissLivePopup(p.uid, $event)"
+      title="Dismiss"
+      aria-label="Dismiss notification"
+    >✕</button>
+    <div class="ws-notif-progress" [style.animation-duration.ms]="p.durationMs"></div>
+  </div>
+</div>
 
 <!-- Global API Loading Overlay -->
 <div *ngIf="loadingService.isLoading$ | async" class="global-loader-overlay" role="status" aria-live="polite" aria-busy="true">

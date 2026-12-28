@@ -362,6 +362,10 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
     - Enforced mandatory reporting user validation for non-`SUPER_ADMIN` roles (optional for `SUPER_ADMIN`), self-report block, and circular-loop detection in `UserController` (`POST /api/users`, `PUT /api/users/{id}`, plus `GET /api/users/managers` and `reportedToUserId` filter on `GET /api/users`).
     - Added **Reports To** column, **All Managers** filter, and dynamic mandatory/optional **Reports To** dropdowns in both **Add New User** & **Change Profile** modals on `/admin/users`.
     - Enforced **`SUPER_ADMIN`-only role & reporting-manager changes** (HTTP `403` on backend + disabled/locked UI controls for non-`SUPER_ADMIN` admins), automatic **targeted notifications** to affected user + new manager + previous manager on any role/reporting change, and automatic async (virtual-thread) **hierarchy activity notifications** via `ActivityHierarchyNotificationService` hooked into `RealtimeEventInterceptor` so reporting managers receive live WebSocket bell alerts whenever subordinate users add, update, delete, award, rollback, or restore data across any module.
+  - Added **Left-Side Auto-Dismiss Live WebSocket Notification Popups**:
+    - Extended `RealtimeEvent` & `RealtimeEventService.sendTopicsToUsers(...)` with an optional `payload` preview emitted only on newly created notifications (`NotificationService.notifyUsers(...)`).
+    - Added message-style stacked popups on the bottom-left (`AppComponent`, `RealtimeService.notificationPopups$`, `Constants.NOTIFICATION_POPUP`: `6s` auto-dismiss, max `4` visible, hover-to-pause progress bar, click to mark read & open `targetRoute`, `✕` dismiss, dark/light theme support).
+    - Added Web Audio API **`NotificationSoundService`** playing pleasant two-tone (or urgent three-tone for `HIGH`/`URGENT`) chimes on incoming WebSocket notification popups with a per-user **🔊 / 🔇 mute toggle** in the top header bar (persisted in `localStorage`, zero external audio assets).
 
 - **2026-12-26:**
   - Implemented **Database-Backed & Backend-Enforced Role/User RBAC Permissions**:

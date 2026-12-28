@@ -172,6 +172,17 @@ public class RealtimeEventService {
     }
 
     public void sendTopicsToUsers(Set<String> targetUsernames, Set<String> topics, String method, String path, String actor) {
+        sendTopicsToUsers(targetUsernames, topics, method, path, actor, null);
+    }
+
+    public void sendTopicsToUsers(
+            Set<String> targetUsernames,
+            Set<String> topics,
+            String method,
+            String path,
+            String actor,
+            Map<String, Object> payload
+    ) {
         if (!enabled || targetUsernames == null || targetUsernames.isEmpty() || topics == null || topics.isEmpty() || sessions.isEmpty()) {
             return;
         }
@@ -187,7 +198,7 @@ public class RealtimeEventService {
         }
         Set<String> targetSet = Set.copyOf(targetUsernames);
         virtualExecutor.execute(() -> {
-            RealtimeEvent event = new RealtimeEvent(TYPE_DATA_CHANGED, normalizedTopics, method, path, actor, ts);
+            RealtimeEvent event = new RealtimeEvent(TYPE_DATA_CHANGED, normalizedTopics, method, path, actor, ts, payload);
             String json = serializeSafely(event);
             if (json == null) {
                 return;

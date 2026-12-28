@@ -1377,4 +1377,226 @@ tr:hover { background: #f8fafc; }
   }
 }
 
+/* ===== Left-Side Live WebSocket Notification Popup Stack ===== */
+.ws-notif-stack {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  z-index: 10900;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 10px;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+.ws-notif-popup {
+  pointer-events: auto;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 13px 14px 15px;
+  border-radius: 13px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #2563eb;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
+  cursor: pointer;
+  animation: wsNotifSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ws-notif-popup:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 18px 36px rgba(15, 23, 42, 0.22);
+}
+
+.ws-notif-popup.priority-high {
+  border-left-color: #ef4444;
+}
+
+.ws-notif-popup.priority-backup {
+  border-left-color: #10b981;
+}
+
+.ws-notif-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #eff6ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.ws-notif-popup.priority-high .ws-notif-icon {
+  background: #fef2f2;
+}
+
+.ws-notif-popup.priority-backup .ws-notif-icon {
+  background: #ecfdf5;
+}
+
+.ws-notif-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ws-notif-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
+.ws-notif-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-notif-time {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ws-notif-msg {
+  font-size: 12.2px;
+  line-height: 1.42;
+  color: #334155;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.ws-notif-meta {
+  margin-top: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #2563eb;
+}
+
+.ws-notif-close {
+  background: none;
+  border: none;
+  color: #94a3b8;
+  font-size: 13px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.ws-notif-close:hover {
+  color: #0f172a;
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.ws-notif-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(90deg, #2563eb, #60a5fa);
+  transform-origin: left center;
+  animation: wsNotifCountdown linear forwards;
+}
+
+.ws-notif-popup.priority-high .ws-notif-progress {
+  background: linear-gradient(90deg, #dc2626, #f87171);
+}
+
+.ws-notif-popup.priority-backup .ws-notif-progress {
+  background: linear-gradient(90deg, #059669, #34d399);
+}
+
+.ws-notif-popup.paused .ws-notif-progress {
+  animation-play-state: paused;
+}
+
+[data-theme="dark"] .ws-notif-popup {
+  background: #1e293b;
+  border-color: #334155;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="dark"] .ws-notif-icon {
+  background: rgba(59, 130, 246, 0.18);
+}
+
+[data-theme="dark"] .ws-notif-popup.priority-high .ws-notif-icon {
+  background: rgba(239, 68, 68, 0.2);
+}
+
+[data-theme="dark"] .ws-notif-popup.priority-backup .ws-notif-icon {
+  background: rgba(16, 185, 129, 0.2);
+}
+
+[data-theme="dark"] .ws-notif-title {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .ws-notif-time {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .ws-notif-msg {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .ws-notif-meta {
+  color: #60a5fa; /* NOSONAR */
+}
+
+[data-theme="dark"] .ws-notif-close {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .ws-notif-close:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+@keyframes wsNotifSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes wsNotifCountdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@media (max-width: 640px) {
+  .ws-notif-stack {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+  }
+}
+
+
 

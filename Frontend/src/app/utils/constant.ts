@@ -67,6 +67,12 @@ export const Constants = {
       APP_SETTINGS: 'APP_SETTINGS'
     }
   },
+  NOTIFICATION_POPUP: {
+    DURATION_MS: 6000,
+    MAX_VISIBLE: 4,
+    SOUND_ENABLED_DEFAULT: true,
+    SOUND_STORAGE_KEY_PREFIX: 'krs_notif_sound_'
+  },
   SETTINGS: {
     DEFAULT_FISCAL_YEAR: '2026-2027',
     DEFAULT_LOGIN_TAGLINE: 'Enterprise Project Management & PWD Tracking Platform',

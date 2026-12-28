@@ -19,8 +19,10 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -162,7 +164,23 @@ public class NotificationService {
         }
         if (!mappings.isEmpty()) {
             mappingRepository.saveAll(mappings);
-            pushNotificationSignalToUsers(targetUsernames, "POST", "/api/notifications", saved.getCreatedBy());
+            Map<String, Object> preview = new LinkedHashMap<>();
+            preview.put("id", saved.getId());
+            preview.put("title", saved.getTitle());
+            preview.put("message", saved.getMessage());
+            preview.put("type", saved.getType());
+            preview.put("priority", saved.getPriority() != null ? saved.getPriority() : "NORMAL");
+            preview.put("targetRoute", saved.getTargetRoute());
+            preview.put("createdBy", saved.getCreatedBy());
+            preview.put("createdAt", saved.getCreatedAt() != null ? saved.getCreatedAt().toString() : null);
+            realtimeEventService.sendTopicsToUsers(
+                    targetUsernames,
+                    Set.of(RealtimeTopic.NOTIFICATIONS),
+                    "POST",
+                    "/api/notifications",
+                    saved.getCreatedBy(),
+                    preview
+            );
         }
         return saved;
     }
