@@ -50,6 +50,9 @@ public class AppSettings {
     @Column(name = "logo_content_type", length = 80)
     private String logoContentType;
 
+    @Column(name = "notification_sound", nullable = false, length = 40)
+    private String notificationSound;
+
     @Column(name = "updated_by", length = 150)
     private String updatedBy;
 
@@ -60,6 +63,9 @@ public class AppSettings {
     protected void onCreate() {
         if (id == null) {
             id = SINGLETON_ID;
+        }
+        if (notificationSound == null || notificationSound.isBlank()) {
+            notificationSound = "CLASSIC_CHIME";
         }
         if (updatedAt == null) {
             updatedAt = LocalDateTime.now(ZoneId.systemDefault());

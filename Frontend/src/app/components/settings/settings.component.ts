@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { RaBillRateSettings } from '../../services/project.service';
 import { RaBillService } from '../../services/ra-bill.service';
 import { AppSettings, AppSettingsService } from '../../services/app-settings.service';
+import { NotificationSoundService } from '../../services/notification-sound.service';
 import { ToastService } from '../../services/toast.service';
 import { PermissionService } from '../../services/permission.service';
 import { ConfirmDialogService } from '../../services/confirm-dialog.service';
@@ -21,6 +22,7 @@ import { Constants } from '../../utils/constant';
 export class SettingsComponent implements OnInit, OnDestroy {
   private readonly raBillService = inject(RaBillService);
   private readonly appSettingsService = inject(AppSettingsService);
+  private readonly soundService = inject(NotificationSoundService);
   private readonly realtimeService = inject(RealtimeService);
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly toastService = inject(ToastService);
@@ -31,6 +33,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   readonly ACTION = Constants.ACTION_KEYS;
   readonly SETTINGS_CONST = Constants.SETTINGS;
   readonly fiscalYearOptions = Constants.SETTINGS.FISCAL_YEARS;
+  readonly soundPresets = Constants.NOTIFICATION_POPUP.SOUND_PRESETS;
 
   appSettings: AppSettings = { ...this.appSettingsService.current };
   isLoadingAppSettings = false;
@@ -78,6 +81,14 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   onLogoError(): void {
     this.logoLoadFallback = true;
+  }
+
+  selectSoundPreset(presetKey: string): void {
+    this.soundService.previewSound(presetKey);
+    if (!this.canEdit) {
+      return;
+    }
+    this.appSettings.notificationSound = presetKey;
   }
 
   loadAppSettings(): void {

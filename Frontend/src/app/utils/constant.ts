@@ -71,7 +71,16 @@ export const Constants = {
     DURATION_MS: 6000,
     MAX_VISIBLE: 4,
     SOUND_ENABLED_DEFAULT: true,
-    SOUND_STORAGE_KEY_PREFIX: 'krs_notif_sound_'
+    SOUND_STORAGE_KEY_PREFIX: 'krs_notif_sound_',
+    DEFAULT_SOUND_PRESET: 'CLASSIC_CHIME',
+    SOUND_PRESETS: [
+      { value: 'CLASSIC_CHIME', label: 'Classic Chime', desc: 'Balanced two-tone gentle alert' },
+      { value: 'SOFT_PING', label: 'Soft Ping', desc: 'Clean crystal-like single ping' },
+      { value: 'BELL_RING', label: 'Office Bell', desc: 'Crisp double desk bell' },
+      { value: 'DIGITAL_POP', label: 'Digital Pop', desc: 'Modern quick rising tone' },
+      { value: 'WARM_MARIMBA', label: 'Warm Marimba', desc: 'Friendly three-note melody' },
+      { value: 'GENTLE_DROP', label: 'Water Drop', desc: 'Subtle soft descending drop' }
+    ]
   },
   SETTINGS: {
     DEFAULT_FISCAL_YEAR: '2026-2027',

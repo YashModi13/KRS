@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/roles")
@@ -20,6 +21,7 @@ import java.util.Optional;
 public class RoleController {
 
     private static final String SUPER_ADMIN_ROLE = "SUPER_ADMIN";
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "name", "description", "isActive");
 
     private final RoleRepository roleRepository;
 
@@ -41,11 +43,13 @@ public class RoleController {
             @RequestParam(required = false, defaultValue = "id") String sortBy,
             @RequestParam(required = false, defaultValue = "asc") String sortDir) {
         
-        int page = offset / limit;
-        
+        int safeLimit = Math.max(1, limit);
+        int page = Math.max(0, offset) / safeLimit;
+        String safeSortBy = ALLOWED_SORT_FIELDS.contains(sortBy) ? sortBy : "id";
+
         Sort sort = Sort.by(
             sortDir.equalsIgnoreCase("desc") ? Sort.Direction.DESC : Sort.Direction.ASC,
-            sortBy
+            safeSortBy
         );
         
         Page<Role> rolePage = roleRepository.searchRoles(name, description, status, PageRequest.of(page, limit, sort));
@@ -67,8 +71,16 @@ public class RoleController {
     
     @PostMapping
     @PreAuthorize("@rbac.can('ROLE_MANAGEMENT', 'CREATE')")
-    public Role createRole(@RequestBody Role role) {
-        return roleRepository.save(role);
+    public ResponseEntity<Object> createRole(@RequestBody Role role) {
+        if (role == null || role.getName() == null || role.getName().trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Role name is required."));
+        }
+        String trimmed = role.getName().trim();
+        if (SUPER_ADMIN_ROLE.equalsIgnoreCase(trimmed) || roleRepository.findByNameIgnoreCase(trimmed).isPresent()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Role already exists or name is reserved."));
+        }
+        role.setName(trimmed);
+        return ResponseEntity.ok(roleRepository.save(role));
     }
     
     @PutMapping("/{id}")

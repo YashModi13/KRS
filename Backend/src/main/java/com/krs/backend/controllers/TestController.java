@@ -2,6 +2,7 @@ package com.krs.backend.controllers;
 
 import com.krs.backend.services.S3StorageService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,6 +47,7 @@ public class TestController {
      * Test endpoint to verify Neon Object Storage (S3) upload and URL generation
      */
     @GetMapping("/s3")
+    @PreAuthorize("@rbac.can('DB_BACKUP', 'VIEW')")
     public ResponseEntity<Map<String, Object>> testS3() {
         Map<String, Object> response = new HashMap<>();
         if (s3StorageService == null || !s3StorageService.isEnabled()) {

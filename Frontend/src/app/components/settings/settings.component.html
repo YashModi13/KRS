@@ -83,6 +83,50 @@
   </div>
 </div>
 
+<!-- Live Notification Sound Selector Card -->
+<div class="card settings-card">
+  <div class="card-hdr settings-card-hdr">
+    <span>🔔 Application Notification Sound</span>
+    <span *ngIf="!canEdit" class="badge badge-info">👁 View Only</span>
+  </div>
+  <div class="card-body">
+    <p class="settings-desc">
+      Choose the live WebSocket notification chime played across the application. Clicking any sound automatically previews it — then click <strong>Save Sound</strong> to apply it dynamically for all active users.
+    </p>
+    <div class="settings-sound-grid">
+      <div
+        *ngFor="let preset of soundPresets"
+        class="settings-sound-card"
+        [class.selected]="appSettings.notificationSound === preset.value"
+        [class.readonly]="!canEdit"
+        role="button"
+        tabindex="0"
+        (click)="selectSoundPreset(preset.value)"
+        (keydown.enter)="selectSoundPreset(preset.value)"
+        (keydown.space)="$event.preventDefault(); selectSoundPreset(preset.value)"
+      >
+        <div class="settings-sound-info">
+          <div class="settings-sound-name">
+            <span class="settings-sound-radio" [class.checked]="appSettings.notificationSound === preset.value"></span>
+            <span>{{ preset.label }}</span>
+          </div>
+          <div class="settings-sound-desc">{{ preset.desc }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="settings-btn-row" *ngIf="canEdit">
+      <button
+        type="button"
+        class="btn btn-primary"
+        (click)="saveAppSettings()"
+        [disabled]="isSavingAppSettings || isLoadingAppSettings"
+      >
+        {{ isSavingAppSettings ? 'Saving...' : 'Save Sound' }}
+      </button>
+    </div>
+  </div>
+</div>
+
 <div class="card">
   <div class="card-hdr settings-card-hdr">
     <span>Default RA Bill Deduction &amp; GST Rates (%)</span>

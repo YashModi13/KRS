@@ -38,6 +38,7 @@ import java.util.stream.Collectors;
 public class UserController {
 
     private static final String SUPER_ADMIN_ROLE = "SUPER_ADMIN";
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "username", "email", "isActive");
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -92,9 +93,10 @@ public class UserController {
         Long safeRoleId = (roleId == null) ? -1L : roleId;
         Long safeReportedToId = (reportedToUserId == null) ? -1L : reportedToUserId;
 
+        String safeSortBy = ALLOWED_SORT_FIELDS.contains(sortBy) ? sortBy : "id";
         Sort sort = Sort.by(
                 sortDir.equalsIgnoreCase("desc") ? Sort.Direction.DESC : Sort.Direction.ASC,
-                sortBy
+                safeSortBy
         );
 
         Page<User> userPage = userRepository.searchUsers(

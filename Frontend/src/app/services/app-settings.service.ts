@@ -11,6 +11,7 @@ export interface AppSettings {
   defaultFiscalYear: string;
   loginTagline: string;
   loginFooter: string;
+  notificationSound: string;
   hasCustomLogo: boolean;
   updatedBy?: string | null;
   updatedAt?: string | null;
@@ -28,6 +29,7 @@ export class AppSettingsService {
     defaultFiscalYear: Constants.SETTINGS.DEFAULT_FISCAL_YEAR,
     loginTagline: Constants.SETTINGS.DEFAULT_LOGIN_TAGLINE,
     loginFooter: Constants.SETTINGS.DEFAULT_LOGIN_FOOTER,
+    notificationSound: Constants.NOTIFICATION_POPUP.DEFAULT_SOUND_PRESET,
     hasCustomLogo: false
   };
 
@@ -112,6 +114,7 @@ export class AppSettingsService {
       defaultFiscalYear: incoming.defaultFiscalYear?.trim() || Constants.SETTINGS.DEFAULT_FISCAL_YEAR,
       loginTagline: incoming.loginTagline?.trim() || Constants.SETTINGS.DEFAULT_LOGIN_TAGLINE,
       loginFooter: incoming.loginFooter?.trim() || Constants.SETTINGS.DEFAULT_LOGIN_FOOTER,
+      notificationSound: incoming.notificationSound?.trim() || Constants.NOTIFICATION_POPUP.DEFAULT_SOUND_PRESET,
       hasCustomLogo: Boolean(incoming.hasCustomLogo),
       updatedBy: incoming.updatedBy ?? null,
       updatedAt: incoming.updatedAt ?? null

@@ -1377,10 +1377,10 @@ tr:hover { background: #f8fafc; }
   }
 }
 
-/* ===== Left-Side Live WebSocket Notification Popup Stack ===== */
+/* ===== Right-Side Live WebSocket Notification Popup Stack ===== */
 .ws-notif-stack {
   position: fixed;
-  left: 20px;
+  right: 20px;
   bottom: 20px;
   z-index: 10900;
   display: flex;
@@ -1576,7 +1576,7 @@ tr:hover { background: #f8fafc; }
 @keyframes wsNotifSlideIn {
   from {
     opacity: 0;
-    transform: translateX(-28px);
+    transform: translateX(28px);
   }
   to {
     opacity: 1;

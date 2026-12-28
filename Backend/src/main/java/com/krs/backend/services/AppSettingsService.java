@@ -33,6 +33,10 @@ public class AppSettingsService {
             "image/png", "image/jpeg", "image/jpg", "image/webp"
     );
 
+    private static final Set<String> ALLOWED_NOTIFICATION_SOUNDS = Set.of(
+            "CLASSIC_CHIME", "SOFT_PING", "BELL_RING", "DIGITAL_POP", "WARM_MARIMBA", "GENTLE_DROP"
+    );
+
     private static final Map<String, String> EXT_BY_CONTENT_TYPE = Map.of(
             "image/png", ".png",
             "image/jpeg", ".jpg",
@@ -58,6 +62,9 @@ public class AppSettingsService {
 
     @Value("${app.settings.default-login-footer:© 2026 Gujarat PWD. All rights reserved.}")
     private String defaultLoginFooter;
+
+    @Value("${app.settings.default-notification-sound:CLASSIC_CHIME}")
+    private String defaultNotificationSound;
 
     @Value("${app.settings.logo-s3-prefix:branding}")
     private String logoS3Prefix;
@@ -115,6 +122,7 @@ public class AppSettingsService {
         current.setDefaultFiscalYear(clamp(hasText(incoming.getDefaultFiscalYear()) ? incoming.getDefaultFiscalYear().trim() : defaultFiscalYear, 20));
         current.setLoginTagline(clamp(hasText(incoming.getLoginTagline()) ? incoming.getLoginTagline().trim() : defaultLoginTagline, 255));
         current.setLoginFooter(clamp(hasText(incoming.getLoginFooter()) ? incoming.getLoginFooter().trim() : defaultLoginFooter, 255));
+        current.setNotificationSound(normalizeNotificationSound(incoming.getNotificationSound()));
         current.setUpdatedBy(hasText(actor) ? actor.trim() : "System Admin");
         current.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
 
@@ -137,6 +145,9 @@ public class AppSettingsService {
         String ext = EXT_BY_CONTENT_TYPE.getOrDefault(contentType, ".png");
         String fileName = "company_logo_" + System.currentTimeMillis() + ext;
         byte[] bytes = file.getBytes();
+        if (!isValidImageSignature(bytes, contentType)) {
+            throw new IllegalArgumentException(invalidLogoTypeMsg);
+        }
 
         String storagePath;
         if (s3StorageService.isEnabled()) {
@@ -207,6 +218,7 @@ public class AppSettingsService {
                     .defaultFiscalYear(defaultFiscalYear)
                     .loginTagline(defaultLoginTagline)
                     .loginFooter(defaultLoginFooter)
+                    .notificationSound(normalizeNotificationSound(defaultNotificationSound))
                     .updatedBy("System")
                     .updatedAt(LocalDateTime.now(ZoneId.systemDefault()))
                     .build();
@@ -222,6 +234,7 @@ public class AppSettingsService {
         dto.put("defaultFiscalYear", settings.getDefaultFiscalYear());
         dto.put("loginTagline", settings.getLoginTagline());
         dto.put("loginFooter", settings.getLoginFooter());
+        dto.put("notificationSound", normalizeNotificationSound(settings.getNotificationSound()));
         dto.put("hasCustomLogo", hasCustomLogo);
         dto.put("updatedBy", settings.getUpdatedBy());
         dto.put("updatedAt", settings.getUpdatedAt());
@@ -241,6 +254,36 @@ public class AppSettingsService {
         } catch (IOException ex) {
             log.warn("Could not delete old local logo '{}': {}", storedPath, ex.getMessage());
         }
+    }
+
+    private String normalizeNotificationSound(String raw) {
+        if (!hasText(raw)) {
+            return ALLOWED_NOTIFICATION_SOUNDS.contains(defaultNotificationSound)
+                    ? defaultNotificationSound
+                    : "CLASSIC_CHIME";
+        }
+        String upper = raw.trim().toUpperCase(Locale.ENGLISH);
+        if (!ALLOWED_NOTIFICATION_SOUNDS.contains(upper)) {
+            return "CLASSIC_CHIME";
+        }
+        return upper;
+    }
+
+    private boolean isValidImageSignature(byte[] bytes, String contentType) {
+        if (bytes == null || bytes.length < 12) {
+            return false;
+        }
+        if ("image/png".equals(contentType)) {
+            return (bytes[0] & 0xFF) == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
+        }
+        if ("image/jpeg".equals(contentType) || "image/jpg".equals(contentType)) {
+            return (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF;
+        }
+        if ("image/webp".equals(contentType)) {
+            return bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                    && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P';
+        }
+        return false;
     }
 
     private String trimOrEmpty(String val) {

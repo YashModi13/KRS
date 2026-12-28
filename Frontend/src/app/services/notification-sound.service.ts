@@ -1,10 +1,13 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { Constants } from '../utils/constant';
+import { AppSettingsService } from './app-settings.service';
 
 @Injectable({
   providedIn: 'root'
 })
 export class NotificationSoundService {
+  private readonly appSettingsService = inject(AppSettingsService);
+
   private audioCtx: AudioContext | null = null;
   private isMuted = !Constants.NOTIFICATION_POPUP.SOUND_ENABLED_DEFAULT;
   private activeStorageKey: string | null = null;
@@ -38,8 +41,21 @@ export class NotificationSoundService {
     return this.isMuted;
   }
 
+  previewSound(presetKey: string): void {
+    this.unlockAudio();
+    this.playPreset(presetKey, 'NORMAL', true);
+  }
+
   playChime(priority?: string): void {
     if (this.isMuted) {
+      return;
+    }
+    const activePreset = this.appSettingsService.current.notificationSound || Constants.NOTIFICATION_POPUP.DEFAULT_SOUND_PRESET;
+    this.playPreset(activePreset, priority, false);
+  }
+
+  private playPreset(presetKey: string, priority?: string, ignoreMute = false): void {
+    if (!ignoreMute && this.isMuted) {
       return;
     }
     const ctx = this.ensureContext();
@@ -54,27 +70,84 @@ export class NotificationSoundService {
       }
       const now = ctx.currentTime;
       const isUrgent = (priority || '').toUpperCase() === 'HIGH' || (priority || '').toUpperCase() === 'URGENT';
-      if (isUrgent) {
-        this.playTone(ctx, 880, now, 0.14, 0.16);
-        this.playTone(ctx, 698.46, now + 0.15, 0.14, 0.14);
-        this.playTone(ctx, 880, now + 0.30, 0.22, 0.15);
-      } else {
-        this.playTone(ctx, 587.33, now, 0.16, 0.12);
-        this.playTone(ctx, 880, now + 0.13, 0.28, 0.11);
+      if (isUrgent && !ignoreMute) {
+        this.playTone(ctx, 'sine', 880, now, 0.14, 0.16);
+        this.playTone(ctx, 'sine', 698.46, now + 0.15, 0.14, 0.14);
+        this.playTone(ctx, 'sine', 880, now + 0.30, 0.22, 0.15);
+        return;
+      }
+
+      switch ((presetKey || '').toUpperCase()) {
+        case 'SOFT_PING':
+          this.playTone(ctx, 'sine', 1046.5, now, 0.36, 0.11);
+          break;
+        case 'BELL_RING':
+          this.playTone(ctx, 'triangle', 1318.5, now, 0.14, 0.13);
+          this.playTone(ctx, 'triangle', 1568, now + 0.11, 0.28, 0.11);
+          break;
+        case 'DIGITAL_POP':
+          this.playTone(ctx, 'sine', 523.25, now, 0.08, 0.13);
+          this.playTone(ctx, 'sine', 783.99, now + 0.07, 0.08, 0.13);
+          this.playTone(ctx, 'sine', 1046.5, now + 0.14, 0.16, 0.12);
+          break;
+        case 'WARM_MARIMBA':
+          this.playTone(ctx, 'triangle', 440, now, 0.14, 0.15);
+          this.playTone(ctx, 'triangle', 554.37, now + 0.10, 0.14, 0.14);
+          this.playTone(ctx, 'triangle', 659.25, now + 0.20, 0.26, 0.13);
+          break;
+        case 'GENTLE_DROP':
+          this.playSweep(ctx, 920, 460, now, 0.20, 0.12);
+          break;
+        case 'CLASSIC_CHIME':
+        default:
+          this.playTone(ctx, 'sine', 587.33, now, 0.16, 0.12);
+          this.playTone(ctx, 'sine', 880, now + 0.13, 0.28, 0.11);
+          break;
       }
     } catch {
       // Ignore Web Audio errors on restricted devices
     }
   }
 
-  private playTone(ctx: AudioContext, freq: number, startTime: number, duration: number, volume: number): void {
+  private playTone(
+    ctx: AudioContext,
+    wave: OscillatorType,
+    freq: number,
+    startTime: number,
+    duration: number,
+    volume: number
+  ): void {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
+    osc.type = wave;
     osc.frequency.setValueAtTime(freq, startTime);
 
     gain.gain.setValueAtTime(0.0001, startTime);
     gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.02);
+  }
+
+  private playSweep(
+    ctx: AudioContext,
+    startFreq: number,
+    endFreq: number,
+    startTime: number,
+    duration: number,
+    volume: number
+  ): void {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(startFreq, startTime);
+    osc.frequency.exponentialRampToValueAtTime(endFreq, startTime + duration);
+
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
     osc.connect(gain);

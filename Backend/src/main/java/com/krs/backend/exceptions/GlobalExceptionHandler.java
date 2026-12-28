@@ -30,6 +30,12 @@ public class GlobalExceptionHandler {
     @Value("${app.messages.validation.file-too-large:Uploaded file is too large. Maximum allowed size is %s.}")
     private String fileTooLargeMsg;
 
+    @Value("${app.messages.error.forbidden:You do not have permission to access this resource.}")
+    private String forbiddenMsg;
+
+    @Value("${app.messages.error.internal:An unexpected error occurred. Please contact your administrator.}")
+    private String internalErrorMsg;
+
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex, HttpServletRequest request) {
         String message = String.format(fileTooLargeMsg, maxUploadFileSize);
@@ -46,7 +52,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, Object>> handleAccessDeniedException(AccessDeniedException ex, HttpServletRequest request) {
         systemErrorLogService.logError(ex.getClass().getSimpleName(), ex.getMessage(), ex, request, HttpStatus.FORBIDDEN.value());
-        return buildErrorResponse(HttpStatus.FORBIDDEN, "Access Denied", "You do not have permission to access this resource.", request);
+        return buildErrorResponse(HttpStatus.FORBIDDEN, "Access Denied", forbiddenMsg, request);
     }
 
     @ExceptionHandler(Exception.class)
@@ -56,7 +62,7 @@ public class GlobalExceptionHandler {
             return null;
         }
         systemErrorLogService.logError(ex.getClass().getSimpleName(), ex.getMessage(), ex, request, HttpStatus.INTERNAL_SERVER_ERROR.value());
-        return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Internal Server Error", ex.getMessage(), request);
+        return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Internal Server Error", internalErrorMsg, request);
     }
 
     private boolean isClientAbortException(Throwable ex) {

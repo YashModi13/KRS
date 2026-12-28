@@ -295,7 +295,7 @@
   <router-outlet></router-outlet>
 </ng-template>
 
-<!-- Live WebSocket Notification Popups (Left Side Stack) -->
+<!-- Live WebSocket Notification Popups (Right Side Stack) -->
 <div *ngIf="authService.isLoggedIn() && livePopups.length > 0" class="ws-notif-stack" aria-live="polite" aria-label="Live notifications">
   <div
     *ngFor="let p of livePopups"
