@@ -20,6 +20,7 @@ public final class RealtimeTopic {
     public static final String NOTIFICATIONS = "NOTIFICATIONS";
     public static final String SETTINGS = "SETTINGS";
     public static final String APP_SETTINGS = "APP_SETTINGS";
+    public static final String PRESENCE = "PRESENCE";
 
     private RealtimeTopic() {
     }

@@ -19,6 +19,8 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -60,7 +62,8 @@ public class RealtimeEventService {
     private static final Set<String> ALWAYS_ALLOWED_TOPICS = Set.of(
             RealtimeTopic.NOTIFICATIONS,
             RealtimeTopic.PERMISSIONS,
-            RealtimeTopic.APP_SETTINGS
+            RealtimeTopic.APP_SETTINGS,
+            RealtimeTopic.PRESENCE
     );
 
     private final JwtUtils jwtUtils;
@@ -125,12 +128,25 @@ public class RealtimeEventService {
         return fingerprintValid ? username : null;
     }
 
+    public boolean isUserOnline(String username) {
+        if (username == null || username.isBlank()) {
+            return false;
+        }
+        for (SessionEntry entry : sessions.values()) {
+            if (username.equals(entry.username()) && entry.session().isOpen()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void registerSession(Session session, String username) {
         session.setMaxIdleTimeout(maxIdleTimeoutMs);
         sessions.put(session.getId(), new SessionEntry(session, username));
         logger.debug("WebSocket client connected [user={}, sessionId={}, total={}]",
                 username, session.getId(), sessions.size());
         sendPayloadAsync(session, buildControlPayload(TYPE_CONNECTED, username));
+        touchLastSeenAndBroadcast(username, "CONNECT");
     }
 
     public void unregisterSession(String sessionId) {
@@ -141,7 +157,26 @@ public class RealtimeEventService {
         if (removed != null) {
             logger.debug("WebSocket client disconnected [user={}, sessionId={}, total={}]",
                     removed.username(), sessionId, sessions.size());
+            touchLastSeenAndBroadcast(removed.username(), "DISCONNECT");
         }
+    }
+
+    private void touchLastSeenAndBroadcast(String username, String eventKind) {
+        if (username == null || username.isBlank()) {
+            return;
+        }
+        virtualExecutor.execute(() -> {
+            try {
+                User dbUser = userRepository.findUserByUsername(username);
+                if (dbUser != null) {
+                    dbUser.setLastSeenAt(LocalDateTime.now(ZoneId.systemDefault()));
+                    userRepository.save(dbUser);
+                }
+            } catch (RuntimeException ex) {
+                logger.debug("Failed to update last_seen_at for [{}]: {}", username, ex.getMessage());
+            }
+            broadcastTopics(Set.of(RealtimeTopic.PRESENCE), eventKind, "/api/users/my-team", username);
+        });
     }
 
     public void handleClientMessage(Session session, String message) {

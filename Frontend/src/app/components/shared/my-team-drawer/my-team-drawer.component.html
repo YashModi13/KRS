@@ -1,0 +1,93 @@
+<aside class="mt-drawer" [class.open]="open" aria-label="My Team Hierarchy">
+  <div class="mt-hdr">
+    <div class="mt-hdr-title-wrap">
+      <h3>👥 My Team</h3>
+      <span class="mt-online-chip" *ngIf="team && team.onlineReports > 0">{{ team.onlineReports }} Live</span>
+    </div>
+    <div class="mt-hdr-actions">
+      <button type="button" class="mt-icon-btn" (click)="refreshTeam.emit()" title="Refresh team status" aria-label="Refresh team status">
+        ↻
+      </button>
+      <button type="button" class="mt-close-btn" (click)="closeDrawer.emit()" title="Close My Team" aria-label="Close My Team">
+        ✕
+      </button>
+    </div>
+  </div>
+
+  <div class="mt-kpi-strip" *ngIf="team">
+    <div class="mt-kpi">
+      <span class="mt-kpi-val">{{ team.totalReports }}</span>
+      <span class="mt-kpi-lbl">Team</span>
+    </div>
+    <div class="mt-kpi">
+      <span class="mt-kpi-val live">{{ team.onlineReports }}</span>
+      <span class="mt-kpi-lbl">Live Now</span>
+    </div>
+    <div class="mt-kpi">
+      <span class="mt-kpi-val offline">{{ team.offlineReports }}</span>
+      <span class="mt-kpi-lbl">Offline</span>
+    </div>
+  </div>
+
+  <div class="mt-body">
+    <div *ngIf="loading && !team" class="mt-empty">
+      <div class="spinner"></div>
+      <span>Loading team hierarchy...</span>
+    </div>
+
+    <div *ngIf="team?.root as root" class="mt-tree-root">
+      <ng-container *ngTemplateOutlet="treeNode; context: { $implicit: root, depth: 0 }"></ng-container>
+    </div>
+
+    <div *ngIf="team && team.totalReports === 0" class="mt-no-reports">
+      No users currently report to you.
+    </div>
+  </div>
+</aside>
+
+<ng-template #treeNode let-node let-depth="depth">
+  <div class="mt-node-block" [class.nested]="depth > 0">
+    <div
+      class="mt-node-row"
+      [class.is-self]="node.isSelf"
+      [class.is-online]="node.online"
+      [attr.tabindex]="node.directCount > 0 ? 0 : null"
+      [attr.role]="node.directCount > 0 ? 'button' : null"
+      (click)="node.directCount > 0 && toggleNode(node.id)"
+      (keydown.enter)="node.directCount > 0 && toggleNode(node.id)"
+      (keydown.space)="onNodeSpace(node, $event)"
+    >
+      <span class="mt-caret" [class.has-children]="node.directCount > 0">
+        <ng-container *ngIf="node.directCount > 0">{{ isExpanded(node.id) ? '▾' : '▸' }}</ng-container>
+      </span>
+
+      <span class="mt-status-dot" [class.online]="node.online" aria-hidden="true"></span>
+
+      <div class="mt-node-info">
+        <div class="mt-node-name-line">
+          <span class="mt-node-name">{{ node.isSelf ? 'Me (' + node.username + ')' : node.username }}</span>
+          <span class="mt-child-count" *ngIf="node.directCount > 0" [title]="node.totalDescendants + ' total member(s) under ' + node.username">
+            ({{ node.directCount }})
+          </span>
+        </div>
+        <div class="mt-node-sub">
+          <span class="mt-role-text" *ngIf="node.roles">{{ node.roles }}</span>
+        </div>
+      </div>
+
+      <span
+        class="mt-presence-pill"
+        [class.live]="node.online"
+        [title]="node.online ? 'Currently online' : (node.lastSeenAt ? ('Last seen: ' + (node.lastSeenAt | localDateTime:'dd MMM yyyy, hh:mm:ss a')) : 'Never connected')"
+      >
+        {{ formatLastSeen(node) }}
+      </span>
+    </div>
+
+    <div class="mt-children" *ngIf="node.directCount > 0 && isExpanded(node.id)">
+      <ng-container *ngFor="let child of node.children; trackBy: trackById">
+        <ng-container *ngTemplateOutlet="treeNode; context: { $implicit: child, depth: depth + 1 }"></ng-container>
+      </ng-container>
+    </div>
+  </div>
+</ng-template>

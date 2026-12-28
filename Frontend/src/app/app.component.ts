@@ -14,6 +14,8 @@ import { AppSettingsService } from './services/app-settings.service';
 import { NotificationSoundService } from './services/notification-sound.service';
 import { LocalDateTimePipe } from './pipes/local-date-time.pipe';
 import { NotificationContextBannerComponent } from './components/shared/notification-context-banner/notification-context-banner.component';
+import { MyTeamDrawerComponent } from './components/shared/my-team-drawer/my-team-drawer.component';
+import { MyTeamService, MyTeamResponse } from './services/my-team.service';
 import { NotificationFocusService } from './services/notification-focus.service';
 import { parseServerTimestamp } from './utils/date-time.util';
 import {
@@ -29,13 +31,14 @@ import { Subscription } from 'rxjs';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, CommonModule, LocalDateTimePipe, NotificationContextBannerComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, CommonModule, LocalDateTimePipe, NotificationContextBannerComponent, MyTeamDrawerComponent],
   templateUrl: './app.component.html'
 })
 export class AppComponent implements OnInit {
   authService = inject(AuthService);
   notificationService = inject(NotificationService);
   notificationFocusService = inject(NotificationFocusService);
+  myTeamService = inject(MyTeamService);
   toastService = inject(ToastService);
   themeService = inject(ThemeService);
   loadingService = inject(LoadingService);
@@ -47,6 +50,9 @@ export class AppComponent implements OnInit {
   router = inject(Router);
   readonly PAGE = Constants.PAGE_KEYS;
 
+  isMyTeamOpen = false;
+  isMyTeamLoading = false;
+  myTeamData: MyTeamResponse | null = null;
   logoUrl = Constants.SETTINGS.DEFAULT_LOGO_PATH;
   wsState: WsConnectionState = 'disconnected';
   private wsSubs: Subscription[] = [];
@@ -172,6 +178,7 @@ export class AppComponent implements OnInit {
       this.ensureRealtimeSubscriptions();
 
       this.notificationService.fetchUnreadCount();
+      this.loadMyTeam(true);
       
       if (this.notifications.length === 0) {
         this.offset = 0;
@@ -183,6 +190,8 @@ export class AppComponent implements OnInit {
       this.loggedInRole = '';
       this.notifications = [];
       this.unreadCount = 0;
+      this.isMyTeamOpen = false;
+      this.myTeamData = null;
       this.clearRealtimeSubscriptions();
       this.notificationFocusService.clear();
       this.realtimeService.disconnect();
@@ -216,6 +225,9 @@ export class AppComponent implements OnInit {
       }),
       this.realtimeService.onTopicsSilent([T.APP_SETTINGS], () => {
         this.appSettingsService.loadPublicSettings().subscribe();
+      }),
+      this.realtimeService.onTopicsSilent([T.PRESENCE, T.USERS], () => {
+        this.loadMyTeam(true);
       }),
       this.realtimeService.notificationPopups$.subscribe(evt => {
         if (evt.payload) {
@@ -451,6 +463,43 @@ export class AppComponent implements OnInit {
 
   toggleNotifications() {
     this.isNotifOpen = !this.isNotifOpen;
+    if (this.isNotifOpen) {
+      this.isMyTeamOpen = false;
+    }
+  }
+
+  toggleMyTeam() {
+    this.isMyTeamOpen = !this.isMyTeamOpen;
+    if (this.isMyTeamOpen) {
+      this.isNotifOpen = false;
+      this.loadMyTeam(false);
+    }
+  }
+
+  loadMyTeam(silent: boolean) {
+    if (!this.authService.isLoggedIn()) {
+      return;
+    }
+    const fetch = () => {
+      this.myTeamService.getMyTeam().subscribe({
+        next: res => {
+          this.myTeamData = res;
+          if (!res || res.totalReports <= 0) {
+            this.isMyTeamOpen = false;
+          }
+          this.isMyTeamLoading = false;
+        },
+        error: () => {
+          this.isMyTeamLoading = false;
+        }
+      });
+    };
+    if (silent) {
+      this.loadingService.runSilently(fetch);
+    } else {
+      this.isMyTeamLoading = true;
+      fetch();
+    }
   }
 
   toggleNotification(notif: Notification) {
@@ -571,6 +620,10 @@ export class AppComponent implements OnInit {
   onEscapeKey() {
     if (this.confirmState?.visible) {
       this.confirmDialogService.respond(false);
+    } else if (this.isMyTeamOpen) {
+      this.isMyTeamOpen = false;
+    } else if (this.isNotifOpen) {
+      this.isNotifOpen = false;
     }
   }
 

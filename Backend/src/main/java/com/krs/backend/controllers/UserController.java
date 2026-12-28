@@ -9,6 +9,7 @@ import com.krs.backend.repositories.UserRepository;
 import com.krs.backend.services.AuditSnapshotService;
 import com.krs.backend.services.NotificationService;
 import com.krs.backend.websocket.RealtimeEventInterceptor;
+import com.krs.backend.websocket.RealtimeEventService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -46,6 +47,7 @@ public class UserController {
     private final PasswordEncoder passwordEncoder;
     private final NotificationService notificationService;
     private final AuditSnapshotService auditSnapshotService;
+    private final RealtimeEventService realtimeEventService;
 
     @Value("${app.messages.auth.user-email-required-for-2fa:A valid email address is required to enable 2FA.}")
     private String emailRequiredFor2faMsg;
@@ -70,13 +72,15 @@ public class UserController {
             RoleRepository roleRepository,
             PasswordEncoder passwordEncoder,
             NotificationService notificationService,
-            AuditSnapshotService auditSnapshotService
+            AuditSnapshotService auditSnapshotService,
+            RealtimeEventService realtimeEventService
     ) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
         this.notificationService = notificationService;
         this.auditSnapshotService = auditSnapshotService;
+        this.realtimeEventService = realtimeEventService;
     }
 
     @GetMapping
@@ -112,6 +116,106 @@ public class UserController {
         response.put("data", userPage.getContent());
         response.put("total", userPage.getTotalElements());
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/my-team")
+    public ResponseEntity<Map<String, Object>> getMyTeamTree(Principal principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        User me = userRepository.findUserByUsername(principal.getName());
+        if (me == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        }
+
+        List<User> allActive = userRepository.findAll().stream()
+                .filter(u -> !Boolean.FALSE.equals(u.getIsActive()))
+                .toList();
+
+        Map<Long, List<User>> childrenByManager = new HashMap<>();
+        for (User u : allActive) {
+            if (u.getReportedToUserId() != null) {
+                childrenByManager.computeIfAbsent(u.getReportedToUserId(), k -> new ArrayList<>()).add(u);
+            }
+        }
+
+        int[] counters = new int[3]; // [totalDescendants, onlineDescendants, offlineDescendants]
+        Set<Long> visited = new HashSet<>();
+        Map<String, Object> rootNode = buildTeamNode(me, childrenByManager, visited, counters, true);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("root", rootNode);
+        response.put("totalReports", counters[0]);
+        response.put("onlineReports", counters[1]);
+        response.put("offlineReports", counters[2]);
+        return ResponseEntity.ok(response);
+    }
+
+    private Map<String, Object> buildTeamNode(
+            User user,
+            Map<Long, List<User>> childrenByManager,
+            Set<Long> visited,
+            int[] counters,
+            boolean isRoot
+    ) {
+        visited.add(user.getId());
+        boolean online = realtimeEventService.isUserOnline(user.getUsername());
+        if (!isRoot) {
+            counters[0]++;
+            if (online) {
+                counters[1]++;
+            } else {
+                counters[2]++;
+            }
+        }
+
+        List<User> directReports = new ArrayList<>(childrenByManager.getOrDefault(user.getId(), List.of()));
+        directReports.sort(this::compareTeamMembers);
+
+        List<Map<String, Object>> childNodes = new ArrayList<>();
+        int descendantTotal = 0;
+        for (User child : directReports) {
+            if (child.getId() != null && !visited.contains(child.getId())) {
+                Map<String, Object> childNode = buildTeamNode(child, childrenByManager, visited, counters, false);
+                childNodes.add(childNode);
+                descendantTotal += 1 + (int) childNode.get("totalDescendants");
+            }
+        }
+
+        Map<String, Object> node = new HashMap<>();
+        node.put("id", user.getId());
+        node.put("username", user.getUsername());
+        node.put("roles", formatRoleNames(user.getRoles()));
+        node.put("online", online);
+        node.put("lastSeenAt", user.getLastSeenAt() != null ? user.getLastSeenAt().toString() : null);
+        node.put("directCount", childNodes.size());
+        node.put("totalDescendants", descendantTotal);
+        node.put("isSelf", isRoot);
+        node.put("children", childNodes);
+        return node;
+    }
+
+    private int compareTeamMembers(User a, User b) {
+        boolean aOnline = realtimeEventService.isUserOnline(a.getUsername());
+        boolean bOnline = realtimeEventService.isUserOnline(b.getUsername());
+        if (aOnline != bOnline) {
+            return aOnline ? -1 : 1;
+        }
+        if (!aOnline) {
+            if (a.getLastSeenAt() != null && b.getLastSeenAt() != null) {
+                int timeCmp = b.getLastSeenAt().compareTo(a.getLastSeenAt());
+                if (timeCmp != 0) {
+                    return timeCmp;
+                }
+            } else if (a.getLastSeenAt() != null) {
+                return -1;
+            } else if (b.getLastSeenAt() != null) {
+                return 1;
+            }
+        }
+        String aName = a.getUsername() != null ? a.getUsername().toLowerCase(Locale.ENGLISH) : "";
+        String bName = b.getUsername() != null ? b.getUsername().toLowerCase(Locale.ENGLISH) : "";
+        return aName.compareTo(bName);
     }
 
     @GetMapping("/managers")

@@ -52,5 +52,6 @@
     <include file="db/changelog/changes/v45_add_user_reporting_hierarchy.sql" />
     <include file="db/changelog/changes/v46_add_notification_sound_setting.sql" />
     <include file="db/changelog/changes/v47_add_email_log_body_html.sql" />
+    <include file="db/changelog/changes/v48_add_user_last_seen_at.sql" />
 
 </databaseChangeLog>

@@ -55,6 +55,22 @@
       </div>
 
       <div class="user-profile">
+        <button
+          *ngIf="myTeamData && myTeamData.totalReports > 0"
+          type="button"
+          class="my-team-hdr-btn"
+          [class.active]="isMyTeamOpen"
+          (click)="toggleMyTeam()"
+          title="View my team hierarchy and live status"
+          aria-label="My Team"
+        >
+          <span class="my-team-icon" aria-hidden="true">👥</span>
+          <span class="my-team-label">My Team</span>
+          <span class="my-team-live-count" *ngIf="myTeamData && myTeamData.onlineReports > 0">
+            {{ myTeamData.onlineReports }}
+          </span>
+        </button>
+
         <span
           class="ws-live-pill"
           [class.connected]="wsState === 'connected'"
@@ -248,6 +264,15 @@
           </div>
         </div>
       </aside>
+
+      <!-- My Team Hierarchy Right Drawer -->
+      <app-my-team-drawer
+        [open]="isMyTeamOpen"
+        [loading]="isMyTeamLoading"
+        [team]="myTeamData"
+        (closeDrawer)="isMyTeamOpen = false"
+        (refreshTeam)="loadMyTeam(false)"
+      ></app-my-team-drawer>
 
       <!-- Sidebar -->
       <aside class="sidebar" [class.collapsed]="isSidebarCollapsed">

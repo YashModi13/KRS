@@ -3,6 +3,7 @@ package com.krs.backend.models;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.Data;
+import java.time.LocalDateTime;
 import java.util.Set;
 
 @Entity
@@ -33,6 +34,9 @@ public class User {
 
     @Column(name = "reported_to_user_id")
     private Long reportedToUserId;
+
+    @Column(name = "last_seen_at")
+    private LocalDateTime lastSeenAt;
 
     @Transient
     private String reportedToUsername;

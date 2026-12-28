@@ -1694,5 +1694,59 @@ tr:hover { background: #f8fafc; }
 [data-theme="dark"] .notif-val-old { color: #fca5a5; /* NOSONAR */ }
 [data-theme="dark"] .notif-val-new { color: #6ee7b7; /* NOSONAR */ }
 
+/* Header My Team Button */
+.my-team-hdr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9; /* NOSONAR */
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.my-team-hdr-btn:hover,
+.my-team-hdr-btn.active {
+  background: rgba(37, 99, 235, 0.3);
+  border-color: rgba(96, 165, 250, 0.6);
+  transform: translateY(-1px);
+}
+
+.my-team-icon {
+  font-size: 13.5px;
+  line-height: 1;
+}
+
+.my-team-live-count {
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #10b981;
+  color: #052e16; /* NOSONAR */
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+@media (max-width: 720px) {
+  .my-team-label {
+    display: none;
+  }
+  .my-team-hdr-btn {
+    padding: 0 9px;
+  }
+}
+
 
 

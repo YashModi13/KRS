@@ -10,6 +10,7 @@ export const RestUrl = {
   WS_URL: `${WS_BASE_URL}${Constants.WEBSOCKET.PATH}`,
 
   USERS: '/users',
+  USERS_MY_TEAM: '/users/my-team',
   USERS_MANAGERS: '/users/managers',
   USER_THEME: '/users/theme',
   USER_VALIDATION: {
