@@ -232,8 +232,8 @@
   </div>
 
   <!-- TAB 3: LOGS -->
-  <div *ngIf="activeTab === 'logs'" class="card email-panel">
-    <div class="panel-header-flex wrap-row">
+  <div *ngIf="activeTab === 'logs'" class="card email-panel email-logs-card">
+    <div class="panel-header-flex wrap-row email-logs-hdr">
       <h3 class="panel-title">Email Dispatch Audit Log</h3>
       <div class="log-filter-bar">
         <input id="emailLogSearch" aria-label="Search email logs" type="text" class="col-filter" [(ngModel)]="logSearch" placeholder="Search recipient or code...">
@@ -247,7 +247,7 @@
       </div>
     </div>
     <div class="table-responsive">
-      <table class="master-table">
+      <table class="master-table email-logs-table">
         <thead>
           <tr>
             <th>Date / Time</th>
@@ -262,15 +262,15 @@
         <tbody>
           <tr *ngFor="let log of filteredLogs">
             <td style="white-space: nowrap;">{{ log.createdAt | localDateTime:'dd MMM yyyy, hh:mm a' }}</td>
-            <td><code>{{ log.templateCode || '-' }}</code></td>
-            <td>{{ log.recipientEmail }}</td>
-            <td>{{ log.subject || '-' }}</td>
+            <td><code class="tpl-code-badge">{{ log.templateCode || '-' }}</code></td>
+            <td class="email-recipient-cell">{{ log.recipientEmail }}</td>
+            <td class="email-subject-cell">{{ log.subject || '-' }}</td>
             <td class="text-center">
               <span class="status-pill" [ngClass]="'st-' + log.status.toLowerCase()">{{ log.status }}</span>
             </td>
             <td class="error-cell">{{ log.errorMessage || log.providerMessageId || 'OK' }}</td>
             <td class="text-center" style="white-space: nowrap;">
-              <button type="button" class="btn btn-secondary btn-sm" (click)="openLogMailModal(log)" title="View full email">
+              <button type="button" class="btn btn-secondary btn-sm view-mail-btn" (click)="openLogMailModal(log)" title="View full email">
                 👁 View Mail
               </button>
             </td>
@@ -282,16 +282,18 @@
       </table>
     </div>
     <div class="pagination-bar" *ngIf="totalLogs > 0">
-      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <div class="el-limit-group">
         <label for="emailLogPageSize" class="pagination-label">Rows per page:</label>
-        <select id="emailLogPageSize" class="col-filter" style="width: auto; min-width: 72px;" [ngModel]="logLimit" (ngModelChange)="onLogLimitChange($event)">
+        <select id="emailLogPageSize" class="col-filter el-page-select" [ngModel]="logLimit" (ngModelChange)="onLogLimitChange($event)">
           <option *ngFor="let opt of logPageSizeOptions" [ngValue]="opt">{{ opt }}</option>
         </select>
-        <span class="pagination-label">Showing {{ logShowingStart }}–{{ logShowingEnd }} of {{ totalLogs }} · Page {{ logCurrentPage }} of {{ logTotalPages }}</span>
       </div>
-      <div style="display: flex; gap: 8px;">
-        <button type="button" class="btn btn-secondary btn-sm" [disabled]="logOffset === 0" (click)="prevLogsPage()">Previous</button>
-        <button type="button" class="btn btn-secondary btn-sm" [disabled]="logOffset + logLimit >= totalLogs" (click)="nextLogsPage()">Next</button>
+      <div class="el-page-controls">
+        <span class="pagination-label">Showing {{ logShowingStart }}–{{ logShowingEnd }} of {{ totalLogs }} · Page {{ logCurrentPage }} of {{ logTotalPages }}</span>
+        <div class="el-page-btns">
+          <button type="button" class="btn btn-secondary btn-sm el-page-btn" [disabled]="logOffset === 0" (click)="prevLogsPage()">Previous</button>
+          <button type="button" class="btn btn-secondary btn-sm el-page-btn" [disabled]="logOffset + logLimit >= totalLogs" (click)="nextLogsPage()">Next</button>
+        </div>
       </div>
     </div>
   </div>
@@ -299,13 +301,13 @@
 
 <!-- Quick Preview Modal -->
 <div *ngIf="modalPreviewTemplate" class="modal-overlay" (click)="closePreviewModal()" (keydown.escape)="closePreviewModal()">
-  <div class="card preview-modal-dialog" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
-    <div class="panel-header-flex">
-      <div>
-        <h3 class="panel-title">{{ modalPreviewTemplate.templateName }} (<code>{{ modalPreviewTemplate.templateCode }}</code>)</h3>
-        <div class="preview-subject" style="margin: 2px 0 0 0;">Subject: <strong>{{ previewSubject }}</strong></div>
+  <div class="card preview-modal-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <div class="modal-hdr">
+      <div class="modal-hdr-info">
+        <h3 class="panel-title">{{ modalPreviewTemplate.templateName }} (<code class="tpl-code-badge">{{ modalPreviewTemplate.templateCode }}</code>)</h3>
+        <div class="preview-subject modal-sub">Subject: <strong>{{ previewSubject }}</strong></div>
       </div>
-      <div style="display: flex; gap: 8px; align-items: center;">
+      <div class="modal-hdr-actions">
         <div class="viewport-switch">
           <button type="button" class="vp-btn" [class.active]="previewViewport === 'desktop'" (click)="previewViewport = 'desktop'">Desktop</button>
           <button type="button" class="vp-btn" [class.active]="previewViewport === 'mobile'" (click)="previewViewport = 'mobile'">Mobile</button>
@@ -313,8 +315,10 @@
         <button type="button" class="btn btn-secondary btn-sm" (click)="closePreviewModal()">Close</button>
       </div>
     </div>
-    <div class="iframe-stage" [class.mobile]="previewViewport === 'mobile'">
-      <iframe title="Email template preview modal" class="email-preview-iframe tall" sandbox="" [attr.srcdoc]="previewSrcDoc"></iframe>
+    <div class="modal-body-scroll">
+      <div class="iframe-stage" [class.mobile]="previewViewport === 'mobile'">
+        <iframe title="Email template preview modal" class="email-preview-iframe tall" sandbox="" [attr.srcdoc]="previewSrcDoc"></iframe>
+      </div>
     </div>
   </div>
 </div>
@@ -322,15 +326,15 @@
 <!-- Full Dispatched Email Viewer Modal -->
 <div *ngIf="selectedLogModal" class="modal-overlay" (click)="closeLogMailModal()" (keydown.escape)="closeLogMailModal()">
   <div class="card preview-modal-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
-    <div class="panel-header-flex wrap-row">
-      <div>
+    <div class="modal-hdr">
+      <div class="modal-hdr-info">
         <h3 class="panel-title">📧 Full Email Details</h3>
-        <div class="preview-subject" style="margin: 2px 0 0 0;">
+        <div class="preview-subject modal-sub">
           To: <strong>{{ selectedLogModal.recipientEmail }}</strong>
           · Subject: <strong>{{ selectedLogModal.subject || '-' }}</strong>
         </div>
       </div>
-      <div style="display: flex; gap: 8px; align-items: center;">
+      <div class="modal-hdr-actions">
         <div class="viewport-switch" *ngIf="selectedLogModal.bodyHtml">
           <button type="button" class="vp-btn" [class.active]="logPreviewViewport === 'desktop'" (click)="logPreviewViewport = 'desktop'">Desktop</button>
           <button type="button" class="vp-btn" [class.active]="logPreviewViewport === 'mobile'" (click)="logPreviewViewport = 'mobile'">Mobile</button>
@@ -338,18 +342,20 @@
         <button type="button" class="btn btn-secondary btn-sm" (click)="closeLogMailModal()">Close</button>
       </div>
     </div>
-    <div class="mail-meta-grid">
-      <div><span class="mail-meta-lbl">Date / Time</span><div>{{ selectedLogModal.createdAt | localDateTime:'dd MMM yyyy, hh:mm:ss a' }}</div></div>
-      <div><span class="mail-meta-lbl">Template</span><div><code>{{ selectedLogModal.templateCode || '-' }}</code></div></div>
-      <div><span class="mail-meta-lbl">Status</span><div><span class="status-pill" [ngClass]="'st-' + selectedLogModal.status.toLowerCase()">{{ selectedLogModal.status }}</span></div></div>
-      <div><span class="mail-meta-lbl">Triggered By</span><div>{{ selectedLogModal.triggeredBy || 'System' }}</div></div>
-      <div class="mail-meta-full"><span class="mail-meta-lbl">Provider Message ID / Error</span><div class="mail-meta-mono">{{ selectedLogModal.errorMessage || selectedLogModal.providerMessageId || 'OK' }}</div></div>
-    </div>
-    <div *ngIf="selectedLogModal.bodyHtml" class="iframe-stage" [class.mobile]="logPreviewViewport === 'mobile'">
-      <iframe title="Full dispatched email preview" class="email-preview-iframe tall" sandbox="" [attr.srcdoc]="selectedLogModal.bodyHtml"></iframe>
-    </div>
-    <div *ngIf="!selectedLogModal.bodyHtml" class="mail-empty-body">
-      ℹ️ Full HTML body was not archived for this older email record. All newly dispatched emails automatically store and display their complete HTML content here.
+    <div class="modal-body-scroll">
+      <div class="mail-meta-grid">
+        <div><span class="mail-meta-lbl">Date / Time</span><div>{{ selectedLogModal.createdAt | localDateTime:'dd MMM yyyy, hh:mm:ss a' }}</div></div>
+        <div><span class="mail-meta-lbl">Template</span><div><code class="tpl-code-badge">{{ selectedLogModal.templateCode || '-' }}</code></div></div>
+        <div><span class="mail-meta-lbl">Status</span><div><span class="status-pill" [ngClass]="'st-' + selectedLogModal.status.toLowerCase()">{{ selectedLogModal.status }}</span></div></div>
+        <div><span class="mail-meta-lbl">Triggered By</span><div>{{ selectedLogModal.triggeredBy || 'System' }}</div></div>
+        <div class="mail-meta-full"><span class="mail-meta-lbl">Provider Message ID / Error</span><div class="mail-meta-mono">{{ selectedLogModal.errorMessage || selectedLogModal.providerMessageId || 'OK' }}</div></div>
+      </div>
+      <div *ngIf="selectedLogModal.bodyHtml" class="iframe-stage" [class.mobile]="logPreviewViewport === 'mobile'">
+        <iframe title="Full dispatched email preview" class="email-preview-iframe tall" sandbox="" [attr.srcdoc]="selectedLogModal.bodyHtml"></iframe>
+      </div>
+      <div *ngIf="!selectedLogModal.bodyHtml" class="mail-empty-body">
+        ℹ️ Full HTML body was not archived for this older email record. All newly dispatched emails automatically store and display their complete HTML content here.
+      </div>
     </div>
   </div>
 </div>

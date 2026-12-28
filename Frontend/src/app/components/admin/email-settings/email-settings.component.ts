@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, inject } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { RealtimeService } from '../../../services/realtime.service';
 import { CommonModule } from '@angular/common';
@@ -116,6 +116,22 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.wsSub?.unsubscribe();
+    this.setBodyScrollLocked(false);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapePressed(): void {
+    if (this.selectedLogModal) {
+      this.closeLogMailModal();
+    } else if (this.modalPreviewTemplate) {
+      this.closePreviewModal();
+    }
+  }
+
+  private setBodyScrollLocked(locked: boolean): void {
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.style.overflow = locked ? 'hidden' : '';
+    }
   }
 
   setTab(tab: 'config' | 'templates' | 'logs'): void {
@@ -199,10 +215,12 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
     this.modalPreviewTemplate = tpl;
     this.previewViewport = 'desktop';
     this.updatePreview(tpl);
+    this.setBodyScrollLocked(true);
   }
 
   closePreviewModal(): void {
     this.modalPreviewTemplate = null;
+    this.setBodyScrollLocked(!!this.selectedLogModal);
   }
 
   cancelEditTemplate(): void {
@@ -340,10 +358,12 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
   openLogMailModal(log: EmailLog): void {
     this.selectedLogModal = log;
     this.logPreviewViewport = 'desktop';
+    this.setBodyScrollLocked(true);
   }
 
   closeLogMailModal(): void {
     this.selectedLogModal = null;
+    this.setBodyScrollLocked(!!this.modalPreviewTemplate);
   }
 
   prevLogsPage(): void {

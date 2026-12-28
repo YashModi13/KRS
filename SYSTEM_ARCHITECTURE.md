@@ -328,6 +328,7 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
 ## 8. Recent Updates Log
 
 - **2026-12-28:**
+  - Fixed **Email & 2FA Audit Log pagination bar & centered overlay modals** (`email-settings.component.{html,css,ts}`): added missing `.modal-overlay`, `.pagination-bar`, `.pagination-label`, `.col-filter`, `.master-table`, and `.empty-state-cell` styles so both the Quick Template Preview and **Full Email Details** dialogs open as centered fixed overlays with pinned header, scrollable body, body scroll lock, and `document:keydown.escape` dismissal instead of rendering inline below the table; neutralized `.card:hover` vertical shift on panels/modals; styled the single-row pagination bar cleanly for light and dark themes.
   - Implemented **Configurable Auto S3 Backup Scheduler & Strict S3-First Manual Backups** (Liquibase `v42_create_db_backup_scheduler_config.sql`):
     - Created singleton table `krs_schema.db_backup_config` (`scheduler_enabled`, `frequency` `DAILY`/`WEEKLY`/`HOURLY`, `schedule_time`, `day_of_week`, `interval_hours`, `timezone`, `last_run_*`, `next_run_at`, `updated_by`/`updated_at`) and excluded it from `.sql` dumps/restores so restores never overwrite active schedule settings.
     - Seeded `DB_BACKUP:EDIT` RBAC action mapping (granted to `SUPER_ADMIN` by default) so enabling/disabling the scheduler and editing schedule times are strictly permission-based.
