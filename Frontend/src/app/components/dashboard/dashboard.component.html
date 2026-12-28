@@ -1,6 +1,23 @@
 <h1 class="page-title">Dashboard</h1>
 <p class="page-sub">Project Management Overview</p>
 
+<!-- List 4 Req 2: Urgent "Last Day Today" Banner at Top of Dashboard -->
+<div *ngIf="lastDayTodayTenders.length > 0"
+  style="margin-bottom: 18px; padding: 14px 18px; border-radius: 12px; background: rgba(239, 68, 68, 0.14); border: 1.5px solid #ef4444; display: flex; flex-direction: column; gap: 8px;"
+  role="alert">
+  <div style="font-size: 13.5px; font-weight: 800; color: #ef4444; display: flex; align-items: center; gap: 8px;">
+    <span>🚨 LAST DAY TODAY — Tender Submission Due Today ({{ lastDayTodayTenders.length }})</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+    <button *ngFor="let t of lastDayTodayTenders" type="button"
+      (click)="openTenderInNewTenderTab(t.id)"
+      style="text-align: left; padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.45); background: var(--white); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;">
+      <strong style="color: #ef4444;">{{ t.tenderName }}</strong>
+      <span style="color: var(--muted); margin-left: 6px;">(#{{ t.tenderId }}) · {{ t.lastSubmissionDatetime | date:'hh:mm a' }} · {{ t.timeLeftText }}</span>
+    </button>
+  </div>
+</div>
+
 <div class="sitepro-kpi-grid">
   <!-- Card 1: Active Projects -->
   <div class="sitepro-kpi-card blue">
@@ -80,7 +97,13 @@
     </div>
     <div class="sitepro-card-body">
       <div *ngFor="let rem of submissionReminders" class="sitepro-alert-item"
-        [style.borderLeft]="'3px solid ' + (rem.overdue ? '#ef4444' : (rem.level === 'DUE_1D' ? '#f97316' : '#f59e0b'))">
+        style="cursor: pointer;"
+        (click)="openTenderInNewTenderTab(rem.id)"
+        (keydown.enter)="openTenderInNewTenderTab(rem.id)"
+        (keydown.space)="openTenderInNewTenderTab(rem.id)"
+        tabindex="0"
+        role="button"
+        [style.borderLeft]="'3px solid ' + ((rem.overdue || rem.lastDayToday) ? '#ef4444' : '#f59e0b')">
         <div class="sitepro-alert-msg">
           Tender Submission · {{ rem.timeLeftText }}
         </div>
@@ -105,6 +128,71 @@
         No active alerts 🎉
       </div>
     </div>
+  </div>
+</div>
+
+<!-- List 4 Req 2: Tender Submission Status Section on Dashboard -->
+<div class="card" style="margin-top: 22px; border-radius: 16px;" *ngIf="allNotSubmittedTenders.length > 0">
+  <div class="card-hdr" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 14px 20px;">
+    <div>
+      <h3 style="font-size: 14px; font-weight: 700; margin: 0; color: var(--text);">
+        📝 Tender Submission Status
+        <span class="badge badge-warning" style="margin-left: 8px;">{{ allNotSubmittedTenders.length }} Not Submitted</span>
+      </h3>
+      <p style="font-size: 11px; color: var(--muted); margin: 2px 0 0 0;">Nearest deadline first — click any tender to open &amp; mark Submitted in New Tender</p>
+    </div>
+    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+      <button *ngFor="let f of submissionFilterOptions" type="button"
+        (click)="submissionFilter = f.value"
+        style="padding: 5px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 600; cursor: pointer; border: 1px solid var(--border);"
+        [style.background]="submissionFilter === f.value ? 'var(--accent)' : 'var(--bg)'"
+        [style.borderColor]="submissionFilter === f.value ? 'var(--accent)' : 'var(--border)'"
+        [style.color]="submissionFilter === f.value ? '#ffffff' : 'var(--text)'">
+        {{ f.label }}
+      </button>
+    </div>
+  </div>
+  <div class="table-wrapper" style="max-height: 280px; overflow-y: auto;">
+    <table>
+      <thead>
+        <tr>
+          <th>Tender Name</th>
+          <th>Last Date &amp; Time</th>
+          <th>Time Left</th>
+          <th class="text-center">Submission Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let item of filteredDashboardSubmissions"
+          (click)="openTenderInNewTenderTab(item.id)"
+          (keydown.enter)="openTenderInNewTenderTab(item.id)"
+          (keydown.space)="openTenderInNewTenderTab(item.id)"
+          tabindex="0"
+          role="button"
+          style="cursor: pointer;"
+          title="Click to open in New Tender tab">
+          <td>
+            <strong style="color: var(--text);">{{ item.tenderName }}</strong>
+            <span style="font-size: 11px; color: var(--muted); margin-left: 6px;">(#{{ item.tenderId }})</span>
+          </td>
+          <td>{{ item.lastSubmissionDatetime ? (item.lastSubmissionDatetime | date:'dd MMM yyyy, hh:mm a') : 'Not Set' }}</td>
+          <td>
+            <span class="badge"
+              [ngClass]="(item.overdue || item.lastDayToday) ? 'badge-danger' : (item.dueIn7Days ? 'badge-warning' : 'badge-info')">
+              {{ item.timeLeftText }}
+            </span>
+          </td>
+          <td class="text-center">
+            <span class="badge badge-warning">{{ item.submissionStatus || 'Not Submitted' }}</span>
+          </td>
+        </tr>
+        <tr *ngIf="filteredDashboardSubmissions.length === 0">
+          <td colspan="4" style="text-align: center; color: var(--muted); padding: 20px;">
+            No tenders match the selected submission filter.
+          </td>
+        </tr>
+      </tbody>
+    </table>
   </div>
 </div>
 

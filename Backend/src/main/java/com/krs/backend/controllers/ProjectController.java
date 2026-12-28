@@ -118,6 +118,9 @@ public class ProjectController {
     @org.springframework.beans.factory.annotation.Value("${app.messages.validation.rm-last-release-date-required:Last RM Release Date is required when Last RM status is Received.}")
     private String rmLastReleaseDateRequiredMsg;
 
+    @org.springframework.beans.factory.annotation.Value("${app.messages.validation.location-completion-date-required:Completion Date is required when marking a sub-location as Completed.}")
+    private String locationCompletionDateRequiredMsg;
+
     public ProjectController(ProjectRepository projectRepository,
                              EntityManager entityManager,
                              ProjectExcelService projectExcelService,
@@ -278,6 +281,10 @@ public class ProjectController {
         List<Map<String, Object>> alerts = new ArrayList<>();
 
         for (Project p : activeProjects) {
+            // List 4 Req 1: When whole project is Completed, remove all its time limit alerts
+            if (isProjectCompletedStatus(p.getStatus())) {
+                continue;
+            }
             java.time.LocalDate latestExt = resolveLatestApprovedExtension(p);
             if (p.getLocations() != null && !p.getLocations().isEmpty()) {
                 for (ProjectLocation loc : p.getLocations()) {
@@ -289,7 +296,7 @@ public class ProjectController {
                         alerts.add(item);
                     }
                 }
-            } else if (!isProjectCompletedStatus(p.getStatus())) {
+            } else {
                 Map<String, Object> item = buildProjectLevelTimeLimitAlert(p, latestExt, today);
                 if (item != null) {
                     alerts.add(item);
@@ -405,7 +412,16 @@ public class ProjectController {
     }
 
     private static boolean isLocationCompleted(ProjectLocation loc) {
-        if (loc == null || loc.getStatus() == null) {
+        if (loc == null) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(loc.getIsCompleted())) {
+            return true;
+        }
+        if (Boolean.FALSE.equals(loc.getIsCompleted())) {
+            return false;
+        }
+        if (loc.getStatus() == null) {
             return false;
         }
         String st = loc.getStatus().trim().toLowerCase(java.util.Locale.ENGLISH);
@@ -1184,6 +1200,27 @@ public class ProjectController {
         target.setTimeLimit(source.getTimeLimit());
         target.setStartDate(source.getStartDate());
         target.setClosedDate(source.getClosedDate());
+
+        // List 4 Req 1: sync Completed checkbox, Completion Date, and Status
+        if (Boolean.TRUE.equals(source.getIsCompleted())) {
+            target.setIsCompleted(true);
+            target.setStatus("Completed");
+            target.setActualCompletionDate(source.getActualCompletionDate() != null
+                    ? source.getActualCompletionDate()
+                    : java.time.LocalDate.now(java.time.ZoneId.systemDefault()));
+        } else if (Boolean.FALSE.equals(source.getIsCompleted())) {
+            target.setIsCompleted(false);
+            target.setActualCompletionDate(null);
+            String st = source.getStatus() != null ? source.getStatus().trim().toLowerCase(java.util.Locale.ENGLISH) : "";
+            if ("completed".equals(st) || "work completed".equals(st) || "closed".equals(st)) {
+                target.setStatus("Running");
+            }
+        } else {
+            boolean statusSaysDone = source.getStatus() != null && List.of("completed", "work completed", "closed")
+                    .contains(source.getStatus().trim().toLowerCase(java.util.Locale.ENGLISH));
+            target.setIsCompleted(statusSaysDone);
+            target.setActualCompletionDate(statusSaysDone ? source.getActualCompletionDate() : null);
+        }
     }
 
     private static void mergeProjectLocations(Project project, List<ProjectLocation> incomingLocations) {
@@ -1361,6 +1398,58 @@ public class ProjectController {
                 return ResponseEntity.ok((Object) target);
             }
             return ResponseEntity.notFound().build();
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
+    @Transactional
+    @PatchMapping("/{id}/locations/{locationId}/completion")
+    @PreAuthorize("@rbac.can('PROJECTS', 'EDIT')")
+    public ResponseEntity<Object> toggleLocationCompletion(
+            @PathVariable Long id,
+            @PathVariable Long locationId,
+            @RequestBody Map<String, Object> payload) {
+        return projectRepository.findById(id).map(project -> {
+            ProjectLocation target = null;
+            if (project.getLocations() != null) {
+                for (ProjectLocation loc : project.getLocations()) {
+                    if (loc.getId() != null && loc.getId().equals(locationId)) {
+                        target = loc;
+                        break;
+                    }
+                }
+            }
+            if (target == null) {
+                return ResponseEntity.notFound().build();
+            }
+            boolean completed = Boolean.TRUE.equals(payload.get("isCompleted"))
+                    || "true".equalsIgnoreCase(String.valueOf(payload.get("isCompleted")));
+            java.time.LocalDate completionDate = null;
+            Object rawDate = payload.get("actualCompletionDate");
+            if (rawDate != null) {
+                String ds = String.valueOf(rawDate).trim();
+                if (!ds.isEmpty() && !"null".equalsIgnoreCase(ds)) {
+                    completionDate = java.time.LocalDate.parse(ds.substring(0, Math.min(10, ds.length())));
+                }
+            }
+            if (completed) {
+                target.setIsCompleted(true);
+                target.setStatus("Completed");
+                target.setActualCompletionDate(completionDate != null
+                        ? completionDate
+                        : java.time.LocalDate.now(java.time.ZoneId.systemDefault()));
+            } else {
+                target.setIsCompleted(false);
+                target.setStatus("Running");
+                target.setActualCompletionDate(null);
+            }
+            syncProjectDatesFromLocations(project);
+            recalculateProjectStatus(project);
+            projectRepository.save(project);
+
+            Map<String, Object> result = new java.util.LinkedHashMap<>();
+            result.put("location", target);
+            result.put("projectStatus", project.getStatus());
+            return ResponseEntity.ok((Object) result);
         }).orElse(ResponseEntity.notFound().build());
     }
 

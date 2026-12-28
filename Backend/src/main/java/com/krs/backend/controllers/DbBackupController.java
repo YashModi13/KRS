@@ -1,7 +1,9 @@
 package com.krs.backend.controllers;
 
+import com.krs.backend.models.DbBackupConfig;
 import com.krs.backend.models.DbBackupHistory;
 import com.krs.backend.services.DbBackupService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -24,6 +26,9 @@ public class DbBackupController {
 
     private final DbBackupService dbBackupService;
 
+    @Value("${app.messages.db-backup.config-saved:Backup scheduler configuration saved successfully.}")
+    private String configSavedMsg;
+
     public DbBackupController(DbBackupService dbBackupService) {
         this.dbBackupService = dbBackupService;
     }
@@ -44,9 +49,39 @@ public class DbBackupController {
         return ResponseEntity.ok(dbBackupService.getHistory());
     }
 
+    @GetMapping("/config")
+    @PreAuthorize("@rbac.can('DB_BACKUP', 'VIEW')")
+    public ResponseEntity<DbBackupConfig> getConfig() {
+        return ResponseEntity.ok(dbBackupService.getConfig());
+    }
+
+    @PutMapping("/config")
+    @PreAuthorize("@rbac.can('DB_BACKUP', 'EDIT')")
+    public ResponseEntity<Object> updateConfig(@RequestBody DbBackupConfig config, Principal principal) {
+        String actor = principal != null ? principal.getName() : "System Admin";
+        try {
+            DbBackupConfig saved = dbBackupService.updateConfig(config, actor);
+            return ResponseEntity.ok(Map.of("config", saved, "message", configSavedMsg));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage(), "error", ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/run-scheduled-now")
+    @PreAuthorize("@rbac.canAny('DB_BACKUP', 'EXPORT', 'DB_BACKUP', 'EDIT')")
+    public ResponseEntity<Object> runScheduledNow(Principal principal) {
+        String actor = principal != null ? principal.getName() : "System Admin";
+        try {
+            DbBackupHistory history = dbBackupService.runScheduledBackupNow(actor);
+            return ResponseEntity.ok(history);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.internalServerError().body(Map.of("message", ex.getMessage(), "error", ex.getMessage()));
+        }
+    }
+
     @GetMapping("/download")
     @PreAuthorize("@rbac.can('DB_BACKUP', 'EXPORT')")
-    public ResponseEntity<Resource> downloadFullBackup(Principal principal) {
+    public ResponseEntity<Object> downloadFullBackup(Principal principal) {
         String actor = principal != null ? principal.getName() : "System Admin";
         try {
             DbBackupService.GeneratedBackup backup = dbBackupService.generateFullBackup(actor, DbBackupService.OP_DOWNLOAD);
@@ -56,8 +91,8 @@ public class DbBackupController {
                     .contentLength(backup.bytes().length)
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + backup.fileName() + "\"")
                     .body(resource);
-        } catch (SQLException ex) {
-            return ResponseEntity.internalServerError().build();
+        } catch (SQLException | IOException ex) {
+            return ResponseEntity.internalServerError().body(Map.of("message", ex.getMessage(), "error", ex.getMessage()));
         }
     }
 

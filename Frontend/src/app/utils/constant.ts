@@ -178,6 +178,13 @@ export const Constants = {
     WITHHELD_STATUS_OPTIONS: ['Not Released', 'Released'] as const,
     TENDER_RESULT_OPTIONS: ['Result Pending', 'Awarded', 'Not Awarded'] as const,
     SUBMISSION_STATUS_OPTIONS: ['Not Submitted', 'Submitted'] as const,
+    SUBMISSION_FILTER_OPTIONS: [
+      { value: 'ALL', label: 'All' },
+      { value: 'NOT_SUBMITTED', label: 'Not Submitted' },
+      { value: 'DUE_7D', label: 'Due in 7 Days' },
+      { value: 'LAST_DAY_TODAY', label: 'Last Day Today' },
+      { value: 'OVERDUE', label: 'Submission Date Over' }
+    ] as ReadonlyArray<{ value: string; label: string }>,
     OUR_POSITION_OPTIONS: ['L-1', 'L-2', 'L-3', 'L-4', 'L-5', 'L-6', 'Other'] as const,
     DEPOSIT_SORT_OPTIONS: [
       { value: 'DEFAULT', label: 'Default (Project Name)' },
@@ -249,12 +256,43 @@ export const Constants = {
   },
   DB_BACKUP: {
     PAGE_TITLE: 'Database Backup & Restore',
-    PAGE_SUBTITLE: 'Download full PostgreSQL SQL backups (schema + all INSERT queries + sequences), restore from .sql files atomically, and audit full upload/download history.',
+    PAGE_SUBTITLE: 'Download full PostgreSQL SQL backups (stored in S3 first), schedule automatic S3 backups, restore atomically, and audit full history.',
     SQL_ONLY_MSG: 'Please select a .sql backup file.',
     RESTORE_CONFIRM_TITLE: 'Restore Full Database',
     RESTORE_CONFIRM_MSG: 'Restoring from "{{FILE}}" will replace current application data inside a single transaction (auto-rolled back on any error). Continue?',
     DELETE_HISTORY_MSG: 'Delete this backup history entry and its stored snapshot file?',
-    BACKUP_DOWNLOADED_MSG: 'Full SQL backup downloaded successfully!'
+    BACKUP_DOWNLOADED_MSG: 'Full SQL backup stored in S3 and downloaded successfully!',
+    SCHEDULER_SAVED_MSG: 'Auto S3 backup scheduler configuration saved successfully!',
+    SCHEDULER_RUN_SUCCESS_MSG: 'Scheduled S3 backup completed and saved to history!',
+    SCHEDULER_TITLE: 'Auto S3 Backup Scheduler Configuration',
+    SCHEDULER_DISABLED_NOTE: 'Scheduler is currently OFF. Automatic S3 backups will not run until enabled and saved.',
+    SCHEDULER_FREQUENCIES: [
+      { value: 'DAILY', label: 'Daily' },
+      { value: 'WEEKLY', label: 'Weekly' },
+      { value: 'HOURLY', label: 'Every N Hours' }
+    ],
+    SCHEDULER_DAYS: [
+      { value: 'MONDAY', label: 'Monday' },
+      { value: 'TUESDAY', label: 'Tuesday' },
+      { value: 'WEDNESDAY', label: 'Wednesday' },
+      { value: 'THURSDAY', label: 'Thursday' },
+      { value: 'FRIDAY', label: 'Friday' },
+      { value: 'SATURDAY', label: 'Saturday' },
+      { value: 'SUNDAY', label: 'Sunday' }
+    ],
+    SCHEDULER_TIMEZONES: [
+      { value: 'Asia/Kolkata', label: 'IST (Asia/Kolkata)' },
+      { value: 'UTC', label: 'UTC' },
+      { value: 'Asia/Dubai', label: 'GST (Asia/Dubai)' },
+      { value: 'Asia/Singapore', label: 'SGT (Asia/Singapore)' },
+      { value: 'Europe/London', label: 'GMT/BST (Europe/London)' },
+      { value: 'America/New_York', label: 'EST/EDT (America/New_York)' }
+    ],
+    DEFAULT_TIMEZONE: 'Asia/Kolkata',
+    DEFAULT_TIME: '02:00',
+    DEFAULT_FREQUENCY: 'DAILY',
+    DEFAULT_DAY: 'SUNDAY',
+    DEFAULT_INTERVAL_HOURS: 24
   },
   EMAIL_ADMIN: {
     DEFAULT_DAILY_LIMIT: 300,

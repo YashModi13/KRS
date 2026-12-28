@@ -45,6 +45,7 @@ export const RestUrl = {
   DEPOSITS_PROJECT: (projectId: number | string) => `/deposits/project/${projectId}`,
   PROJECT_LOCATIONS: (projectId: number | string) => `/projects/${projectId}/locations`,
   PROJECT_LOCATION_DETAIL: (projectId: number | string, locationId: number | string) => `/projects/${projectId}/locations/${locationId}`,
+  PROJECT_LOCATION_COMPLETION: (projectId: number | string, locationId: number | string) => `/projects/${projectId}/locations/${locationId}/completion`,
   PROJECT_DOCUMENTS: (projectId: number | string) => `/projects/${projectId}/documents`,
   PROJECT_DOCUMENT_UPLOAD: (projectId: number | string) => `/projects/${projectId}/documents/upload`,
   PROJECT_DOCUMENT_DOWNLOAD: (documentId: number | string) => `/projects/documents/download/${documentId}`,
@@ -86,6 +87,8 @@ export const RestUrl = {
   DB_BACKUP: {
     SUMMARY: '/admin/db-backup/summary',
     HISTORY: '/admin/db-backup/history',
+    CONFIG: '/admin/db-backup/config',
+    RUN_SCHEDULED_NOW: '/admin/db-backup/run-scheduled-now',
     DOWNLOAD: '/admin/db-backup/download',
     HISTORY_DOWNLOAD: (id: number | string) => `/admin/db-backup/history/${id}/download`,
     RESTORE: '/admin/db-backup/restore',

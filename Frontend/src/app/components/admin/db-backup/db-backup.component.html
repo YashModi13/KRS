@@ -38,7 +38,163 @@
   <div class="dbb-kpi-card slate">
     <div class="dbb-kpi-label">History Entries</div>
     <div class="dbb-kpi-val">{{ history.length }}</div>
-    <div class="dbb-kpi-sub">{{ totalRestoresCount }} restore(s)</div>
+    <div class="dbb-kpi-sub">{{ totalScheduledCount }} auto · {{ totalRestoresCount }} restore(s)</div>
+  </div>
+</div>
+
+<!-- Auto S3 Backup Scheduler Config Card -->
+<div class="card dbb-scheduler-card">
+  <div class="card-hdr dbb-history-hdr">
+    <span>⏱️ {{ LABELS.SCHEDULER_TITLE }}</span>
+    <div class="dbb-scheduler-badges">
+      <span
+        class="badge"
+        [ngClass]="schedulerConfig.schedulerEnabled ? 'badge-success' : 'badge-warning'"
+      >
+        {{ schedulerConfig.schedulerEnabled ? '● Scheduler Enabled' : '○ Scheduler Disabled' }}
+      </span>
+      <span *ngIf="!canEdit" class="badge badge-info">👁 View Only</span>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="dbb-scheduler-grid">
+      <div class="dbb-field dbb-toggle-field">
+        <span class="dbb-field-label">Auto Backup Status</span>
+        <label for="dbbSchedulerEnabled" class="dbb-switch-row">
+          <input
+            id="dbbSchedulerEnabled"
+            type="checkbox"
+            [(ngModel)]="schedulerConfig.schedulerEnabled"
+            [disabled]="!canEdit"
+          >
+          <span>{{ schedulerConfig.schedulerEnabled ? 'Run automatically & store in S3' : 'Paused (do not run scheduler)' }}</span>
+        </label>
+      </div>
+
+      <div class="dbb-field">
+        <label for="dbbFrequency" class="dbb-field-label">Frequency</label>
+        <select
+          id="dbbFrequency"
+          class="dbb-input"
+          [(ngModel)]="schedulerConfig.frequency"
+          [disabled]="!canEdit"
+        >
+          <option *ngFor="let f of LABELS.SCHEDULER_FREQUENCIES" [value]="f.value">{{ f.label }}</option>
+        </select>
+      </div>
+
+      <div class="dbb-field" *ngIf="schedulerConfig.frequency !== 'HOURLY'">
+        <label for="dbbScheduleTime" class="dbb-field-label">Backup Time (24-hr)</label>
+        <input
+          id="dbbScheduleTime"
+          type="time"
+          class="dbb-input"
+          [(ngModel)]="schedulerConfig.scheduleTime"
+          [disabled]="!canEdit"
+        >
+      </div>
+
+      <div class="dbb-field" *ngIf="schedulerConfig.frequency === 'WEEKLY'">
+        <label for="dbbDayOfWeek" class="dbb-field-label">Day of Week</label>
+        <select
+          id="dbbDayOfWeek"
+          class="dbb-input"
+          [(ngModel)]="schedulerConfig.dayOfWeek"
+          [disabled]="!canEdit"
+        >
+          <option *ngFor="let d of LABELS.SCHEDULER_DAYS" [value]="d.value">{{ d.label }}</option>
+        </select>
+      </div>
+
+      <div class="dbb-field" *ngIf="schedulerConfig.frequency === 'HOURLY'">
+        <label for="dbbIntervalHours" class="dbb-field-label">Interval (Hours, 1–24)</label>
+        <input
+          id="dbbIntervalHours"
+          type="number"
+          min="1"
+          max="24"
+          class="dbb-input"
+          [(ngModel)]="schedulerConfig.intervalHours"
+          [disabled]="!canEdit"
+        >
+      </div>
+
+      <div class="dbb-field">
+        <label for="dbbTimezone" class="dbb-field-label">Timezone</label>
+        <select
+          id="dbbTimezone"
+          class="dbb-input"
+          [(ngModel)]="schedulerConfig.timezone"
+          [disabled]="!canEdit"
+        >
+          <option *ngFor="let tz of LABELS.SCHEDULER_TIMEZONES" [value]="tz.value">{{ tz.label }}</option>
+        </select>
+      </div>
+    </div>
+
+    <div *ngIf="!schedulerConfig.schedulerEnabled" class="dbb-warning-box dbb-sched-warn">
+      ℹ️ {{ LABELS.SCHEDULER_DISABLED_NOTE }}
+    </div>
+
+    <div class="dbb-scheduler-status-row">
+      <div class="dbb-status-item">
+        <span class="dbb-status-label">Next Scheduled Run</span>
+        <span class="dbb-status-val">
+          <ng-container *ngIf="schedulerConfig.schedulerEnabled && schedulerConfig.nextRunAt; else notScheduledTpl">
+            {{ schedulerConfig.nextRunAt | date:'dd MMM yyyy, hh:mm a' }}
+            <span class="dbb-sub">({{ schedulerConfig.timezone }})</span>
+          </ng-container>
+          <ng-template #notScheduledTpl>—</ng-template>
+        </span>
+      </div>
+
+      <div class="dbb-status-item">
+        <span class="dbb-status-label">Last Run</span>
+        <span class="dbb-status-val">
+          <ng-container *ngIf="schedulerConfig.lastRunAt; else neverRunTpl">
+            {{ schedulerConfig.lastRunAt | date:'dd MMM yyyy, hh:mm a' }}
+            <span
+              class="badge dbb-status-badge"
+              [ngClass]="schedulerConfig.lastRunStatus === 'SUCCESS' ? 'badge-success' : 'badge-danger'"
+              *ngIf="schedulerConfig.lastRunStatus"
+            >
+              {{ schedulerConfig.lastRunStatus }}
+            </span>
+          </ng-container>
+          <ng-template #neverRunTpl>Never run yet</ng-template>
+        </span>
+        <div class="dbb-sub" *ngIf="schedulerConfig.lastRunMessage">{{ schedulerConfig.lastRunMessage }}</div>
+      </div>
+
+      <div class="dbb-status-item" *ngIf="schedulerConfig.updatedBy">
+        <span class="dbb-status-label">Last Updated By</span>
+        <span class="dbb-status-val">{{ schedulerConfig.updatedBy }}</span>
+      </div>
+    </div>
+
+    <div class="dbb-btn-row dbb-sched-actions">
+      <button
+        *ngIf="canEdit"
+        type="button"
+        class="btn btn-primary"
+        (click)="saveSchedulerConfig()"
+        [disabled]="isSavingConfig"
+      >
+        {{ isSavingConfig ? 'Saving...' : '💾 Save Schedule' }}
+      </button>
+      <button
+        *ngIf="canRunScheduledNow"
+        type="button"
+        class="btn btn-secondary"
+        (click)="runScheduledBackupNow()"
+        [disabled]="isRunningScheduledNow"
+      >
+        {{ isRunningScheduledNow ? 'Storing in S3...' : '☁ Run S3 Backup Now' }}
+      </button>
+      <span class="dbb-sub">
+        Auto scheduled backups store the <code>.sql</code> file directly in S3 without triggering a download. Download any saved snapshot anytime from the history table below.
+      </span>
+    </div>
   </div>
 </div>
 
@@ -59,7 +215,7 @@
     </div>
     <div class="card-body">
       <p class="dbb-card-desc">
-        Exports every application table in <strong>{{ summary?.schema || 'krs_schema' }}</strong> into a single table-wise PostgreSQL <code>.sql</code> backup file generated in this exact order:
+        First stores the full table-wise PostgreSQL <code>.sql</code> backup of <strong>{{ summary?.schema || 'krs_schema' }}</strong> in <strong>{{ summary?.storageMode === 'EXTERNAL_S3' ? 'External S3' : 'Local Disk' }}</strong>, then downloads that exact file to your browser:
       </p>
       <ul class="dbb-feature-list">
         <li><code>CREATE SCHEMA IF NOT EXISTS</code> &amp; Phase 1: <code>DROP TABLE IF EXISTS ... CASCADE</code> (children first)</li>
@@ -161,6 +317,7 @@
     <div class="dbb-filter-pills">
       <button type="button" class="dbb-pill" [class.active]="historyFilter === 'ALL'" (click)="historyFilter = 'ALL'">All</button>
       <button type="button" class="dbb-pill" [class.active]="historyFilter === 'DOWNLOAD'" (click)="historyFilter = 'DOWNLOAD'">Downloads</button>
+      <button type="button" class="dbb-pill" [class.active]="historyFilter === 'SCHEDULED_BACKUP'" (click)="historyFilter = 'SCHEDULED_BACKUP'">Scheduled</button>
       <button type="button" class="dbb-pill" [class.active]="historyFilter === 'UPLOAD'" (click)="historyFilter = 'UPLOAD'">Restores</button>
       <button type="button" class="dbb-pill" [class.active]="historyFilter === 'AUTO_BACKUP'" (click)="historyFilter = 'AUTO_BACKUP'">Safety Backups</button>
       <button type="button" class="dbb-pill" [class.active]="historyFilter === 'FAILED'" (click)="historyFilter = 'FAILED'">Failed</button>

@@ -39,6 +39,8 @@ export interface ProjectLocation {
   timeLimitItems?: ProjectTimeLimitItem[];
   startDate?: string;
   closedDate?: string;
+  isCompleted?: boolean;
+  actualCompletionDate?: string | null;
 }
 
 export interface RaBillRateSettings {
@@ -321,6 +323,18 @@ export class ProjectService {
 
   deleteLocation(projectId: number, locationId: number): Observable<void> {
     return this.krsService.delete<void>(RestUrl.PROJECT_LOCATION_DETAIL(projectId, locationId));
+  }
+
+  toggleLocationCompletion(
+    projectId: number,
+    locationId: number,
+    isCompleted: boolean,
+    actualCompletionDate?: string | null
+  ): Observable<{ location: ProjectLocation; projectStatus: string }> {
+    return this.http.patch<{ location: ProjectLocation; projectStatus: string }>(
+      `${RestUrl.API_BASE_URL}${RestUrl.PROJECT_LOCATION_COMPLETION(projectId, locationId)}`,
+      { isCompleted, actualCompletionDate: actualCompletionDate || null }
+    );
   }
 
   // --- Document Management Methods ---

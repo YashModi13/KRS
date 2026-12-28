@@ -675,6 +675,7 @@
               <th>Site Start Date (Min Date)</th>
               <th>Site Closed Date (Max Date)</th>
               <th>Physical Progress (%)</th>
+              <th>Completed &amp; Date</th>
               <th>Status</th>
               <th class="text-center">Actions</th>
             </tr>
@@ -716,9 +717,26 @@
                   <span style="font-weight: 700; font-size: 12px;">{{loc.physicalProgress || 0}}%</span>
                 </div>
               </td>
+              <td>
+                <div style="display: flex; flex-direction: column; gap: 4px; align-items: flex-start;">
+                  <label [for]="'locInlineDone_' + (loc.id || i)" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; cursor: pointer; color: var(--text);">
+                    <input [id]="'locInlineDone_' + (loc.id || i)" type="checkbox"
+                      [checked]="isLocationDone(loc)"
+                      [disabled]="!permissionService.can(PAGE_KEY, ACTION.EDIT)"
+                      (change)="toggleInlineLocationComplete(loc, $event)">
+                    Completed
+                  </label>
+                  <input *ngIf="isLocationDone(loc)" type="date"
+                    [id]="'locInlineDate_' + (loc.id || i)"
+                    aria-label="Sub-location Completion Date"
+                    [ngModel]="loc.actualCompletionDate || ''"
+                    (ngModelChange)="updateInlineLocationCompletionDate(loc, $event)"
+                    [disabled]="!permissionService.can(PAGE_KEY, ACTION.EDIT)"
+                    style="padding: 3px 6px; font-size: 11px; border-radius: 6px; border: 1px solid var(--border); background: var(--white); color: var(--text);">
+                </div>
+              </td>
               <td><span class="badge"
-                  [ngClass]="loc.status === 'Completed' ? 'badge-completed' : 'badge-running'">{{loc.status ||
-                  'Running'}}</span></td>
+                  [ngClass]="isLocationDone(loc) ? 'badge-completed' : 'badge-running'">{{isLocationDone(loc) ? 'Completed' : (loc.status || 'Running')}}</span></td>
               <td class="text-center actions-cell">
                 <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EDIT)" type="button" class="btn-icon edit" title="Edit Sub-site Location"
                   (click)="openEditLocationModal(loc, $event, i)">
@@ -730,7 +748,7 @@
               </td>
             </tr>
             <tr *ngIf="!selectedProject.locations || selectedProject.locations.length === 0">
-              <td colspan="8" style="text-align: center; color: var(--muted); padding: 30px;">No sub-site locations
+              <td colspan="9" style="text-align: center; color: var(--muted); padding: 30px;">No sub-site locations
                 registered for this project. Click "+ Add Sub-site Location" to configure site dates and progress.</td>
             </tr>
           </tbody>
@@ -2038,13 +2056,28 @@
           </div>
           <div class="form-group">
             <label for="locStatus">Status</label>
-            <select id="locStatus" [(ngModel)]="editingLocation.status"
+            <select id="locStatus" [(ngModel)]="editingLocation.status" (change)="onLocationStatusSelectChange()"
               style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--white); color: var(--text);">
               <option value="Running">Running</option>
               <option value="In Progress">In Progress</option>
               <option value="Completed">Completed</option>
               <option value="Hold">Hold</option>
             </select>
+          </div>
+        </div>
+        <div class="grid grid-2" style="margin-top: 12px; align-items: center; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg);">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="locCompletedChk" style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--text); cursor: pointer;">
+              <input id="locCompletedChk" type="checkbox" [(ngModel)]="editingLocation.isCompleted" (change)="onLocationCompletedToggle()">
+              Mark Sub-Location as Completed
+            </label>
+            <div style="font-size: 11.5px; color: var(--muted); margin-top: 3px;">
+              Stops this sub-location's Dashboard time limit alert immediately (other sub-locations &amp; SD/RM alerts continue).
+            </div>
+          </div>
+          <div class="form-group" *ngIf="editingLocation.isCompleted" style="margin-bottom: 0;">
+            <label for="locActualCompDate">Completion Date</label>
+            <input id="locActualCompDate" type="date" [(ngModel)]="editingLocation.actualCompletionDate">
           </div>
         </div>
       </div>

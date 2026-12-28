@@ -176,7 +176,7 @@ public class Project {
     @org.hibernate.annotations.Formula("(SELECT COUNT(*) FROM krs_schema.project_locations l WHERE l.project_id = id)")
     private Integer totalSitesCount;
 
-    @org.hibernate.annotations.Formula("(SELECT COUNT(*) FROM krs_schema.project_locations l WHERE l.project_id = id AND LOWER(COALESCE(l.status, '')) IN ('completed', 'work completed', 'closed'))")
+    @org.hibernate.annotations.Formula("(SELECT COUNT(*) FROM krs_schema.project_locations l WHERE l.project_id = id AND (COALESCE(l.is_completed, false) = true OR LOWER(COALESCE(l.status, '')) IN ('completed', 'work completed', 'closed')))")
     private Integer completedSitesCount;
 
     @Column(name = "estimated_tender_cost")

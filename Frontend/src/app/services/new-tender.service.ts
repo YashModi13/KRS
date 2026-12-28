@@ -43,6 +43,7 @@ export interface NewTenderSummary {
   totalFilled: number;
   notSubmittedCount?: number;
   awarded: number;
+  movedToProjectsCount?: number;
   notAwarded: number;
   resultPending: number;
   awardPercentage: number;
@@ -55,11 +56,14 @@ export interface SubmissionReminder {
   tenderId: string;
   tenderName: string;
   departmentName?: string;
-  lastSubmissionDatetime: string;
+  submissionStatus?: string;
+  lastSubmissionDatetime?: string | null;
   minutesLeft: number;
-  daysLeft: number;
+  daysLeft?: number | null;
   overdue: boolean;
-  level: 'OVERDUE' | 'DUE_1D' | 'DUE_3D' | 'DUE_7D' | string;
+  lastDayToday?: boolean;
+  dueIn7Days?: boolean;
+  level: 'OVERDUE' | 'LAST_DAY_TODAY' | 'DUE_1D' | 'DUE_3D' | 'DUE_7D' | 'UPCOMING' | 'NO_DATE' | string;
   timeLeftText: string;
 }
 
@@ -109,8 +113,9 @@ export class NewTenderService {
     return this.krsService.get<NewTenderListResponse>(RestUrl.NEW_TENDERS);
   }
 
-  getSubmissionReminders(): Observable<SubmissionReminder[]> {
-    return this.krsService.get<SubmissionReminder[]>(RestUrl.NEW_TENDER_REMINDERS);
+  getSubmissionReminders(includeAll: boolean = false): Observable<SubmissionReminder[]> {
+    const params = includeAll ? new HttpParams().set('includeAll', 'true') : undefined;
+    return this.krsService.get<SubmissionReminder[]>(RestUrl.NEW_TENDER_REMINDERS, params);
   }
 
   exportExcel(filters: { resultFilter?: string; emdFilter?: string; search?: string }): Observable<Blob> {

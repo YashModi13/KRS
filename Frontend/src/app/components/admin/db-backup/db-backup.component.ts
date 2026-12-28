@@ -2,6 +2,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
+  DbBackupConfig,
   DbBackupHistory,
   DbBackupService,
   DbBackupSummary
@@ -30,8 +31,19 @@ export class DbBackupComponent implements OnInit {
 
   summary: DbBackupSummary | null = null;
   history: DbBackupHistory[] = [];
-  historyFilter: 'ALL' | 'DOWNLOAD' | 'UPLOAD' | 'AUTO_BACKUP' | 'FAILED' = 'ALL';
+  historyFilter: 'ALL' | 'DOWNLOAD' | 'SCHEDULED_BACKUP' | 'UPLOAD' | 'AUTO_BACKUP' | 'FAILED' = 'ALL';
   showTablesList = false;
+
+  schedulerConfig: DbBackupConfig = {
+    schedulerEnabled: false,
+    frequency: Constants.DB_BACKUP.DEFAULT_FREQUENCY,
+    scheduleTime: Constants.DB_BACKUP.DEFAULT_TIME,
+    dayOfWeek: Constants.DB_BACKUP.DEFAULT_DAY,
+    intervalHours: Constants.DB_BACKUP.DEFAULT_INTERVAL_HOURS,
+    timezone: Constants.DB_BACKUP.DEFAULT_TIMEZONE
+  };
+  isSavingConfig = false;
+  isRunningScheduledNow = false;
 
   selectedFile: File | null = null;
   createSafetyBackup = true;
@@ -44,8 +56,16 @@ export class DbBackupComponent implements OnInit {
     this.refreshAll();
   }
 
+  get canEdit(): boolean {
+    return this.permissionService.can(this.PAGE_KEY, this.ACTION.EDIT);
+  }
+
   get canExport(): boolean {
     return this.permissionService.can(this.PAGE_KEY, this.ACTION.EXPORT);
+  }
+
+  get canRunScheduledNow(): boolean {
+    return this.canExport || this.canEdit;
   }
 
   get canUpload(): boolean {
@@ -70,9 +90,72 @@ export class DbBackupComponent implements OnInit {
     return this.history.filter(h => h.operationType === 'UPLOAD').length;
   }
 
+  get totalScheduledCount(): number {
+    return this.history.filter(h => h.operationType === 'SCHEDULED_BACKUP').length;
+  }
+
   refreshAll(): void {
     this.loadSummary();
+    this.loadConfig();
     this.loadHistory();
+  }
+
+  loadConfig(): void {
+    this.dbBackupService.getConfig().subscribe({
+      next: cfg => {
+        if (cfg) {
+          this.schedulerConfig = {
+            ...cfg,
+            schedulerEnabled: Boolean(cfg.schedulerEnabled),
+            frequency: cfg.frequency || this.LABELS.DEFAULT_FREQUENCY,
+            scheduleTime: cfg.scheduleTime || this.LABELS.DEFAULT_TIME,
+            dayOfWeek: cfg.dayOfWeek || this.LABELS.DEFAULT_DAY,
+            intervalHours: cfg.intervalHours || this.LABELS.DEFAULT_INTERVAL_HOURS,
+            timezone: cfg.timezone || this.LABELS.DEFAULT_TIMEZONE
+          };
+        }
+      },
+      error: () => {
+        // Keep current defaults when config load fails
+      }
+    });
+  }
+
+  saveSchedulerConfig(): void {
+    if (!this.canEdit || this.isSavingConfig) {
+      return;
+    }
+    this.isSavingConfig = true;
+    this.dbBackupService.updateConfig(this.schedulerConfig).subscribe({
+      next: res => {
+        this.isSavingConfig = false;
+        if (res?.config) {
+          this.schedulerConfig = { ...res.config };
+        }
+      },
+      error: () => {
+        this.isSavingConfig = false;
+      }
+    });
+  }
+
+  runScheduledBackupNow(): void {
+    if (!this.canRunScheduledNow || this.isRunningScheduledNow) {
+      return;
+    }
+    this.isRunningScheduledNow = true;
+    this.dbBackupService.runScheduledBackupNow().subscribe({
+      next: () => {
+        this.isRunningScheduledNow = false;
+        this.loadConfig();
+        this.loadHistory();
+      },
+      error: () => {
+        this.isRunningScheduledNow = false;
+        this.loadConfig();
+        this.loadHistory();
+      }
+    });
   }
 
   loadSummary(): void {
@@ -112,9 +195,22 @@ export class DbBackupComponent implements OnInit {
         this.toastService.success(this.LABELS.BACKUP_DOWNLOADED_MSG);
         this.loadHistory();
       },
-      error: () => {
+      error: (err) => {
         this.isDownloading = false;
-        this.toastService.error('Failed to generate database backup.');
+        this.loadHistory();
+        const blob = err?.error;
+        if (blob instanceof Blob && blob.type.includes('json')) {
+          blob.text().then(text => {
+            try {
+              const parsed = JSON.parse(text);
+              this.toastService.error(parsed?.message || 'Failed to generate database backup.');
+            } catch {
+              this.toastService.error('Failed to generate database backup.');
+            }
+          });
+          return;
+        }
+        this.toastService.error(err?.error?.message || 'Failed to generate database backup.');
       }
     });
   }
@@ -224,12 +320,14 @@ export class DbBackupComponent implements OnInit {
   getOperationLabel(op?: string): string {
     if (op === 'UPLOAD') return 'Restore Upload';
     if (op === 'AUTO_BACKUP') return 'Safety Backup';
+    if (op === 'SCHEDULED_BACKUP') return 'Scheduled Auto';
     return 'SQL Download';
   }
 
   getOperationClass(op?: string): string {
     if (op === 'UPLOAD') return 'dbb-op-badge upload';
     if (op === 'AUTO_BACKUP') return 'dbb-op-badge auto';
+    if (op === 'SCHEDULED_BACKUP') return 'dbb-op-badge scheduled';
     return 'dbb-op-badge download';
   }
 

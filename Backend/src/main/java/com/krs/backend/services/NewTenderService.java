@@ -103,23 +103,28 @@ public class NewTenderService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getAllWithSummary() {
-        List<NewTender> list = newTenderRepository.findAllByOrderByIdDesc();
-        resolveDisplayNames(list);
+        List<NewTender> allTenders = newTenderRepository.findAllByOrderByIdDesc();
+        resolveDisplayNames(allTenders);
 
-        long totalEntries = list.size();
+        long totalEntries = allTenders.size();
         long submittedCount = 0L;
         long notSubmittedCount = 0L;
         long awarded = 0L;
         long notAwarded = 0L;
         long pending = 0L;
+        long movedToProjectsCount = 0L;
         long notAwardedEmdPendingCount = 0L;
         BigDecimal notAwardedEmdPendingAmount = BigDecimal.ZERO;
 
-        for (NewTender t : list) {
+        List<NewTender> visibleList = new ArrayList<>();
+
+        for (NewTender t : allTenders) {
             boolean isSubmitted = SUBMISSION_SUBMITTED.equalsIgnoreCase(t.getSubmissionStatus());
+            boolean isMoved = t.getAwardedProjectId() != null;
             String res = t.getTenderResult() != null ? t.getTenderResult() : RESULT_PENDING;
             String emdStatus = t.getEmdStatus() != null ? t.getEmdStatus() : EMD_PENDING;
 
+            // Count ALL submitted tenders (including moved) in Total Tenders Filled, Awarded & Award %
             if (isSubmitted) {
                 submittedCount++;
                 if (RESULT_AWARDED.equalsIgnoreCase(res)) {
@@ -133,6 +138,13 @@ public class NewTenderService {
                 notSubmittedCount++;
             }
 
+            if (isMoved) {
+                movedToProjectsCount++;
+                // List 4 Req 3: Hide moved tenders from New Tender list & exclude their EMD from New Tender totals/filters
+                continue;
+            }
+
+            visibleList.add(t);
             if (RESULT_NOT_AWARDED.equalsIgnoreCase(res) && EMD_PENDING.equalsIgnoreCase(emdStatus)) {
                 notAwardedEmdPendingCount++;
                 notAwardedEmdPendingAmount = notAwardedEmdPendingAmount.add(safe(t.getEmdAmt()));
@@ -147,13 +159,14 @@ public class NewTenderService {
                     .divide(BigDecimal.valueOf(submittedCount), 2, RoundingMode.HALF_UP);
         }
 
-        List<Map<String, Object>> reminders = buildSubmissionReminders(list);
+        List<Map<String, Object>> reminders = buildSubmissionReminders(visibleList, false);
 
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalEntries", totalEntries);
         summary.put("totalFilled", submittedCount);
         summary.put("notSubmittedCount", notSubmittedCount);
         summary.put("awarded", awarded);
+        summary.put("movedToProjectsCount", movedToProjectsCount);
         summary.put("notAwarded", notAwarded);
         summary.put("resultPending", pending);
         summary.put("awardPercentage", awardPct);
@@ -161,7 +174,7 @@ public class NewTenderService {
         summary.put("notAwardedEmdPendingAmount", notAwardedEmdPendingAmount);
 
         Map<String, Object> response = new LinkedHashMap<>();
-        response.put("data", list);
+        response.put("data", visibleList);
         response.put("summary", summary);
         response.put("reminders", reminders);
         return response;
@@ -169,14 +182,23 @@ public class NewTenderService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getSubmissionReminders() {
-        List<NewTender> list = newTenderRepository.findAllByOrderByIdDesc();
+        return getSubmissionReminders(false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getSubmissionReminders(boolean includeAll) {
+        List<NewTender> list = newTenderRepository.findAllByOrderByIdDesc().stream()
+                .filter(t -> t.getAwardedProjectId() == null)
+                .toList();
         resolveDisplayNames(list);
-        return buildSubmissionReminders(list);
+        return buildSubmissionReminders(list, includeAll);
     }
 
     @Transactional(readOnly = true)
     public List<NewTender> getFilteredTenders(String resultFilter, String emdFilter, String search) {
-        List<NewTender> list = newTenderRepository.findAllByOrderByIdDesc();
+        List<NewTender> list = newTenderRepository.findAllByOrderByIdDesc().stream()
+                .filter(t -> t.getAwardedProjectId() == null)
+                .toList();
         resolveDisplayNames(list);
         return filterTenders(list, resultFilter, emdFilter, search);
     }
@@ -239,8 +261,9 @@ public class NewTenderService {
         return value != null && value.toLowerCase(Locale.ENGLISH).contains(needle);
     }
 
-    private List<Map<String, Object>> buildSubmissionReminders(List<NewTender> list) {
+    private List<Map<String, Object>> buildSubmissionReminders(List<NewTender> list, boolean includeAll) {
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        java.time.LocalDate today = now.toLocalDate();
         List<Map<String, Object>> reminders = new ArrayList<>();
 
         for (NewTender t : list) {
@@ -249,8 +272,12 @@ public class NewTenderService {
             }
             LocalDateTime lastDt = t.getLastSubmissionDatetime();
             if (lastDt == null) {
+                if (includeAll) {
+                    reminders.add(buildNoDateSubmissionItem(t));
+                }
                 continue;
             }
+
             Duration duration = Duration.between(now, lastDt);
             long totalMinutes = duration.toMinutes();
             long absMinutes = Math.abs(totalMinutes);
@@ -259,35 +286,65 @@ public class NewTenderService {
             long minutes = absMinutes % 60;
 
             boolean isOverdue = totalMinutes < 0;
+            boolean isLastDayToday = !isOverdue && lastDt.toLocalDate().equals(today);
+            boolean isDueIn7Days = !isOverdue && totalMinutes <= reminderDaysWindow * 24L * 60L;
             long signedDaysCeil = isOverdue ? -((absMinutes + 1439) / 1440) : (totalMinutes / 1440);
-            if (!isOverdue && totalMinutes > reminderDaysWindow * 24L * 60L) {
+
+            if (!includeAll && !isOverdue && !isDueIn7Days) {
                 continue;
             }
 
-            String level = resolveReminderLevel(isOverdue, totalMinutes);
-            String timeLeftText = formatSubmissionTimeLeft(isOverdue, days, hours, minutes);
+            String level = resolveReminderLevel(isOverdue, isLastDayToday, isDueIn7Days, totalMinutes);
+            String timeLeftText = isLastDayToday
+                    ? "Last Day Today (" + formatSpan(days, hours, minutes) + " left)"
+                    : formatSubmissionTimeLeft(isOverdue, days, hours, minutes);
 
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", t.getId());
             item.put("tenderId", t.getTenderId());
             item.put("tenderName", resolveTenderDisplayName(t));
             item.put("departmentName", t.getDepartmentName());
+            item.put("submissionStatus", t.getSubmissionStatus() != null ? t.getSubmissionStatus() : SUBMISSION_NOT_SUBMITTED);
             item.put("lastSubmissionDatetime", lastDt);
             item.put("minutesLeft", totalMinutes);
             item.put("daysLeft", signedDaysCeil);
             item.put("overdue", isOverdue);
+            item.put("lastDayToday", isLastDayToday);
+            item.put("dueIn7Days", isDueIn7Days);
             item.put("level", level);
             item.put("timeLeftText", timeLeftText);
             reminders.add(item);
         }
 
+        // Nearest date first; rows without a last date appear at the end
         reminders.sort(Comparator.comparingLong(m -> ((Number) m.getOrDefault("minutesLeft", Long.MAX_VALUE)).longValue()));
         return reminders;
     }
 
-    private String resolveReminderLevel(boolean isOverdue, long totalMinutes) {
+    private Map<String, Object> buildNoDateSubmissionItem(NewTender t) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("id", t.getId());
+        item.put("tenderId", t.getTenderId());
+        item.put("tenderName", resolveTenderDisplayName(t));
+        item.put("departmentName", t.getDepartmentName());
+        item.put("submissionStatus", t.getSubmissionStatus() != null ? t.getSubmissionStatus() : SUBMISSION_NOT_SUBMITTED);
+        item.put("lastSubmissionDatetime", null);
+        item.put("minutesLeft", Long.MAX_VALUE);
+        item.put("daysLeft", null);
+        item.put("overdue", false);
+        item.put("lastDayToday", false);
+        item.put("dueIn7Days", false);
+        item.put("level", "NO_DATE");
+        item.put("timeLeftText", "Last date not set");
+        return item;
+    }
+
+    private String resolveReminderLevel(boolean isOverdue, boolean isLastDayToday, boolean isDueIn7Days, long totalMinutes) {
         if (isOverdue) {
             return "OVERDUE";
+        }
+        if (isLastDayToday) {
+            return "LAST_DAY_TODAY";
         }
         if (totalMinutes <= 24L * 60L) {
             return "DUE_1D";
@@ -295,10 +352,13 @@ public class NewTenderService {
         if (totalMinutes <= 3L * 24L * 60L) {
             return "DUE_3D";
         }
-        return "DUE_7D";
+        if (isDueIn7Days) {
+            return "DUE_7D";
+        }
+        return "UPCOMING";
     }
 
-    private String formatSubmissionTimeLeft(boolean isOverdue, long days, long hours, long minutes) {
+    private String formatSpan(long days, long hours, long minutes) {
         StringBuilder span = new StringBuilder();
         if (days > 0) {
             span.append(days).append("d ");
@@ -309,7 +369,11 @@ public class NewTenderService {
         if (days == 0 && hours == 0) {
             span.append(Math.max(1, minutes)).append("m");
         }
-        String clean = span.toString().trim();
+        return span.toString().trim();
+    }
+
+    private String formatSubmissionTimeLeft(boolean isOverdue, long days, long hours, long minutes) {
+        String clean = formatSpan(days, hours, minutes);
         if (isOverdue) {
             return "Submission Date Over (" + clean + " late)";
         }

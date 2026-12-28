@@ -39,8 +39,9 @@ public class NewTenderController {
 
     @GetMapping("/submission-reminders")
     @PreAuthorize("@rbac.canAny('NEW_TENDERS', 'VIEW', 'DASHBOARD', 'VIEW')")
-    public ResponseEntity<List<Map<String, Object>>> getSubmissionReminders() {
-        return ResponseEntity.ok(newTenderService.getSubmissionReminders());
+    public ResponseEntity<List<Map<String, Object>>> getSubmissionReminders(
+            @RequestParam(defaultValue = "false") boolean includeAll) {
+        return ResponseEntity.ok(newTenderService.getSubmissionReminders(includeAll));
     }
 
     @GetMapping("/export")

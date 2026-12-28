@@ -8,7 +8,7 @@ import { DepositRow, DepositService } from '../../services/deposit.service';
 import { NewTenderService, SubmissionReminder } from '../../services/new-tender.service';
 import { PermissionService } from '../../services/permission.service';
 import { Constants } from '../../utils/constant';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-dashboard',
@@ -21,8 +21,11 @@ export class DashboardComponent implements OnInit {
   readonly PAGE_DAILY_TASKS = Constants.PAGE_KEYS.DAILY_TASKS;
   readonly PAGE_DEPOSITS = Constants.PAGE_KEYS.DEPOSITS;
   readonly alertLabels = Constants.TENDERS_DEPOSITS.ALERT_LABELS;
+  readonly submissionFilterOptions = Constants.TENDERS_DEPOSITS.SUBMISSION_FILTER_OPTIONS;
   liabilityAlerts: DepositRow[] = [];
   submissionReminders: SubmissionReminder[] = [];
+  allNotSubmittedTenders: SubmissionReminder[] = [];
+  submissionFilter = 'ALL';
   subSiteTimeLimitAlerts: Array<SubSiteTimeLimitAlert & { daysText: string; daysColor: string }> = [];
   todos: TodoGoal[] = [];
   newTodo: TodoGoal = { taskDescription: '', priority: 'MEDIUM', targetDate: '' };
@@ -96,6 +99,7 @@ export class DashboardComponent implements OnInit {
     private projectService: ProjectService,
     private depositService: DepositService,
     private newTenderService: NewTenderService,
+    private router: Router,
     public permissionService: PermissionService
   ) {}
 
@@ -109,14 +113,42 @@ export class DashboardComponent implements OnInit {
   }
 
   loadSubmissionReminders() {
-    this.newTenderService.getSubmissionReminders().subscribe({
+    this.newTenderService.getSubmissionReminders(true).subscribe({
       next: rows => {
-        this.submissionReminders = rows || [];
+        const all = rows || [];
+        this.allNotSubmittedTenders = all;
+        // Keep active urgent reminders (overdue, last day today, <= 7 days) for the Alerts card
+        this.submissionReminders = all.filter(r => r.overdue || r.lastDayToday || r.dueIn7Days);
       },
       error: () => {
+        this.allNotSubmittedTenders = [];
         this.submissionReminders = [];
       }
     });
+  }
+
+  get lastDayTodayTenders(): SubmissionReminder[] {
+    return this.allNotSubmittedTenders.filter(r => r.lastDayToday || r.level === 'LAST_DAY_TODAY');
+  }
+
+  get filteredDashboardSubmissions(): SubmissionReminder[] {
+    if (this.submissionFilter === 'ALL' || this.submissionFilter === 'NOT_SUBMITTED') {
+      return this.allNotSubmittedTenders;
+    }
+    if (this.submissionFilter === 'DUE_7D') {
+      return this.allNotSubmittedTenders.filter(r => !r.overdue && r.dueIn7Days);
+    }
+    if (this.submissionFilter === 'LAST_DAY_TODAY') {
+      return this.allNotSubmittedTenders.filter(r => r.lastDayToday || r.level === 'LAST_DAY_TODAY');
+    }
+    if (this.submissionFilter === 'OVERDUE') {
+      return this.allNotSubmittedTenders.filter(r => r.overdue || r.level === 'OVERDUE');
+    }
+    return this.allNotSubmittedTenders;
+  }
+
+  openTenderInNewTenderTab(tenderId: number): void {
+    this.router.navigate(['/new-tenders'], { queryParams: { editId: tenderId } });
   }
 
   loadSubSiteTimeLimits() {

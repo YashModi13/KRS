@@ -1,6 +1,8 @@
 package com.krs.backend.services;
 
+import com.krs.backend.models.DbBackupConfig;
 import com.krs.backend.models.DbBackupHistory;
+import com.krs.backend.repositories.DbBackupConfigRepository;
 import com.krs.backend.repositories.DbBackupHistoryRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,9 +30,15 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.DateTimeException;
+import java.time.DayOfWeek;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -52,13 +60,21 @@ public class DbBackupService {
     public static final String OP_DOWNLOAD = "DOWNLOAD";
     public static final String OP_UPLOAD = "UPLOAD";
     public static final String OP_AUTO_BACKUP = "AUTO_BACKUP";
+    public static final String OP_SCHEDULED_BACKUP = "SCHEDULED_BACKUP";
     public static final String STATUS_SUCCESS = "SUCCESS";
     public static final String STATUS_FAILED = "FAILED";
+    public static final String FREQ_DAILY = "DAILY";
+    public static final String FREQ_HOURLY = "HOURLY";
+    public static final String FREQ_WEEKLY = "WEEKLY";
+    private static final String SCHEDULER_ACTOR = "Scheduler";
+
+    private static final Set<String> ALLOWED_FREQUENCIES = Set.of(FREQ_DAILY, FREQ_HOURLY, FREQ_WEEKLY);
 
     private static final Set<String> EXCLUDED_TABLES = Set.of(
             "databasechangelog",
             "databasechangeloglock",
-            "db_backup_history"
+            "db_backup_history",
+            "db_backup_config"
     );
 
     private static final Set<String> TRANSACTION_CONTROL_KEYWORDS = Set.of(
@@ -70,7 +86,9 @@ public class DbBackupService {
 
     private final DataSource dataSource;
     private final DbBackupHistoryRepository historyRepository;
+    private final DbBackupConfigRepository configRepository;
     private final S3StorageService s3StorageService;
+    private final AtomicBoolean scheduledRunInProgress = new AtomicBoolean(false);
 
     @Value("${app.name:KRS Construction}")
     private String appName;
@@ -83,6 +101,24 @@ public class DbBackupService {
 
     @Value("${app.db-backup.local-dir:uploads/db-backups}")
     private String localDir;
+
+    @Value("${app.db-backup.scheduler.enabled-default:false}")
+    private boolean defaultSchedulerEnabled;
+
+    @Value("${app.db-backup.scheduler.frequency-default:DAILY}")
+    private String defaultSchedulerFrequency;
+
+    @Value("${app.db-backup.scheduler.time-default:02:00}")
+    private String defaultSchedulerTime;
+
+    @Value("${app.db-backup.scheduler.day-of-week-default:SUNDAY}")
+    private String defaultSchedulerDay;
+
+    @Value("${app.db-backup.scheduler.interval-hours-default:24}")
+    private int defaultSchedulerIntervalHours;
+
+    @Value("${app.db-backup.scheduler.timezone-default:Asia/Kolkata}")
+    private String defaultSchedulerTimezone;
 
     @Value("${app.messages.db-backup.sql-file-required:Please select a valid .sql backup file to upload.}")
     private String sqlFileRequiredMsg;
@@ -99,13 +135,39 @@ public class DbBackupService {
     @Value("${app.messages.db-backup.restore-success:Database restored successfully from SQL backup (%d statements executed).}")
     private String restoreSuccessMsg;
 
+    @Value("${app.messages.db-backup.invalid-frequency:Invalid backup frequency. Allowed values: DAILY, HOURLY, WEEKLY.}")
+    private String invalidFrequencyMsg;
+
+    @Value("${app.messages.db-backup.invalid-time:Invalid schedule time format. Use 24-hour HH:mm format (e.g., 02:00).}")
+    private String invalidTimeMsg;
+
+    @Value("${app.messages.db-backup.invalid-day:Invalid day of week. Use MONDAY through SUNDAY.}")
+    private String invalidDayMsg;
+
+    @Value("${app.messages.db-backup.invalid-interval:Hourly interval must be between 1 and 24 hours.}")
+    private String invalidIntervalMsg;
+
+    @Value("${app.messages.db-backup.invalid-timezone:Invalid timezone identifier: %s}")
+    private String invalidTimezoneMsg;
+
+    @Value("${app.messages.db-backup.s3-upload-failed:Failed to store backup SQL file in S3 object storage: %s}")
+    private String s3UploadFailedMsg;
+
+    @Value("${app.messages.db-backup.scheduler-run-success:Scheduled backup stored in S3 (%d tables, %d rows).}")
+    private String schedulerRunSuccessMsg;
+
+    @Value("${app.messages.db-backup.scheduler-run-local-fallback:Scheduled backup saved to local disk because S3 storage is disabled (%d tables, %d rows).}")
+    private String schedulerRunLocalMsg;
+
     public DbBackupService(
             DataSource dataSource,
             DbBackupHistoryRepository historyRepository,
+            DbBackupConfigRepository configRepository,
             S3StorageService s3StorageService
     ) {
         this.dataSource = dataSource;
         this.historyRepository = historyRepository;
+        this.configRepository = configRepository;
         this.s3StorageService = s3StorageService;
     }
 
@@ -145,11 +207,252 @@ public class DbBackupService {
         return historyRepository.findAllByOrderByCreatedAtDescIdDesc();
     }
 
-    public GeneratedBackup generateFullBackup(String performedBy, String operationType) throws SQLException {
+    public DbBackupConfig getConfig() {
+        return getOrCreateConfigInternal();
+    }
+
+    public DbBackupConfig updateConfig(DbBackupConfig incoming, String performedBy) {
+        if (incoming == null) {
+            throw new IllegalArgumentException("Scheduler configuration payload is required.");
+        }
+        String frequency = normalizeFrequency(incoming.getFrequency());
+        String scheduleTime = normalizeScheduleTime(incoming.getScheduleTime());
+        String dayOfWeek = normalizeDayOfWeek(incoming.getDayOfWeek());
+        int intervalHours = normalizeIntervalHours(incoming.getIntervalHours());
+        String timezone = normalizeTimezone(incoming.getTimezone());
+        boolean enabled = Boolean.TRUE.equals(incoming.getSchedulerEnabled());
+
+        DbBackupConfig config = getOrCreateConfigInternal();
+        config.setSchedulerEnabled(enabled);
+        config.setFrequency(frequency);
+        config.setScheduleTime(scheduleTime);
+        config.setDayOfWeek(dayOfWeek);
+        config.setIntervalHours(intervalHours);
+        config.setTimezone(timezone);
+        config.setUpdatedBy(hasText(performedBy) ? performedBy.trim() : "System Admin");
+
+        if (enabled) {
+            LocalDateTime nowInTz = ZonedDateTime.now(ZoneId.of(timezone)).toLocalDateTime();
+            config.setNextRunAt(computeNextRunAt(config, nowInTz));
+        } else {
+            config.setNextRunAt(null);
+        }
+        config.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
+        return configRepository.save(config);
+    }
+
+    public void executeScheduledBackupIfDue() {
+        DbBackupConfig config = getOrCreateConfigInternal();
+        if (!Boolean.TRUE.equals(config.getSchedulerEnabled())) {
+            return;
+        }
+        ZoneId zoneId = resolveZoneIdSafe(config.getTimezone());
+        LocalDateTime nowInTz = ZonedDateTime.now(zoneId).toLocalDateTime();
+        if (config.getNextRunAt() == null) {
+            config.setNextRunAt(computeNextRunAt(config, nowInTz));
+            configRepository.save(config);
+            return;
+        }
+        if (nowInTz.isBefore(config.getNextRunAt())) {
+            return;
+        }
+        executeScheduledBackupInternal(SCHEDULER_ACTOR, true);
+    }
+
+    public DbBackupHistory runScheduledBackupNow(String performedBy) {
+        String actor = hasText(performedBy) ? performedBy.trim() : SCHEDULER_ACTOR;
+        return executeScheduledBackupInternal(actor, false);
+    }
+
+    private DbBackupHistory executeScheduledBackupInternal(String actor, boolean advanceSchedule) {
+        if (!scheduledRunInProgress.compareAndSet(false, true)) {
+            if (advanceSchedule) {
+                return null;
+            }
+            throw new IllegalArgumentException("A scheduled backup is already running. Please wait and retry.");
+        }
+        DbBackupConfig config = getOrCreateConfigInternal();
+        ZoneId zoneId = resolveZoneIdSafe(config.getTimezone());
+        LocalDateTime runAt = ZonedDateTime.now(zoneId).toLocalDateTime();
+
+        try {
+            log.info("Running scheduled DB backup [actor={}, thread={}]", actor, Thread.currentThread());
+            GeneratedBackup backup = generateFullBackup(actor, OP_SCHEDULED_BACKUP);
+            DbBackupHistory history = backup.history();
+            config.setLastRunAt(runAt);
+            config.setLastRunStatus(STATUS_SUCCESS);
+            config.setLastRunMessage(history.getMessage());
+            if (advanceSchedule || Boolean.TRUE.equals(config.getSchedulerEnabled())) {
+                config.setNextRunAt(computeNextRunAt(config, runAt));
+            }
+            configRepository.save(config);
+            return history;
+        } catch (SQLException | IOException ex) {
+            String errMsg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+            log.error("Scheduled backup failed: {}", errMsg, ex);
+            config.setLastRunAt(runAt);
+            config.setLastRunStatus(STATUS_FAILED);
+            config.setLastRunMessage("Scheduled backup failed: " + errMsg);
+            if (advanceSchedule && Boolean.TRUE.equals(config.getSchedulerEnabled())) {
+                config.setNextRunAt(computeNextRunAt(config, runAt));
+            }
+            configRepository.save(config);
+            if (!advanceSchedule) {
+                throw new IllegalArgumentException("Scheduled backup failed: " + errMsg, ex);
+            }
+            return null;
+        } finally {
+            scheduledRunInProgress.set(false);
+        }
+    }
+
+    private DbBackupConfig getOrCreateConfigInternal() {
+        return configRepository.findById(DbBackupConfig.SINGLETON_ID).orElseGet(() -> {
+            DbBackupConfig defaults = DbBackupConfig.builder()
+                    .id(DbBackupConfig.SINGLETON_ID)
+                    .schedulerEnabled(defaultSchedulerEnabled)
+                    .frequency(normalizeFrequencyOrDefault(defaultSchedulerFrequency))
+                    .scheduleTime(normalizeTimeOrDefault(defaultSchedulerTime))
+                    .dayOfWeek(normalizeDayOrDefault(defaultSchedulerDay))
+                    .intervalHours(clampInterval(defaultSchedulerIntervalHours))
+                    .timezone(resolveZoneIdSafe(defaultSchedulerTimezone).getId())
+                    .updatedBy("System")
+                    .updatedAt(LocalDateTime.now(ZoneId.systemDefault()))
+                    .build();
+            if (Boolean.TRUE.equals(defaults.getSchedulerEnabled())) {
+                LocalDateTime nowInTz = ZonedDateTime.now(resolveZoneIdSafe(defaults.getTimezone())).toLocalDateTime();
+                defaults.setNextRunAt(computeNextRunAt(defaults, nowInTz));
+            }
+            return configRepository.save(defaults);
+        });
+    }
+
+    private LocalDateTime computeNextRunAt(DbBackupConfig config, LocalDateTime nowInTz) {
+        String freq = normalizeFrequencyOrDefault(config.getFrequency());
+        if (FREQ_HOURLY.equals(freq)) {
+            int hours = clampInterval(config.getIntervalHours() != null ? config.getIntervalHours() : defaultSchedulerIntervalHours);
+            return nowInTz.plusHours(hours).withSecond(0).withNano(0);
+        }
+        LocalTime targetTime = LocalTime.parse(normalizeTimeOrDefault(config.getScheduleTime()));
+        if (FREQ_WEEKLY.equals(freq)) {
+            DayOfWeek targetDay = DayOfWeek.valueOf(normalizeDayOrDefault(config.getDayOfWeek()));
+            LocalDateTime candidate = nowInTz.with(targetTime).withSecond(0).withNano(0);
+            int daysAhead = (targetDay.getValue() - nowInTz.getDayOfWeek().getValue() + 7) % 7;
+            candidate = candidate.plusDays(daysAhead);
+            if (!candidate.isAfter(nowInTz)) {
+                candidate = candidate.plusWeeks(1);
+            }
+            return candidate;
+        }
+        LocalDateTime dailyCandidate = nowInTz.with(targetTime).withSecond(0).withNano(0);
+        if (!dailyCandidate.isAfter(nowInTz)) {
+            dailyCandidate = dailyCandidate.plusDays(1);
+        }
+        return dailyCandidate;
+    }
+
+    private String normalizeFrequency(String raw) {
+        String normalized = hasText(raw) ? raw.trim().toUpperCase(Locale.ENGLISH) : "";
+        if (!ALLOWED_FREQUENCIES.contains(normalized)) {
+            throw new IllegalArgumentException(invalidFrequencyMsg);
+        }
+        return normalized;
+    }
+
+    private String normalizeFrequencyOrDefault(String raw) {
+        String normalized = hasText(raw) ? raw.trim().toUpperCase(Locale.ENGLISH) : FREQ_DAILY;
+        return ALLOWED_FREQUENCIES.contains(normalized) ? normalized : FREQ_DAILY;
+    }
+
+    private String normalizeScheduleTime(String raw) {
+        if (!hasText(raw)) {
+            throw new IllegalArgumentException(invalidTimeMsg);
+        }
+        try {
+            LocalTime parsed = LocalTime.parse(raw.trim());
+            return String.format("%02d:%02d", parsed.getHour(), parsed.getMinute());
+        } catch (DateTimeParseException ex) {
+            throw new IllegalArgumentException(invalidTimeMsg, ex);
+        }
+    }
+
+    private String normalizeTimeOrDefault(String raw) {
+        if (!hasText(raw)) {
+            return "02:00";
+        }
+        try {
+            LocalTime parsed = LocalTime.parse(raw.trim());
+            return String.format("%02d:%02d", parsed.getHour(), parsed.getMinute());
+        } catch (DateTimeParseException ex) {
+            return "02:00";
+        }
+    }
+
+    private String normalizeDayOfWeek(String raw) {
+        if (!hasText(raw)) {
+            return DayOfWeek.SUNDAY.name();
+        }
+        try {
+            return DayOfWeek.valueOf(raw.trim().toUpperCase(Locale.ENGLISH)).name();
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException(invalidDayMsg, ex);
+        }
+    }
+
+    private String normalizeDayOrDefault(String raw) {
+        if (!hasText(raw)) {
+            return DayOfWeek.SUNDAY.name();
+        }
+        try {
+            return DayOfWeek.valueOf(raw.trim().toUpperCase(Locale.ENGLISH)).name();
+        } catch (IllegalArgumentException ex) {
+            return DayOfWeek.SUNDAY.name();
+        }
+    }
+
+    private int normalizeIntervalHours(Integer raw) {
+        int val = raw != null ? raw : defaultSchedulerIntervalHours;
+        if (val < 1 || val > 24) {
+            throw new IllegalArgumentException(invalidIntervalMsg);
+        }
+        return val;
+    }
+
+    private int clampInterval(int raw) {
+        if (raw < 1) {
+            return 1;
+        }
+        if (raw > 24) {
+            return 24;
+        }
+        return raw;
+    }
+
+    private String normalizeTimezone(String raw) {
+        String candidate = hasText(raw) ? raw.trim() : defaultSchedulerTimezone;
+        try {
+            return ZoneId.of(candidate).getId();
+        } catch (DateTimeException ex) {
+            throw new IllegalArgumentException(String.format(invalidTimezoneMsg, candidate), ex);
+        }
+    }
+
+    private ZoneId resolveZoneIdSafe(String raw) {
+        if (hasText(raw)) {
+            try {
+                return ZoneId.of(raw.trim());
+            } catch (DateTimeException ex) {
+                log.warn("Invalid backup scheduler timezone '{}', falling back to system default.", raw);
+            }
+        }
+        return ZoneId.systemDefault();
+    }
+
+    public GeneratedBackup generateFullBackup(String performedBy, String operationType) throws SQLException, IOException {
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
         String actor = hasText(performedBy) ? performedBy.trim() : "System Admin";
         String op = hasText(operationType) ? operationType.trim().toUpperCase(Locale.ENGLISH) : OP_DOWNLOAD;
-        String filePrefix = OP_AUTO_BACKUP.equals(op) ? "safety_backup_" : "krs_backup_";
+        String filePrefix = resolveBackupFilePrefix(op);
         String fileName = filePrefix + now.format(FILE_TS_FORMAT) + ".sql";
 
         StringBuilder sql = new StringBuilder(65536);
@@ -235,7 +538,14 @@ public class DbBackupService {
         }
 
         byte[] bytes = sql.toString().getBytes(StandardCharsets.UTF_8);
-        String storagePath = tryStoreBackupBytes(fileName, bytes);
+        String storagePath;
+        try {
+            storagePath = storeBackupBytes(fileName, bytes, OP_DOWNLOAD.equals(op) || OP_SCHEDULED_BACKUP.equals(op));
+        } catch (IOException ex) {
+            String errMsg = String.format(s3UploadFailedMsg, ex.getMessage());
+            recordFailedBackupHistory(op, fileName, bytes.length, tableCount, totalRows, statementCount, errMsg, ex.getMessage(), actor, now);
+            throw new IOException(errMsg, ex);
+        }
 
         DbBackupHistory history = DbBackupHistory.builder()
                 .operationType(op)
@@ -286,7 +596,7 @@ public class DbBackupService {
         if (createSafetyBackup) {
             try {
                 generateFullBackup(actor, OP_AUTO_BACKUP);
-            } catch (SQLException ex) {
+            } catch (SQLException | IOException ex) {
                 log.warn("Pre-restore safety backup failed: {}", ex.getMessage());
             }
         }
@@ -396,11 +706,58 @@ public class DbBackupService {
         sql.append("-- ============================================================\n\n");
     }
 
+    private String resolveBackupFilePrefix(String op) {
+        if (OP_AUTO_BACKUP.equals(op)) {
+            return "safety_backup_";
+        }
+        if (OP_SCHEDULED_BACKUP.equals(op)) {
+            return "scheduled_backup_";
+        }
+        return "krs_backup_";
+    }
+
     private String buildExportMessage(String op, int tableCount, long totalRows) {
         if (OP_AUTO_BACKUP.equals(op)) {
             return "Automatic pre-restore safety backup (" + tableCount + " tables, " + totalRows + " rows).";
         }
+        if (OP_SCHEDULED_BACKUP.equals(op)) {
+            if (s3StorageService.isEnabled()) {
+                return String.format(schedulerRunSuccessMsg, tableCount, totalRows);
+            }
+            return String.format(schedulerRunLocalMsg, tableCount, totalRows);
+        }
+        if (s3StorageService.isEnabled()) {
+            return "Stored full SQL backup in S3 and downloaded (" + tableCount + " tables, " + totalRows + " rows).";
+        }
         return "Downloaded full SQL backup (" + tableCount + " tables, " + totalRows + " rows).";
+    }
+
+    private void recordFailedBackupHistory(
+            String op,
+            String fileName,
+            long fileSizeBytes,
+            int tableCount,
+            long totalRows,
+            int statementCount,
+            String message,
+            String errorDetails,
+            String actor,
+            LocalDateTime now
+    ) {
+        DbBackupHistory failed = DbBackupHistory.builder()
+                .operationType(op)
+                .fileName(fileName)
+                .fileSizeBytes(fileSizeBytes)
+                .tableCount(tableCount)
+                .rowCount(totalRows)
+                .statementsExecuted(statementCount)
+                .status(STATUS_FAILED)
+                .message(message)
+                .errorDetails(errorDetails)
+                .performedBy(actor)
+                .createdAt(now)
+                .build();
+        historyRepository.save(failed);
     }
 
     private List<String> fetchApplicationTables(Connection conn) throws SQLException {
@@ -940,19 +1297,40 @@ public class DbBackupService {
         return end + tag.length();
     }
 
+    private String storeBackupBytes(String fileName, byte[] bytes, boolean strictWhenS3Enabled) throws IOException {
+        if (s3StorageService.isEnabled()) {
+            String key = s3StorageService.buildSafeKey(s3Prefix, fileName);
+            try {
+                return s3StorageService.uploadObject(key, new ByteArrayInputStream(bytes), bytes.length, "application/sql");
+            } catch (IOException ex) {
+                if (strictWhenS3Enabled) {
+                    throw ex;
+                }
+                log.warn("Could not persist backup snapshot '{}' to S3: {}", fileName, ex.getMessage());
+                return null;
+            }
+        }
+        return tryWriteLocalBackup(fileName, bytes);
+    }
+
     private String tryStoreBackupBytes(String fileName, byte[] bytes) {
         try {
-            if (s3StorageService.isEnabled()) {
-                String key = s3StorageService.buildSafeKey(s3Prefix, fileName);
-                return s3StorageService.uploadObject(key, new ByteArrayInputStream(bytes), bytes.length, "application/sql");
-            }
+            return storeBackupBytes(fileName, bytes, false);
+        } catch (IOException ex) {
+            log.warn("Could not persist backup snapshot '{}': {}", fileName, ex.getMessage());
+            return null;
+        }
+    }
+
+    private String tryWriteLocalBackup(String fileName, byte[] bytes) {
+        try {
             Path dir = Paths.get(localDir).toAbsolutePath().normalize();
             Files.createDirectories(dir);
             Path target = dir.resolve(fileName);
             Files.write(target, bytes);
             return target.toString();
         } catch (IOException ex) {
-            log.warn("Could not persist backup snapshot '{}': {}", fileName, ex.getMessage());
+            log.warn("Could not persist backup snapshot '{}' locally: {}", fileName, ex.getMessage());
             return null;
         }
     }

@@ -1,7 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   NewTender,
   NewTenderService,
@@ -29,7 +29,9 @@ export class NewTendersComponent implements OnInit {
   private readonly toastService = inject(ToastService);
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   readonly permissionService = inject(PermissionService);
+  private pendingEditTenderId: number | null = null;
 
   readonly PAGE_KEY = Constants.PAGE_KEYS.NEW_TENDERS;
   readonly ACTION = Constants.ACTION_KEYS;
@@ -76,8 +78,27 @@ export class NewTendersComponent implements OnInit {
   isConfirmingImport = false;
 
   ngOnInit(): void {
+    this.route.queryParams.subscribe(params => {
+      const idNum = Number(params['editId']);
+      if (idNum > 0) {
+        this.pendingEditTenderId = idNum;
+        if (this.tenders.length > 0) {
+          this.openPendingEditIfPresent();
+        }
+      }
+    });
     this.loadTenders();
     this.loadMasters();
+  }
+
+  private openPendingEditIfPresent(): void {
+    if (!this.pendingEditTenderId) return;
+    const target = this.tenders.find(t => t.id === this.pendingEditTenderId);
+    if (target) {
+      this.pendingEditTenderId = null;
+      this.openEditModal(target);
+      this.router.navigate([], { queryParams: { editId: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
   }
 
   emptyForm(): NewTender {
@@ -119,6 +140,7 @@ export class NewTendersComponent implements OnInit {
         this.summary = res.summary || this.summary;
         this.reminders = res.reminders || [];
         this.isLoading = false;
+        this.openPendingEditIfPresent();
       },
       error: () => {
         this.isLoading = false;

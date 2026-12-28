@@ -1969,12 +1969,100 @@ export class ProjectsComponent implements OnInit {
     const total = p.locations && p.locations.length > 0 ? p.locations.length : (p.totalSitesCount || 0);
     if (total <= 0) return '';
     const completed = p.locations && p.locations.length > 0
-      ? p.locations.filter(l => {
-          const st = (l.status || '').trim().toLowerCase();
-          return st === 'completed' || st === 'work completed' || st === 'closed';
-        }).length
+      ? p.locations.filter(l => this.isLocationDone(l)).length
       : (p.completedSitesCount || 0);
     return `${completed} of ${total} sites completed`;
+  }
+
+  isLocationDone(loc?: ProjectLocation | null): boolean {
+    if (!loc) return false;
+    if (loc.isCompleted === true) return true;
+    if (loc.isCompleted === false) return false;
+    const st = (loc.status || '').trim().toLowerCase();
+    return st === 'completed' || st === 'work completed' || st === 'closed';
+  }
+
+  onLocationCompletedToggle(): void {
+    if (this.editingLocation.isCompleted) {
+      this.editingLocation.status = 'Completed';
+      if (!this.editingLocation.actualCompletionDate) {
+        this.editingLocation.actualCompletionDate = this.getTodayLocalIso();
+      }
+    } else {
+      this.editingLocation.actualCompletionDate = null;
+      if (this.editingLocation.status === 'Completed') {
+        this.editingLocation.status = 'Running';
+      }
+    }
+  }
+
+  onLocationStatusSelectChange(): void {
+    const st = (this.editingLocation.status || '').trim().toLowerCase();
+    if (st === 'completed' || st === 'work completed' || st === 'closed') {
+      this.editingLocation.isCompleted = true;
+      if (!this.editingLocation.actualCompletionDate) {
+        this.editingLocation.actualCompletionDate = this.getTodayLocalIso();
+      }
+    } else {
+      this.editingLocation.isCompleted = false;
+      this.editingLocation.actualCompletionDate = null;
+    }
+  }
+
+  toggleInlineLocationComplete(loc: ProjectLocation, event: Event): void {
+    event.stopPropagation();
+    const input = event.target as HTMLInputElement;
+    const checked = input.checked;
+    const compDate = checked ? (loc.actualCompletionDate || this.getTodayLocalIso()) : null;
+
+    if (!this.selectedProject?.id || !loc.id) {
+      loc.isCompleted = checked;
+      loc.status = checked ? 'Completed' : 'Running';
+      loc.actualCompletionDate = compDate;
+      return;
+    }
+
+    this.projectService.toggleLocationCompletion(this.selectedProject.id, loc.id, checked, compDate).subscribe({
+      next: res => {
+        loc.isCompleted = res.location.isCompleted;
+        loc.status = res.location.status;
+        loc.actualCompletionDate = res.location.actualCompletionDate;
+        if (this.selectedProject) {
+          this.selectedProject.status = res.projectStatus;
+        }
+        this.toastService.success(
+          checked
+            ? 'Sub-location marked Completed. Time limit alert removed from Dashboard!'
+            : 'Sub-location reopened. Time limit alert restored!'
+        );
+      },
+      error: () => {
+        input.checked = !checked;
+        this.toastService.error('Failed to update sub-location completion status.');
+      }
+    });
+  }
+
+  updateInlineLocationCompletionDate(loc: ProjectLocation, dateVal: string): void {
+    if (!this.selectedProject?.id || !loc.id || !this.isLocationDone(loc)) {
+      loc.actualCompletionDate = dateVal || null;
+      return;
+    }
+    this.projectService.toggleLocationCompletion(this.selectedProject.id, loc.id, true, dateVal || null).subscribe({
+      next: res => {
+        loc.actualCompletionDate = res.location.actualCompletionDate;
+        this.toastService.success('Completion date updated.');
+      },
+      error: () => {
+        this.toastService.error('Failed to update completion date.');
+      }
+    });
+  }
+
+  private getTodayLocalIso(): string {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   }
 
   get canRollbackToNewTender(): boolean {

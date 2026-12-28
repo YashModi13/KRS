@@ -26,6 +26,7 @@
   <div class="nt-kpi-card green">
     <div class="nt-kpi-label">Awarded</div>
     <div class="nt-kpi-val">{{ summary.awarded }}</div>
+    <div class="nt-sub" *ngIf="(summary.movedToProjectsCount || 0) > 0">{{ summary.movedToProjectsCount }} moved to Projects</div>
   </div>
   <div class="nt-kpi-card red">
     <div class="nt-kpi-label">Not Awarded</div>
@@ -179,7 +180,14 @@
           </td>
         </tr>
         <tr *ngIf="!isLoading && filteredTenders.length === 0">
-          <td colspan="7" class="nt-empty">No tenders found matching the selected filters.</td>
+          <td colspan="7" class="nt-empty">
+            <span *ngIf="resultFilter === 'Awarded' && (summary.movedToProjectsCount || 0) > 0">
+              {{ summary.movedToProjectsCount }} awarded tender(s) have moved to <strong>Projects</strong>. They stay counted in <strong>Total Tenders Filled</strong>, <strong>Awarded</strong>, and <strong>Award %</strong> — their EMD is tracked once in <strong>Deposits</strong>.
+            </span>
+            <span *ngIf="!(resultFilter === 'Awarded' && (summary.movedToProjectsCount || 0) > 0)">
+              No tenders found matching the selected filters.
+            </span>
+          </td>
         </tr>
       </tbody>
     </table>

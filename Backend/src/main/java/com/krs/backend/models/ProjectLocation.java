@@ -50,6 +50,8 @@ public class ProjectLocation {
     @Column(name = "time_limit", length = 2000) private String timeLimit;
     @Column(name = "start_date") private java.time.LocalDate startDate;
     @Column(name = "closed_date") private java.time.LocalDate closedDate;
+    @Column(name = "is_completed", nullable = false) private Boolean isCompleted;
+    @Column(name = "actual_completion_date") private java.time.LocalDate actualCompletionDate;
 
     @OneToMany(mappedBy = "location", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sortOrder ASC")
@@ -58,6 +60,12 @@ public class ProjectLocation {
     @Column(name = "created_at") private LocalDateTime createdAt;
     @Column(name = "updated_at") private LocalDateTime updatedAt;
 
-    @PrePersist protected void onCreate() { createdAt = LocalDateTime.now(ZoneId.systemDefault()); updatedAt = LocalDateTime.now(ZoneId.systemDefault()); }
+    @PrePersist protected void onCreate() {
+        createdAt = LocalDateTime.now(ZoneId.systemDefault());
+        updatedAt = LocalDateTime.now(ZoneId.systemDefault());
+        if (isCompleted == null) {
+            isCompleted = false;
+        }
+    }
     @PreUpdate protected void onUpdate() { updatedAt = LocalDateTime.now(ZoneId.systemDefault()); }
 }

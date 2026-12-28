@@ -46,8 +46,8 @@ public class KeepAliveScheduler {
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            logger.info("Keep-alive ping at {} -> {} [HTTP {}]",
-                    LocalDateTime.now(ZoneId.systemDefault()), keepAliveUrl, response.statusCode());
+            logger.info("Keep-alive ping at {} [thread={}] -> {} [HTTP {}]",
+                    LocalDateTime.now(ZoneId.systemDefault()), Thread.currentThread(), keepAliveUrl, response.statusCode());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             logger.warn("Keep-alive ping interrupted for {}", keepAliveUrl, e);
