@@ -146,7 +146,7 @@ Configured in `WebSecurityConfig`: `/`, `/favicon.ico`, `/healthz`, `/api/auth/*
 | `RaBillController` | `/api/ra-bills` | `GET /`, `GET /active-projects`, `GET /default-rates`, `PUT /default-rates`, `GET /project/{projectId}`, `GET /project/{projectId}/next-template`, `GET /{id}`, `POST /project/{projectId}`, `PUT /{id}`, `DELETE /{id}`, `POST /{id}/upload`, `GET /{id}/download`, `DELETE /{id}/file` |
 | `DashboardController` | `/api/tasks` | `GET /`, `POST /`, `PUT /{id}/status` |
 | `TodoGoalController` | `/api/todos` | `GET /`, `POST /`, `PUT /{id}`, `PUT /{id}/toggle-done`, `DELETE /{id}` |
-| `NotificationController` | `/api/notifications` | `GET /unread-count`, `GET /`, `PUT /{id}/read`, `PUT /{id}/unread`, `PUT /read-all` |
+| `NotificationController` | `/api/notifications` | `GET /unread-count`, `GET /`, `PUT /{id}/read`, `PUT /{id}/unread`, `PUT /read-all`, `PUT /{id}/archive` (backed by `notification_user_mapping` & targeted WebSocket pushes) |
 | `UserController` | `/api/users` | `GET /`, `GET /check-username`, `GET /check-email`, `POST /`, `PUT /{id}`, `PUT /theme` |
 | `RoleController` | `/api/roles` | `GET /`, `GET /check-name`, `POST /`, `PUT /{id}` |
 | `PermissionController` | `/api/permissions` | `GET /me`, `GET /user/{userId}`, `GET /roles/summary`, `GET /roles/matrix`, `PUT /roles/matrix`, `GET /role/{roleId}/matrix`, `PUT /role/{roleId}`, `GET /user/{userId}/matrix`, `PUT /user/{userId}` |
@@ -189,7 +189,7 @@ All tables live in schema `krs_schema`.
 | `DepartmentMaster` / `RefPersonMaster` / `RelatedToMaster` | master tables | Normalized lookup tables referenced by ID from `projects`. |
 | `DailyTask` / `TodoGoal` / `Tender` / `Construction` | operational tables | Daily tasks, personal/team todo goals, legacy tender/construction records. |
 | `User` / `Role` / `PageMaster` / `ActionMaster` / `PageActionMapping` / `RolePageActionMapping` / `UserPageActionMapping` | RBAC & auth | Users (with `ThemeMode` via `ThemeModeConverter`), roles, and granular page/action permissions. |
-| `Notification` / `UserNotificationRead` | notification tables | Shared/public notifications with per-user read tracking. |
+| `Notification` / `NotificationUserMapping` | `notifications`, `notification_user_mapping` | Per-user mapped notifications with `title`, `priority`, `target_route`, `entity_type`/`entity_id`, `metadata_json`, `expires_at`, `is_read`, `is_archived`, `created_date`, `read_date` & performance indexes (replaces legacy `user_notification_reads`). New users never inherit old notifications. |
 | `SystemErrorLog` | `system_error_logs` | Centralized server error audit log. |
 
 ### 3.5 Security, Exception Handling & Scheduler
@@ -350,6 +350,11 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
     - Added `AppSettings`, `AppSettingsRepository`, `AppSettingsService`, and `AppSettingsController` (public read endpoints for Login screen + RBAC-guarded update/logo upload/reset endpoints storing custom logos in `S3StorageService` under `branding/` with PNG/JPG/WEBP & 2 MB validation).
     - Added `AppSettingsService` on frontend + `APP_SETTINGS` WebSocket topic (delivered to all active logged-in users) so updating the app name, organization title, tagline, footer, or logo reflects **live** across `/settings`, the header bar, favicon, browser tab title, and the **Login screen** without page refresh.
   - Added public `HealthController` (`GET /`, `GET /healthz`) and permitted `/` & `/favicon.ico` in `WebSecurityConfig` so Render's automatic startup health-check probes return `200 OK` instead of triggering `401 AuthenticationException` logs.
+  - Replaced `user_notification_reads` with **Per-User `notification_user_mapping` & Targeted WebSocket Notifications** (Liquibase `v44_replace_user_notification_reads_with_mapping.sql`):
+    - Extended `notifications` with future-ready optional columns (`title`, `priority`, `target_route`, `entity_type`, `entity_id`, `metadata_json`, `created_by`, `expires_at`).
+    - Created `notification_user_mapping` (`id`, `user_id`, `notification_id`, `is_read`, `is_archived`, `created_date`, `read_date`, unique `(user_id, notification_id)`) with 6 performance indexes (`idx_num_user_unread`, `idx_num_user_feed`, `idx_num_notification_id`, `idx_notifications_created_at`, `idx_notifications_entity`, partial `idx_notifications_expires_at`).
+    - Safely migrated existing read/unread rows for currently existing users and dropped legacy `user_notification_reads`. Brand-new users now start with zero old notifications, and notifications can be targeted per user or RBAC permission.
+    - Added `NotificationService` (`notifyUsers`, `notifyAllActiveUsers`, `notifyUsersWithPagePermission`, `archiveForUser`), `RealtimeEventService.sendTopicsToUsers(...)` for targeted WebSocket pushes, removed `/api/notifications` from global `RealtimeEventInterceptor`, wired live scheduled-backup notifications for `DB_BACKUP:VIEW` users, and upgraded frontend `NotificationService` & `AppComponent` (fixing slice-based `unreadCount$` overwrite, adding dismiss/archive and click-to-navigate `targetRoute`).
 
 - **2026-12-26:**
   - Implemented **Database-Backed & Backend-Enforced Role/User RBAC Permissions**:

@@ -267,6 +267,19 @@ export class AppComponent implements OnInit {
       this.unreadCount = Math.max(0, this.unreadCount - 1);
       this.notificationService.markAsRead(notif.id).subscribe();
     }
+    if (notif.targetRoute) {
+      this.isNotifOpen = false;
+      this.router.navigateByUrl(notif.targetRoute);
+    }
+  }
+
+  archiveNotification(notif: Notification, event: Event) {
+    event.stopPropagation();
+    this.notifications = this.notifications.filter(n => n.id !== notif.id);
+    if (!notif.isRead) {
+      this.unreadCount = Math.max(0, this.unreadCount - 1);
+    }
+    this.notificationService.archive(notif.id).subscribe();
   }
 
   toggleSingleRead(notif: Notification, event: Event) {

@@ -31,7 +31,6 @@ public class RealtimeEventInterceptor implements HandlerInterceptor {
             new TopicRule("/api/deposits", Set.of(RealtimeTopic.DEPOSITS, RealtimeTopic.PROJECTS, RealtimeTopic.DASHBOARD)),
             new TopicRule("/api/tasks", Set.of(RealtimeTopic.DAILY_TASKS, RealtimeTopic.DASHBOARD)),
             new TopicRule("/api/todos", Set.of(RealtimeTopic.DASHBOARD)),
-            new TopicRule("/api/notifications", Set.of(RealtimeTopic.NOTIFICATIONS)),
             new TopicRule("/api/users", Set.of(RealtimeTopic.USERS, RealtimeTopic.PERMISSIONS)),
             new TopicRule("/api/roles", Set.of(RealtimeTopic.ROLES, RealtimeTopic.PERMISSIONS)),
             new TopicRule("/api/permissions", Set.of(RealtimeTopic.PERMISSIONS, RealtimeTopic.ROLES, RealtimeTopic.USERS)),

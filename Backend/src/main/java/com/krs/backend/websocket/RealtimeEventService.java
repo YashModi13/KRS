@@ -171,6 +171,41 @@ public class RealtimeEventService {
         virtualExecutor.execute(() -> dispatchFilteredToSessions(normalizedTopics, method, path, actor, ts));
     }
 
+    public void sendTopicsToUsers(Set<String> targetUsernames, Set<String> topics, String method, String path, String actor) {
+        if (!enabled || targetUsernames == null || targetUsernames.isEmpty() || topics == null || topics.isEmpty() || sessions.isEmpty()) {
+            return;
+        }
+        String ts = Instant.now(Clock.systemUTC()).atOffset(ZoneOffset.UTC).toString();
+        Set<String> normalizedTopics = new LinkedHashSet<>();
+        for (String topic : topics) {
+            if (topic != null && !topic.isBlank()) {
+                normalizedTopics.add(topic.toUpperCase(Locale.ENGLISH));
+            }
+        }
+        if (normalizedTopics.isEmpty()) {
+            return;
+        }
+        Set<String> targetSet = Set.copyOf(targetUsernames);
+        virtualExecutor.execute(() -> {
+            RealtimeEvent event = new RealtimeEvent(TYPE_DATA_CHANGED, normalizedTopics, method, path, actor, ts);
+            String json = serializeSafely(event);
+            if (json == null) {
+                return;
+            }
+            for (Map.Entry<String, SessionEntry> entry : sessions.entrySet()) {
+                if (!targetSet.contains(entry.getValue().username())) {
+                    continue;
+                }
+                Session session = entry.getValue().session();
+                if (!session.isOpen()) {
+                    sessions.remove(entry.getKey());
+                    continue;
+                }
+                sendPayloadAsync(session, json);
+            }
+        });
+    }
+
     private void dispatchFilteredToSessions(
             Set<String> requestedTopics,
             String method,

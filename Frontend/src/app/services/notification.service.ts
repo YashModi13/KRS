@@ -5,59 +5,71 @@ import { RestUrl } from '../utils/rest-url';
 
 export interface Notification {
   id: number;
+  mappingId?: number;
+  title?: string | null;
   message: string;
   type: string;
+  priority?: string;
+  targetRoute?: string | null;
+  entityType?: string | null;
+  entityId?: string | null;
   isRead: boolean;
   read?: boolean;
   createdAt: string;
+  readDate?: string | null;
   isExpanded?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
 export class NotificationService {
-  private krsService = inject(KrsService);
-  
+  private readonly krsService = inject(KrsService);
+
   public notifications$ = new BehaviorSubject<Notification[]>([]);
   public unreadCount$ = new BehaviorSubject<number>(0);
 
   fetchNotifications(limit: number = 50, offset: number = 0): Observable<Notification[]> {
-    return this.krsService.get<any[]>(RestUrl.NOTIFICATIONS.BASE, { limit, offset }).pipe(
-      map(data => data.map(n => {
+    return this.krsService.get<Notification[]>(RestUrl.NOTIFICATIONS.BASE, { limit, offset }).pipe(
+      map(data => (data || []).map(n => {
         const readStatus = n.isRead !== undefined ? n.isRead : (n.read !== undefined ? n.read : false);
         return {
           ...n,
           isRead: readStatus,
           read: readStatus
         } as Notification;
-      })),
-      tap(data => {
-        const unread = data.filter(n => !n.isRead).length;
-        this.unreadCount$.next(unread);
-      })
+      }))
     );
   }
 
-  fetchUnreadCount() {
-    this.krsService.get<number>(RestUrl.NOTIFICATIONS.UNREAD_COUNT).subscribe(count => {
-      this.unreadCount$.next(count);
+  fetchUnreadCount(): void {
+    this.krsService.get<number>(RestUrl.NOTIFICATIONS.UNREAD_COUNT).subscribe({
+      next: count => this.unreadCount$.next(Number(count || 0)),
+      error: () => {
+        // Keep current unread count if silent refresh fails
+      }
     });
   }
 
-  markAsRead(id: number) {
+  markAsRead(id: number): Observable<unknown> {
     return this.krsService.put(RestUrl.NOTIFICATIONS.READ_SINGLE(id), {}, null).pipe(
       tap(() => this.fetchUnreadCount())
     );
   }
 
-  markAsUnread(id: number) {
+  markAsUnread(id: number): Observable<unknown> {
     return this.krsService.put(RestUrl.NOTIFICATIONS.UNREAD_SINGLE(id), {}, null).pipe(
       tap(() => this.fetchUnreadCount())
     );
   }
 
-  markAllAsRead() {
+  markAllAsRead(): Observable<unknown> {
     return this.krsService.put(RestUrl.NOTIFICATIONS.READ_ALL, {}, null).pipe(
       tap(() => this.unreadCount$.next(0))
+    );
+  }
+
+  archive(id: number): Observable<unknown> {
+    return this.krsService.put(RestUrl.NOTIFICATIONS.ARCHIVE_SINGLE(id), {}, null).pipe(
+      tap(() => this.fetchUnreadCount())
     );
   }
 }

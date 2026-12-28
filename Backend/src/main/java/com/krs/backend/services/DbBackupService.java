@@ -2,6 +2,7 @@ package com.krs.backend.services;
 
 import com.krs.backend.models.DbBackupConfig;
 import com.krs.backend.models.DbBackupHistory;
+import com.krs.backend.models.Notification;
 import com.krs.backend.repositories.DbBackupConfigRepository;
 import com.krs.backend.repositories.DbBackupHistoryRepository;
 import com.krs.backend.websocket.RealtimeEventService;
@@ -91,6 +92,7 @@ public class DbBackupService {
     private final DbBackupConfigRepository configRepository;
     private final S3StorageService s3StorageService;
     private final RealtimeEventService realtimeEventService;
+    private final NotificationService notificationService;
     private final AtomicBoolean scheduledRunInProgress = new AtomicBoolean(false);
 
     @Value("${app.name:KRS Construction}")
@@ -167,13 +169,15 @@ public class DbBackupService {
             DbBackupHistoryRepository historyRepository,
             DbBackupConfigRepository configRepository,
             S3StorageService s3StorageService,
-            RealtimeEventService realtimeEventService
+            RealtimeEventService realtimeEventService,
+            NotificationService notificationService
     ) {
         this.dataSource = dataSource;
         this.historyRepository = historyRepository;
         this.configRepository = configRepository;
         this.s3StorageService = s3StorageService;
         this.realtimeEventService = realtimeEventService;
+        this.notificationService = notificationService;
     }
 
     public record GeneratedBackup(DbBackupHistory history, byte[] bytes, String fileName) {}
@@ -292,6 +296,7 @@ public class DbBackupService {
             }
             configRepository.save(config);
             realtimeEventService.broadcastTopics(Set.of(RealtimeTopic.DB_BACKUP), "SCHEDULED", "/api/admin/db-backup/scheduler", actor);
+            notifyScheduledBackupResult(true, history.getFileName(), history.getMessage(), actor);
             return history;
         } catch (SQLException | IOException ex) {
             String errMsg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
@@ -304,12 +309,33 @@ public class DbBackupService {
             }
             configRepository.save(config);
             realtimeEventService.broadcastTopics(Set.of(RealtimeTopic.DB_BACKUP), "SCHEDULED", "/api/admin/db-backup/scheduler", actor);
+            notifyScheduledBackupResult(false, null, errMsg, actor);
             if (!advanceSchedule) {
                 throw new IllegalArgumentException("Scheduled backup failed: " + errMsg, ex);
             }
             return null;
         } finally {
             scheduledRunInProgress.set(false);
+        }
+    }
+
+    private void notifyScheduledBackupResult(boolean success, String fileName, String detail, String actor) {
+        try {
+            Notification notif = Notification.builder()
+                    .title(success ? "Scheduled S3 Backup Completed" : "Scheduled S3 Backup Failed")
+                    .message(success
+                            ? (detail + (fileName != null ? " [" + fileName + "]" : ""))
+                            : ("Scheduled DB backup failed: " + detail))
+                    .type(success ? "DB_BACKUP" : "OVERDUE")
+                    .priority(success ? "NORMAL" : "HIGH")
+                    .targetRoute("/admin/db-backup")
+                    .entityType("DB_BACKUP")
+                    .entityId(fileName)
+                    .createdBy(actor)
+                    .build();
+            notificationService.notifyUsersWithPagePermission(notif, "DB_BACKUP", "VIEW", actor);
+        } catch (RuntimeException ex) {
+            log.warn("Could not emit backup notification: {}", ex.getMessage());
         }
     }
 

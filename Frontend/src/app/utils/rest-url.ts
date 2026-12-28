@@ -78,7 +78,8 @@ export const RestUrl = {
     UNREAD_COUNT: '/notifications/unread-count',
     READ_ALL: '/notifications/read-all',
     READ_SINGLE: (id: number | string) => `/notifications/${id}/read`,
-    UNREAD_SINGLE: (id: number | string) => `/notifications/${id}/unread`
+    UNREAD_SINGLE: (id: number | string) => `/notifications/${id}/unread`,
+    ARCHIVE_SINGLE: (id: number | string) => `/notifications/${id}/archive`
   },
   TODOS: '/todos',
   SYSTEM_ERROR_LOGS: `${API_BASE_URL}/admin/error-logs`,
