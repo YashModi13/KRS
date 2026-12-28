@@ -330,7 +330,7 @@ public class UserController {
                 .message(summary + " (updated by " + actorName + ").")
                 .type("GENERAL")
                 .priority("HIGH")
-                .targetRoute("/dashboard")
+                .targetRoute(null)
                 .entityType("USER")
                 .entityId(String.valueOf(updated.getId()))
                 .createdBy(actorName)

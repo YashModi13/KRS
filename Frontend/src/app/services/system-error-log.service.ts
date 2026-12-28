@@ -17,12 +17,20 @@ export interface SystemErrorLog {
   createdAt?: string;
 }
 
-export interface PageResponse<T> {
-  content: T[];
-  totalElements: number;
-  totalPages: number;
+export interface SpringPageMeta {
   size: number;
   number: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface PageResponse<T> {
+  content: T[];
+  totalElements?: number;
+  totalPages?: number;
+  size?: number;
+  number?: number;
+  page?: SpringPageMeta;
 }
 
 @Injectable({

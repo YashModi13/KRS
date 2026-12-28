@@ -12,13 +12,15 @@ import { ConfirmDialogService, ConfirmDialogState } from './services/confirm-dia
 import { RealtimeService, RealtimeNotificationPayload, WsConnectionState } from './services/realtime.service';
 import { AppSettingsService } from './services/app-settings.service';
 import { NotificationSoundService } from './services/notification-sound.service';
+import { LocalDateTimePipe } from './pipes/local-date-time.pipe';
+import { parseServerTimestamp } from './utils/date-time.util';
 import { Constants } from './utils/constant';
 import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, CommonModule],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, CommonModule, LocalDateTimePipe],
   templateUrl: './app.component.html'
 })
 export class AppComponent implements OnInit {
@@ -407,6 +409,16 @@ export class AppComponent implements OnInit {
       this.unreadCount = Math.max(0, this.unreadCount - 1);
       this.notificationService.markAsRead(notif.id).subscribe();
     }
+  }
+
+  openNotificationTarget(notif: Notification, event: Event) {
+    event.stopPropagation();
+    if (!notif.isRead) {
+      notif.isRead = true;
+      notif.read = true;
+      this.unreadCount = Math.max(0, this.unreadCount - 1);
+      this.notificationService.markAsRead(notif.id).subscribe();
+    }
     if (notif.targetRoute) {
       this.isNotifOpen = false;
       this.router.navigateByUrl(notif.targetRoute);
@@ -447,19 +459,22 @@ export class AppComponent implements OnInit {
   }
 
   timeAgo(dateString: string): string {
-    const date = new Date(dateString);
-    const seconds = Math.floor((new Date().getTime() - date.getTime()) / 1000);
+    const date = parseServerTimestamp(dateString, this.appSettingsService.current.serverUtcOffset);
+    if (!date) {
+      return '';
+    }
+    const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+    if (seconds < 60) return 'Just now';
     let interval = seconds / 31536000;
-    if (interval > 1) return Math.floor(interval) + " years ago";
+    if (interval >= 1) return Math.floor(interval) + (Math.floor(interval) === 1 ? ' year ago' : ' years ago');
     interval = seconds / 2592000;
-    if (interval > 1) return Math.floor(interval) + " months ago";
+    if (interval >= 1) return Math.floor(interval) + (Math.floor(interval) === 1 ? ' month ago' : ' months ago');
     interval = seconds / 86400;
-    if (interval > 1) return Math.floor(interval) + " days ago";
+    if (interval >= 1) return Math.floor(interval) + (Math.floor(interval) === 1 ? ' day ago' : ' days ago');
     interval = seconds / 3600;
-    if (interval > 1) return Math.floor(interval) + " hours ago";
+    if (interval >= 1) return Math.floor(interval) + (Math.floor(interval) === 1 ? ' hour ago' : ' hours ago');
     interval = seconds / 60;
-    if (interval > 1) return Math.floor(interval) + " minutes ago";
-    return Math.floor(seconds) + " seconds ago";
+    return Math.floor(interval) + (Math.floor(interval) === 1 ? ' minute ago' : ' minutes ago');
   }
 
   logout() {

@@ -28,6 +28,9 @@ public class EmailLog {
     @Column(name = "subject", length = 500)
     private String subject;
 
+    @Column(name = "body_html", columnDefinition = "TEXT")
+    private String bodyHtml;
+
     @Column(name = "status", nullable = false, length = 30)
     private String status;
 

@@ -27,12 +27,20 @@ export interface RelatedToMaster {
   updatedAt?: string;
 }
 
-export interface PageResponse<T> {
-  content: T[];
+export interface SpringPageMeta {
+  size: number;
+  number: number;
   totalElements: number;
   totalPages: number;
-  number: number;
-  size: number;
+}
+
+export interface PageResponse<T> {
+  content: T[];
+  totalElements?: number;
+  totalPages?: number;
+  number?: number;
+  size?: number;
+  page?: SpringPageMeta;
 }
 
 @Injectable({

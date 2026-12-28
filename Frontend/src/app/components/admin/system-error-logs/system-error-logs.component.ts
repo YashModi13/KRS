@@ -8,13 +8,14 @@ import { Constants } from '../../../utils/constant';
 import { ToastService } from '../../../services/toast.service';
 import { PermissionService } from '../../../services/permission.service';
 import { ConfirmDialogService } from '../../../services/confirm-dialog.service';
+import { LocalDateTimePipe } from '../../../pipes/local-date-time.pipe';
 import { Subject } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 
 @Component({
   selector: 'app-system-error-logs',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LocalDateTimePipe],
   templateUrl: './system-error-logs.component.html',
   styleUrl: './system-error-logs.component.css'
 })
@@ -91,8 +92,9 @@ export class SystemErrorLogsComponent implements OnInit, OnDestroy {
       next: (res) => {
         this.isLoading = false;
         this.errorLogs = res.content || [];
-        this.totalElements = res.totalElements || 0;
-        this.totalPages = res.totalPages || 0;
+        this.totalElements = res.totalElements ?? res.page?.totalElements ?? this.errorLogs.length;
+        const computedPages = this.limit > 0 ? Math.ceil(this.totalElements / this.limit) : 1;
+        this.totalPages = res.totalPages ?? res.page?.totalPages ?? Math.max(1, computedPages);
       },
       error: (err) => {
         this.isLoading = false;
@@ -108,7 +110,8 @@ export class SystemErrorLogsComponent implements OnInit, OnDestroy {
     }
     const start = this.pageIndex * this.limit + 1;
     const end = Math.min((this.pageIndex + 1) * this.limit, this.totalElements);
-    return `Showing ${start}–${end} of ${this.totalElements} error records`;
+    const totalP = Math.max(1, this.totalPages);
+    return `Showing ${start}–${end} of ${this.totalElements} · Page ${this.pageIndex + 1} of ${totalP}`;
   }
 
   get isPrevDisabled(): boolean {

@@ -10,12 +10,13 @@ import { NotificationSoundService } from '../../services/notification-sound.serv
 import { ToastService } from '../../services/toast.service';
 import { PermissionService } from '../../services/permission.service';
 import { ConfirmDialogService } from '../../services/confirm-dialog.service';
+import { LocalDateTimePipe } from '../../pipes/local-date-time.pipe';
 import { Constants } from '../../utils/constant';
 
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LocalDateTimePipe],
   templateUrl: './settings.component.html',
   styleUrl: './settings.component.css'
 })

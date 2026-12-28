@@ -125,7 +125,7 @@
     </div>
     
     <div class="page-controls" style="display: flex; align-items: center; gap: 20px;">
-      <span class="pagination-label">Showing {{offset + 1}} - {{ (offset + limit) > totalUsers ? totalUsers : (offset + limit) }} of {{totalUsers}}</span>
+      <span class="pagination-label">Showing {{ totalUsers === 0 ? 0 : offset + 1 }} - {{ (offset + limit) > totalUsers ? totalUsers : (offset + limit) }} of {{totalUsers}}</span>
       <div style="display: flex; gap: 8px;">
         <button class="btn btn-secondary nav-page-btn" [disabled]="offset === 0" (click)="prevPage()">Previous</button>
         <button class="btn btn-secondary nav-page-btn" [disabled]="offset + limit >= totalUsers" (click)="nextPage()">Next</button>

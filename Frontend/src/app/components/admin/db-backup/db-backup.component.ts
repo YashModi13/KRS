@@ -12,12 +12,13 @@ import {
 import { PermissionService } from '../../../services/permission.service';
 import { ToastService } from '../../../services/toast.service';
 import { ConfirmDialogService } from '../../../services/confirm-dialog.service';
+import { LocalDateTimePipe } from '../../../pipes/local-date-time.pipe';
 import { Constants } from '../../../utils/constant';
 
 @Component({
   selector: 'app-db-backup',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LocalDateTimePipe],
   templateUrl: './db-backup.component.html',
   styleUrl: './db-backup.component.css'
 })

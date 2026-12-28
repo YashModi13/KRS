@@ -48,6 +48,7 @@ export interface EmailLog {
   templateCode?: string;
   recipientEmail: string;
   subject?: string;
+  bodyHtml?: string | null;
   status: 'SENT' | 'FAILED' | 'LIMIT_REACHED';
   errorMessage?: string;
   providerMessageId?: string;

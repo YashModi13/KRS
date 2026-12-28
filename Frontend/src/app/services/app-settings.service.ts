@@ -15,6 +15,8 @@ export interface AppSettings {
   hasCustomLogo: boolean;
   updatedBy?: string | null;
   updatedAt?: string | null;
+  serverTimeZone?: string | null;
+  serverUtcOffset?: string | null;
 }
 
 @Injectable({
@@ -117,7 +119,9 @@ export class AppSettingsService {
       notificationSound: incoming.notificationSound?.trim() || Constants.NOTIFICATION_POPUP.DEFAULT_SOUND_PRESET,
       hasCustomLogo: Boolean(incoming.hasCustomLogo),
       updatedBy: incoming.updatedBy ?? null,
-      updatedAt: incoming.updatedAt ?? null
+      updatedAt: incoming.updatedAt ?? null,
+      serverTimeZone: incoming.serverTimeZone ?? this.current.serverTimeZone ?? null,
+      serverUtcOffset: incoming.serverUtcOffset ?? this.current.serverUtcOffset ?? null
     };
     this.settingsSubject.next(merged);
     if (typeof document !== 'undefined') {

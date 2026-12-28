@@ -15,6 +15,7 @@ import { PermissionService } from '../../services/permission.service';
 import { ConfirmDialogService } from '../../services/confirm-dialog.service';
 import { NewTenderService } from '../../services/new-tender.service';
 import { IndianNumberDirective } from '../../directives/indian-number.directive';
+import { LocalDateTimePipe } from '../../pipes/local-date-time.pipe';
 import { RealtimeService } from '../../services/realtime.service';
 import { Router } from '@angular/router';
 
@@ -24,7 +25,7 @@ export type TimeLimitItem = ProjectTimeLimitItem;
 @Component({
   selector: 'app-projects',
   standalone: true,
-  imports: [FormsModule, CommonModule, RaBillChecklistModalComponent, IndianNumberDirective],
+  imports: [FormsModule, CommonModule, RaBillChecklistModalComponent, IndianNumberDirective, LocalDateTimePipe],
   templateUrl: './projects.component.html',
   styleUrls: ['./projects.component.css', './projects-time-limits.css']
 })

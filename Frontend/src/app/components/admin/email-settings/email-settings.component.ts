@@ -14,12 +14,13 @@ import { AuthService } from '../../../services/auth.service';
 import { PermissionService } from '../../../services/permission.service';
 import { ToastService } from '../../../services/toast.service';
 import { ConfirmDialogService } from '../../../services/confirm-dialog.service';
+import { LocalDateTimePipe } from '../../../pipes/local-date-time.pipe';
 import { Constants } from '../../../utils/constant';
 
 @Component({
   selector: 'app-email-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LocalDateTimePipe],
   templateUrl: './email-settings.component.html',
   styleUrl: './email-settings.component.css'
 })
@@ -70,8 +71,12 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
   logStatusFilter: 'ALL' | 'SENT' | 'FAILED' | 'LIMIT_REACHED' = 'ALL';
   logSearch = '';
   totalLogs = 0;
-  logLimit = 20;
+  logLimit = Constants.PAGINATION.DEFAULT_LIMIT;
   logOffset = 0;
+  readonly logPageSizeOptions = Constants.PAGINATION.OPTIONS;
+
+  selectedLogModal: EmailLog | null = null;
+  logPreviewViewport: 'desktop' | 'mobile' = 'desktop';
 
   get canCreate(): boolean {
     return this.authService.isSuperAdmin()
@@ -308,6 +313,37 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
         this.totalLogs = res.total || 0;
       }
     });
+  }
+
+  get logCurrentPage(): number {
+    return Math.floor(this.logOffset / this.logLimit) + 1;
+  }
+
+  get logTotalPages(): number {
+    return Math.max(1, Math.ceil(this.totalLogs / this.logLimit));
+  }
+
+  get logShowingStart(): number {
+    return this.totalLogs === 0 ? 0 : this.logOffset + 1;
+  }
+
+  get logShowingEnd(): number {
+    return Math.min(this.logOffset + this.logLimit, this.totalLogs);
+  }
+
+  onLogLimitChange(newLimit: number): void {
+    this.logLimit = Number(newLimit) || Constants.PAGINATION.DEFAULT_LIMIT;
+    this.logOffset = 0;
+    this.loadLogs();
+  }
+
+  openLogMailModal(log: EmailLog): void {
+    this.selectedLogModal = log;
+    this.logPreviewViewport = 'desktop';
+  }
+
+  closeLogMailModal(): void {
+    this.selectedLogModal = null;
   }
 
   prevLogsPage(): void {

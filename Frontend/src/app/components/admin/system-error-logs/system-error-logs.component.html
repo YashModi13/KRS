@@ -1,107 +1,122 @@
-<div class="header-flex" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+<div class="sel-header">
   <div>
-    <h1 class="page-title" style="display: flex; align-items: center; gap: 10px;">
-      <span>🚨</span> System Error Logs & Exception Audit
+    <h1 class="page-title sel-title">
+      <span>🚨</span> System Error Logs &amp; Exception Audit
     </h1>
     <p class="page-sub">Comprehensive audit trail of all system exceptions, HTTP errors, stack traces, and backend failures</p>
   </div>
 
-  <div style="display: flex; gap: 10px; align-items: center;">
-    <button class="btn btn-secondary" (click)="loadErrorLogs()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
-      <span>🔄</span> Refresh Logs
+  <div class="sel-header-actions">
+    <button type="button" class="btn btn-secondary sel-hdr-btn" (click)="loadErrorLogs()">
+      <span>↻</span> Refresh Logs
     </button>
-    <button *ngIf="permissionService.can(PAGE_KEY, ACTION.DELETE)" type="button" class="btn btn-secondary" (click)="clearLogs()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #ef4444;" title="Purge all error logs">
+    <button
+      *ngIf="permissionService.can(PAGE_KEY, ACTION.DELETE)"
+      type="button"
+      class="btn sel-clear-btn"
+      (click)="clearLogs()"
+      title="Purge all error logs"
+    >
       <span>🗑️</span> Clear All Logs
     </button>
   </div>
 </div>
 
 <!-- MAIN CARD -->
-<div class="card" style="padding: 24px; border-radius: 12px;">
-  
-  <!-- SEARCH & FILTER BAR -->
-  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
-    <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; flex: 1;">
-      
-      <!-- Search Input -->
-      <div style="position: relative; min-width: 260px; flex: 1; max-width: 400px;">
-        <input type="text" [(ngModel)]="searchQuery" (input)="onSearchInput()" placeholder="Search error type, message, endpoint, or username..." class="filter-select" style="width: 100%; padding: 8px 12px 8px 34px;">
-        <span style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 14px; opacity: 0.6;">🔍</span>
-      </div>
+<div class="card sel-card">
+  <!-- SEARCH & FILTER TOOLBAR -->
+  <div class="sel-toolbar">
+    <div class="sel-search-wrap">
+      <span class="sel-search-icon" aria-hidden="true">🔍</span>
+      <input
+        id="errorLogSearchInput"
+        aria-label="Search error logs"
+        type="text"
+        [(ngModel)]="searchQuery"
+        (input)="onSearchInput()"
+        placeholder="Search error type, message, endpoint, or username..."
+        class="sel-input sel-search-input"
+      >
+    </div>
 
-      <!-- Status Code Filter -->
-      <div style="display: flex; align-items: center; gap: 6px;">
-        <label for="statusCodeSelect" style="font-size: 13px; color: var(--muted); font-weight: 600;">Status:</label>
-        <select id="statusCodeSelect" [(ngModel)]="selectedStatusCode" (change)="onFilterChange()" class="filter-select" style="padding: 8px 12px; min-width: 160px;">
-          <option [ngValue]="0">All Status Codes</option>
-          <option [ngValue]="500">500 Server Error</option>
-          <option [ngValue]="401">401 Unauthorized</option>
-          <option [ngValue]="400">400 Bad Request</option>
-          <option [ngValue]="403">403 Forbidden</option>
-          <option [ngValue]="404">404 Not Found</option>
-        </select>
-      </div>
+    <div class="sel-filter-group">
+      <label for="statusCodeSelect" class="sel-filter-label">Status:</label>
+      <select id="statusCodeSelect" [(ngModel)]="selectedStatusCode" (change)="onFilterChange()" class="sel-input sel-select">
+        <option [ngValue]="0">All Status Codes</option>
+        <option [ngValue]="500">500 Server Error</option>
+        <option [ngValue]="401">401 Unauthorized</option>
+        <option [ngValue]="400">400 Bad Request</option>
+        <option [ngValue]="403">403 Forbidden</option>
+        <option [ngValue]="404">404 Not Found</option>
+      </select>
+    </div>
+
+    <div class="sel-count-chip" *ngIf="!isLoading">
+      {{ totalElements | number:'1.0-0' }} total
     </div>
   </div>
 
   <!-- TABLE CONTAINER -->
-  <div style="overflow-x: auto; border: 1px solid var(--border); border-radius: 10px;">
-    <table class="master-table" style="width: 100%; border-collapse: collapse;">
+  <div class="table-responsive sel-table-wrap">
+    <table class="master-table sel-table">
       <thead>
         <tr>
-          <th style="padding: 14px 16px;">Endpoint Path</th>
-          <th>Error Type</th>
-          <th class="text-center">HTTP Status</th>
-          <th class="text-center">Method</th>
-          <th>User</th>
-          <th style="padding: 14px 16px; white-space: nowrap;">Timestamp ⬇️</th>
-          <th>Message</th>
-          <th class="text-center" style="min-width: 140px;">Action</th>
+          <th class="col-endpoint">Endpoint Path</th>
+          <th class="col-type">Error Type</th>
+          <th class="text-center col-status">HTTP Status</th>
+          <th class="text-center col-method">Method</th>
+          <th class="col-user">User</th>
+          <th class="col-time">Timestamp ↓</th>
+          <th class="col-msg">Message</th>
+          <th class="text-center col-action">Action</th>
         </tr>
       </thead>
       <tbody>
         <tr *ngIf="isLoading">
-          <td colspan="8" style="text-align: center; padding: 50px;">
-            <div style="display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 14px;">
-              <div class="spinner" style="width: 32px; height: 32px; border-width: 3px;"></div>
+          <td colspan="8" class="sel-state-cell">
+            <div class="sel-loading-box">
+              <div class="spinner sel-spinner"></div>
               <span>Fetching system error audit logs...</span>
             </div>
           </td>
         </tr>
         <ng-container *ngIf="!isLoading">
           <tr *ngIf="errorLogs.length === 0">
-            <td colspan="8" style="text-align: center; padding: 40px; color: var(--muted); font-size: 14px;">
-              🎉 No system error logs found matching your criteria.
+            <td colspan="8" class="sel-state-cell sel-empty">
+              No system error logs found matching your criteria.
             </td>
           </tr>
-          <tr *ngFor="let item of errorLogs">
-            <td style="font-size: 12px; font-family: monospace; padding: 14px 16px;" [title]="item.endpoint || '-'">
-              {{item.endpoint || '-'}}
+          <tr *ngFor="let item of errorLogs" class="sel-row">
+            <td class="sel-endpoint" [title]="item.endpoint || '-'">
+              <code class="sel-endpoint-code">{{ item.endpoint || '-' }}</code>
             </td>
-            <td style="font-weight: 700; font-size: 13px; color: #ef4444;">
-              {{item.errorType || 'Exception'}}
-            </td>
-            <td class="text-center">
-              <span class="badge" [ngClass]="getStatusBadgeClass(item.statusCode)" style="padding: 4px 10px; font-size: 12px; font-weight: 800;">
-                {{item.statusCode || 500}}
-              </span>
-            </td>
-            <td class="text-center" style="font-size: 11px; font-weight: 700;">
-              <span style="background: var(--bg); padding: 3px 8px; border-radius: 4px; border: 1px solid var(--border);">
-                {{item.httpMethod || 'GET'}}
-              </span>
-            </td>
-            <td style="font-size: 12px; color: var(--muted);">
-              👤 {{item.userName || 'system'}}
-            </td>
-            <td style="padding: 14px 16px; font-size: 12px; font-weight: 600; white-space: nowrap;">
-              {{item.timestamp ? (item.timestamp | date:'dd MMM yyyy, hh:mm:ss a') : 'N/A'}}
-            </td>
-            <td style="font-size: 12px; max-width: 280px;" class="truncate-text" [title]="item.message || '-'">
-              {{item.message || '-'}}
+            <td class="sel-error-type">
+              {{ item.errorType || 'Exception' }}
             </td>
             <td class="text-center">
-              <button class="btn btn-secondary" (click)="viewLogDetails(item)" style="padding: 5px 12px; font-size: 11px; font-weight: 600;" title="View complete stack trace">
+              <span class="badge sel-status-badge" [ngClass]="getStatusBadgeClass(item.statusCode)">
+                {{ item.statusCode || 500 }}
+              </span>
+            </td>
+            <td class="text-center">
+              <span class="sel-method-badge">{{ item.httpMethod || 'GET' }}</span>
+            </td>
+            <td class="sel-user">
+              <span class="sel-user-chip">👤 {{ item.userName || 'system' }}</span>
+            </td>
+            <td class="sel-timestamp">
+              {{ item.timestamp ? (item.timestamp | localDateTime:'dd MMM yyyy, hh:mm:ss a') : 'N/A' }}
+            </td>
+            <td class="sel-message" [title]="item.message || '-'">
+              {{ item.message || '-' }}
+            </td>
+            <td class="text-center">
+              <button
+                type="button"
+                class="btn btn-secondary sel-trace-btn"
+                (click)="viewLogDetails(item)"
+                title="View complete stack trace"
+              >
                 🔍 Stack Trace
               </button>
             </td>
@@ -111,73 +126,78 @@
     </table>
   </div>
 
-  <!-- PAGINATION BAR (Matching Project List Table Pattern) -->
-  <div class="pagination-bar" style="display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-top: 1px solid var(--border); background-color: var(--white); margin-top: 16px;">
-    <div class="limit-selector" style="display: flex; align-items: center; gap: 10px;">
-      <label for="errorRowsPerPageSelect" style="font-size: 13px; color: var(--muted); font-weight: 500;">Rows per page:</label>
-      <select id="errorRowsPerPageSelect" [(ngModel)]="limit" (change)="onLimitChange()" class="filter-select" style="padding: 6px 10px;">
-        <option *ngFor="let opt of Constants.PAGINATION.OPTIONS" [ngValue]="opt">{{opt}}</option>
+  <!-- UNIFIED PAGINATION BAR -->
+  <div class="sel-pagination-bar">
+    <div class="sel-limit-group">
+      <label for="errorRowsPerPageSelect" class="sel-page-label">Rows per page:</label>
+      <select id="errorRowsPerPageSelect" [(ngModel)]="limit" (change)="onLimitChange()" class="sel-input sel-page-select">
+        <option *ngFor="let opt of Constants.PAGINATION.OPTIONS" [ngValue]="opt">{{ opt }}</option>
       </select>
     </div>
 
-    <div class="page-controls" style="display: flex; align-items: center; gap: 20px;">
-      <span style="font-size: 13px; color: var(--muted); font-weight: 500;">{{showingText}}</span>
-      <div style="display: flex; gap: 8px;">
-        <button class="btn btn-secondary" [disabled]="isPrevDisabled" (click)="prevPage()" style="padding: 6px 12px; font-weight: 600;" [style.opacity]="isPrevDisabled ? '0.5' : '1'">Previous</button>
-        <button class="btn btn-secondary" [disabled]="isNextDisabled" (click)="nextPage()" style="padding: 6px 12px; font-weight: 600;" [style.opacity]="isNextDisabled ? '0.5' : '1'">Next</button>
+    <div class="sel-page-controls">
+      <span class="sel-page-label">{{ showingText }}</span>
+      <div class="sel-page-btns">
+        <button type="button" class="btn btn-secondary sel-page-btn" [disabled]="isPrevDisabled" (click)="prevPage()">Previous</button>
+        <button type="button" class="btn btn-secondary sel-page-btn" [disabled]="isNextDisabled" (click)="nextPage()">Next</button>
       </div>
     </div>
   </div>
-
 </div>
 
-<!-- DETAILED STACK TRACE MODAL / DRAWER -->
-<div class="modal-backdrop" *ngIf="selectedLog" (click)="closeLogDetails()" (keydown)="closeLogDetails()" style="position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; z-index: 1200; backdrop-filter: blur(4px);">
-  <div class="modal-card card" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()" style="width: 100%; max-width: 900px; max-height: 90vh; display: flex; flex-direction: column; padding: 0; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.6);">
-    
-    <!-- Modal Header -->
-    <div style="padding: 18px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #0f172a; color: #fff;">
+<!-- DETAILED STACK TRACE MODAL -->
+<div
+  class="sel-modal-backdrop"
+  *ngIf="selectedLog"
+  (click)="closeLogDetails()"
+  (keydown.escape)="closeLogDetails()"
+>
+  <div
+    class="sel-modal-card"
+    role="dialog"
+    aria-modal="true"
+    (click)="$event.stopPropagation()"
+    (keydown)="$event.stopPropagation()"
+  >
+    <div class="sel-modal-hdr">
       <div>
-        <h3 style="margin: 0; font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 10px; color: #f87171;">
-          <span>🚨</span> Exception Stack Trace: {{selectedLog.errorType}}
+        <h3 class="sel-modal-title">
+          <span>🚨</span> Exception Stack Trace: {{ selectedLog.errorType }}
         </h3>
-        <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">
-          {{selectedLog.httpMethod}} {{selectedLog.endpoint}} • Status {{selectedLog.statusCode}} • User: {{selectedLog.userName}} • {{selectedLog.timestamp | date:'dd MMM yyyy, hh:mm:ss a'}}
+        <div class="sel-modal-sub">
+          {{ selectedLog.httpMethod }} {{ selectedLog.endpoint }} • Status {{ selectedLog.statusCode }} • User: {{ selectedLog.userName }} • {{ selectedLog.timestamp | localDateTime:'dd MMM yyyy, hh:mm:ss a' }}
         </div>
       </div>
-      <button type="button" (click)="closeLogDetails()" style="background: none; border: none; color: #94a3b8; font-size: 20px; cursor: pointer;" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='#94a3b8'">✕</button>
+      <button type="button" class="sel-modal-close" (click)="closeLogDetails()" aria-label="Close modal">✕</button>
     </div>
 
-    <!-- Modal Body -->
-    <div style="padding: 20px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 16px; background: #020617; color: #e2e8f0;">
-      
-      <!-- Error Message Banner -->
-      <div style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 8px; padding: 14px 16px;">
-        <div style="font-weight: 700; font-size: 13px; color: #fca5a5; margin-bottom: 4px;">Message:</div>
-        <div style="font-size: 13px; font-family: monospace; white-space: pre-wrap; color: #fee2e2;">{{selectedLog.message || 'No exception message available.'}}</div>
+    <div class="sel-modal-body">
+      <div class="sel-modal-msg-box">
+        <div class="sel-modal-msg-lbl">Message:</div>
+        <div class="sel-modal-msg-text">{{ selectedLog.message || 'No exception message available.' }}</div>
       </div>
 
-      <!-- Stack Trace Code Box -->
       <div>
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-          <div style="font-weight: 700; font-size: 13px; color: #94a3b8;">Full Exception Stack Trace:</div>
-          <button type="button" class="btn btn-secondary" (click)="copyStackTrace()" 
-                  style="padding: 4px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; cursor: pointer; border-radius: 6px; transition: all 0.2s;"
-                  title="Copy stack trace to clipboard">
+        <div class="sel-trace-hdr">
+          <div class="sel-trace-lbl">Full Exception Stack Trace:</div>
+          <button
+            type="button"
+            class="btn btn-secondary sel-copy-btn"
+            (click)="copyStackTrace()"
+            title="Copy stack trace to clipboard"
+          >
             <span>{{ isCopied ? '✅' : '📋' }}</span> {{ isCopied ? 'Copied!' : 'Copy Stack Trace' }}
           </button>
         </div>
-        <pre style="background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 16px; font-family: 'Consolas', 'Fira Code', monospace; font-size: 12px; line-height: 1.5; color: #38bdf8; overflow-x: auto; max-height: 400px; white-space: pre-wrap; margin: 0;">{{selectedLog.stackTrace || 'No stack trace recorded.'}}</pre>
+        <pre class="sel-trace-pre">{{ selectedLog.stackTrace || 'No stack trace recorded.' }}</pre>
       </div>
-
     </div>
 
-    <!-- Modal Footer -->
-    <div style="padding: 14px 24px; border-top: 1px solid #1e293b; background: #0f172a; display: flex; justify-content: space-between; align-items: center;">
-      <button class="btn btn-secondary" (click)="copyFullLog()" style="background: #1e293b; color: #38bdf8; border: 1px solid #334155; display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
+    <div class="sel-modal-ftr">
+      <button type="button" class="btn btn-secondary sel-copy-full-btn" (click)="copyFullLog()">
         <span>📋</span> Copy Full Error Log
       </button>
-      <button class="btn btn-secondary" (click)="closeLogDetails()" style="background: #334155; color: #fff; border: none;">Close</button>
+      <button type="button" class="btn btn-secondary sel-close-footer-btn" (click)="closeLogDetails()">Close</button>
     </div>
   </div>
 </div>

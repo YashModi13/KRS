@@ -77,7 +77,7 @@
       </button>
       <span class="settings-updated-meta" *ngIf="appSettings.updatedBy">
         Last updated by <strong>{{ appSettings.updatedBy }}</strong>
-        <ng-container *ngIf="appSettings.updatedAt"> · {{ appSettings.updatedAt | date:'dd MMM yyyy, hh:mm a' }}</ng-container>
+        <ng-container *ngIf="appSettings.updatedAt"> · {{ appSettings.updatedAt | localDateTime:'dd MMM yyyy, hh:mm a' }}</ng-container>
       </span>
     </div>
   </div>

@@ -18,6 +18,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
@@ -238,6 +240,9 @@ public class AppSettingsService {
         dto.put("hasCustomLogo", hasCustomLogo);
         dto.put("updatedBy", settings.getUpdatedBy());
         dto.put("updatedAt", settings.getUpdatedAt());
+        ZoneId serverZone = ZoneId.systemDefault();
+        dto.put("serverTimeZone", serverZone.getId());
+        dto.put("serverUtcOffset", serverZone.getRules().getOffset(Instant.now(Clock.systemUTC())).getId());
         return dto;
     }
 

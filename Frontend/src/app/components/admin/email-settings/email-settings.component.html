@@ -256,11 +256,12 @@
             <th>Subject</th>
             <th class="text-center">Status</th>
             <th>Details</th>
+            <th class="text-center">Full Mail</th>
           </tr>
         </thead>
         <tbody>
           <tr *ngFor="let log of filteredLogs">
-            <td style="white-space: nowrap;">{{ log.createdAt | date:'dd MMM yyyy HH:mm' }}</td>
+            <td style="white-space: nowrap;">{{ log.createdAt | localDateTime:'dd MMM yyyy, hh:mm a' }}</td>
             <td><code>{{ log.templateCode || '-' }}</code></td>
             <td>{{ log.recipientEmail }}</td>
             <td>{{ log.subject || '-' }}</td>
@@ -268,15 +269,26 @@
               <span class="status-pill" [ngClass]="'st-' + log.status.toLowerCase()">{{ log.status }}</span>
             </td>
             <td class="error-cell">{{ log.errorMessage || log.providerMessageId || 'OK' }}</td>
+            <td class="text-center" style="white-space: nowrap;">
+              <button type="button" class="btn btn-secondary btn-sm" (click)="openLogMailModal(log)" title="View full email">
+                👁 View Mail
+              </button>
+            </td>
           </tr>
           <tr *ngIf="filteredLogs.length === 0">
-            <td colspan="6" class="empty-state-cell">No matching email logs found.</td>
+            <td colspan="7" class="empty-state-cell">No matching email logs found.</td>
           </tr>
         </tbody>
       </table>
     </div>
-    <div class="pagination-bar" *ngIf="totalLogs > logLimit">
-      <span class="pagination-label">Showing {{ logOffset + 1 }} - {{ (logOffset + logLimit) > totalLogs ? totalLogs : (logOffset + logLimit) }} of {{ totalLogs }}</span>
+    <div class="pagination-bar" *ngIf="totalLogs > 0">
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <label for="emailLogPageSize" class="pagination-label">Rows per page:</label>
+        <select id="emailLogPageSize" class="col-filter" style="width: auto; min-width: 72px;" [ngModel]="logLimit" (ngModelChange)="onLogLimitChange($event)">
+          <option *ngFor="let opt of logPageSizeOptions" [ngValue]="opt">{{ opt }}</option>
+        </select>
+        <span class="pagination-label">Showing {{ logShowingStart }}–{{ logShowingEnd }} of {{ totalLogs }} · Page {{ logCurrentPage }} of {{ logTotalPages }}</span>
+      </div>
       <div style="display: flex; gap: 8px;">
         <button type="button" class="btn btn-secondary btn-sm" [disabled]="logOffset === 0" (click)="prevLogsPage()">Previous</button>
         <button type="button" class="btn btn-secondary btn-sm" [disabled]="logOffset + logLimit >= totalLogs" (click)="nextLogsPage()">Next</button>
@@ -303,6 +315,41 @@
     </div>
     <div class="iframe-stage" [class.mobile]="previewViewport === 'mobile'">
       <iframe title="Email template preview modal" class="email-preview-iframe tall" sandbox="" [attr.srcdoc]="previewSrcDoc"></iframe>
+    </div>
+  </div>
+</div>
+
+<!-- Full Dispatched Email Viewer Modal -->
+<div *ngIf="selectedLogModal" class="modal-overlay" (click)="closeLogMailModal()" (keydown.escape)="closeLogMailModal()">
+  <div class="card preview-modal-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <div class="panel-header-flex wrap-row">
+      <div>
+        <h3 class="panel-title">📧 Full Email Details</h3>
+        <div class="preview-subject" style="margin: 2px 0 0 0;">
+          To: <strong>{{ selectedLogModal.recipientEmail }}</strong>
+          · Subject: <strong>{{ selectedLogModal.subject || '-' }}</strong>
+        </div>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <div class="viewport-switch" *ngIf="selectedLogModal.bodyHtml">
+          <button type="button" class="vp-btn" [class.active]="logPreviewViewport === 'desktop'" (click)="logPreviewViewport = 'desktop'">Desktop</button>
+          <button type="button" class="vp-btn" [class.active]="logPreviewViewport === 'mobile'" (click)="logPreviewViewport = 'mobile'">Mobile</button>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="closeLogMailModal()">Close</button>
+      </div>
+    </div>
+    <div class="mail-meta-grid">
+      <div><span class="mail-meta-lbl">Date / Time</span><div>{{ selectedLogModal.createdAt | localDateTime:'dd MMM yyyy, hh:mm:ss a' }}</div></div>
+      <div><span class="mail-meta-lbl">Template</span><div><code>{{ selectedLogModal.templateCode || '-' }}</code></div></div>
+      <div><span class="mail-meta-lbl">Status</span><div><span class="status-pill" [ngClass]="'st-' + selectedLogModal.status.toLowerCase()">{{ selectedLogModal.status }}</span></div></div>
+      <div><span class="mail-meta-lbl">Triggered By</span><div>{{ selectedLogModal.triggeredBy || 'System' }}</div></div>
+      <div class="mail-meta-full"><span class="mail-meta-lbl">Provider Message ID / Error</span><div class="mail-meta-mono">{{ selectedLogModal.errorMessage || selectedLogModal.providerMessageId || 'OK' }}</div></div>
+    </div>
+    <div *ngIf="selectedLogModal.bodyHtml" class="iframe-stage" [class.mobile]="logPreviewViewport === 'mobile'">
+      <iframe title="Full dispatched email preview" class="email-preview-iframe tall" sandbox="" [attr.srcdoc]="selectedLogModal.bodyHtml"></iframe>
+    </div>
+    <div *ngIf="!selectedLogModal.bodyHtml" class="mail-empty-body">
+      ℹ️ Full HTML body was not archived for this older email record. All newly dispatched emails automatically store and display their complete HTML content here.
     </div>
   </div>
 </div>

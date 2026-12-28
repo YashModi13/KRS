@@ -198,7 +198,7 @@ public class EmailService {
 
         if (sentToday >= dailyLimit) {
             String limitMsg = String.format(dailyLimitReachedMsg, dailyLimit);
-            saveEmailLog(template.getTemplateCode(), recipientEmail, renderedSubject,
+            saveEmailLog(template.getTemplateCode(), recipientEmail, renderedSubject, renderedHtml,
                     STATUS_LIMIT_REACHED, limitMsg, null, triggeredBy);
             throw new IllegalStateException(limitMsg);
         }
@@ -208,11 +208,11 @@ public class EmailService {
 
     private void validateEmailDispatchAllowed(EmailConfig config, String recipientEmail) {
         if (!Boolean.TRUE.equals(config.getBrevoEnabled())) {
-            saveEmailLog("SYSTEM", recipientEmail, "Blocked", STATUS_FAILED, emailDisabledMsg, null, "SYSTEM");
+            saveEmailLog("SYSTEM", recipientEmail, "Blocked", null, STATUS_FAILED, emailDisabledMsg, null, "SYSTEM");
             throw new IllegalStateException(emailDisabledMsg);
         }
         if (!hasText(brevoApiKey)) {
-            saveEmailLog("SYSTEM", recipientEmail, "Blocked", STATUS_FAILED, apiKeyMissingMsg, null, "SYSTEM");
+            saveEmailLog("SYSTEM", recipientEmail, "Blocked", null, STATUS_FAILED, apiKeyMissingMsg, null, "SYSTEM");
             throw new IllegalStateException(apiKeyMissingMsg);
         }
     }
@@ -235,14 +235,14 @@ public class EmailService {
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            handleBrevoResponse(response, templateCode, recipientEmail, subject, triggeredBy);
+            handleBrevoResponse(response, templateCode, recipientEmail, subject, htmlContent, triggeredBy);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            saveEmailLog(templateCode, recipientEmail, subject, STATUS_FAILED, e.getMessage(), null, triggeredBy);
+            saveEmailLog(templateCode, recipientEmail, subject, htmlContent, STATUS_FAILED, e.getMessage(), null, triggeredBy);
             throw new IllegalStateException("Email request was interrupted.", e);
         } catch (IOException | IllegalArgumentException e) {
             logger.error("Brevo email dispatch failed for {}: {}", recipientEmail, e.getMessage());
-            saveEmailLog(templateCode, recipientEmail, subject, STATUS_FAILED, e.getMessage(), null, triggeredBy);
+            saveEmailLog(templateCode, recipientEmail, subject, htmlContent, STATUS_FAILED, e.getMessage(), null, triggeredBy);
             throw new IllegalStateException("Failed to send email via Brevo: " + e.getMessage(), e);
         }
     }
@@ -251,16 +251,17 @@ public class EmailService {
                                      String templateCode,
                                      String recipientEmail,
                                      String subject,
+                                     String htmlContent,
                                      String triggeredBy) {
         int code = response.statusCode();
         if (code >= 200 && code < 300) {
             String messageId = extractMessageId(response.body());
-            saveEmailLog(templateCode, recipientEmail, subject, STATUS_SENT, null, messageId, triggeredBy);
+            saveEmailLog(templateCode, recipientEmail, subject, htmlContent, STATUS_SENT, null, messageId, triggeredBy);
             return;
         }
         String errText = "Brevo HTTP " + code + ": " + response.body();
         logger.error("Brevo rejected email to {}: {}", recipientEmail, errText);
-        saveEmailLog(templateCode, recipientEmail, subject, STATUS_FAILED, errText, null, triggeredBy);
+        saveEmailLog(templateCode, recipientEmail, subject, htmlContent, STATUS_FAILED, errText, null, triggeredBy);
         throw new IllegalStateException(errText);
     }
 
@@ -300,6 +301,7 @@ public class EmailService {
     private void saveEmailLog(String templateCode,
                               String recipientEmail,
                               String subject,
+                              String bodyHtml,
                               String status,
                               String errorMessage,
                               String providerMessageId,
@@ -308,6 +310,7 @@ public class EmailService {
                 .templateCode(templateCode)
                 .recipientEmail(hasText(recipientEmail) ? recipientEmail : "unknown")
                 .subject(subject)
+                .bodyHtml(bodyHtml)
                 .status(status)
                 .errorMessage(errorMessage)
                 .providerMessageId(providerMessageId)

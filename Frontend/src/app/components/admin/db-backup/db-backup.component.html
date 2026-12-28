@@ -368,7 +368,7 @@
             </span>
           </td>
           <td>{{ item.performedBy || 'System' }}</td>
-          <td class="dbb-num">{{ item.createdAt ? (item.createdAt | date:'dd MMM yyyy, hh:mm a') : '—' }}</td>
+          <td class="dbb-num">{{ item.createdAt ? (item.createdAt | localDateTime:'dd MMM yyyy, hh:mm a') : '—' }}</td>
           <td class="text-center">
             <div class="dbb-row-actions">
               <button

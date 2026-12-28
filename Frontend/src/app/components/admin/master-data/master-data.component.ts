@@ -81,8 +81,8 @@ export class MasterDataComponent implements OnInit, OnDestroy {
       this.masterDataService.getDepartmentMastersPage(this.page, this.pageSize, this.search).subscribe({
         next: res => {
           this.departmentItems = res.content || [];
-          this.totalElements = res.totalElements || 0;
-          this.totalPages = res.totalPages || 0;
+          this.totalElements = res.totalElements ?? res.page?.totalElements ?? this.departmentItems.length;
+          this.totalPages = res.totalPages ?? res.page?.totalPages ?? Math.max(1, Math.ceil(this.totalElements / this.pageSize));
           this.isLoading = false;
         },
         error: () => {
@@ -94,8 +94,8 @@ export class MasterDataComponent implements OnInit, OnDestroy {
       this.masterDataService.getRefPersonMastersPage(this.page, this.pageSize, this.search).subscribe({
         next: res => {
           this.refPersonItems = res.content || [];
-          this.totalElements = res.totalElements || 0;
-          this.totalPages = res.totalPages || 0;
+          this.totalElements = res.totalElements ?? res.page?.totalElements ?? this.refPersonItems.length;
+          this.totalPages = res.totalPages ?? res.page?.totalPages ?? Math.max(1, Math.ceil(this.totalElements / this.pageSize));
           this.isLoading = false;
         },
         error: () => {
@@ -107,8 +107,8 @@ export class MasterDataComponent implements OnInit, OnDestroy {
       this.masterDataService.getRelatedToMastersPage(this.page, this.pageSize, this.search).subscribe({
         next: res => {
           this.relatedToItems = res.content || [];
-          this.totalElements = res.totalElements || 0;
-          this.totalPages = res.totalPages || 0;
+          this.totalElements = res.totalElements ?? res.page?.totalElements ?? this.relatedToItems.length;
+          this.totalPages = res.totalPages ?? res.page?.totalPages ?? Math.max(1, Math.ceil(this.totalElements / this.pageSize));
           this.isLoading = false;
         },
         error: () => {
