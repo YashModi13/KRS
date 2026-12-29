@@ -103,6 +103,7 @@ public class AuditSnapshotService {
             Map.entry("workOrderDate", "Work Order Date"),
             Map.entry("workCompletionDate", "Work Completion Date"),
             Map.entry("liabilityPeriodYears", "Liability Period (Years)"),
+            Map.entry("liabilityPeriodMonths", "Defects Liability Period (DLP) – Months"),
             Map.entry("reportedToUserId", "Reports To"),
             Map.entry("twoFactorEnabled", "2FA Enabled"),
             Map.entry("isActive", "Active"),

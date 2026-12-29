@@ -53,7 +53,10 @@ export interface NewTenderSummary {
 
 export interface SubmissionReminder {
   id: number;
-  tenderId: string;
+  tenderId?: string | null;
+  packageNo?: string | null;
+  noticeNo?: string | null;
+  packageOrNotice?: string | null;
   tenderName: string;
   departmentName?: string;
   submissionStatus?: string;

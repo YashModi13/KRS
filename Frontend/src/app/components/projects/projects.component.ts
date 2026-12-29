@@ -1110,6 +1110,8 @@ export class ProjectsComponent implements OnInit, OnDestroy {
     this.tenderIdErrorMsg = '';
     this.projectData = {
       ...project,
+      liabilityPeriodMonths: project.liabilityPeriodMonths
+        ?? (project.liabilityPeriodYears ? Math.round(Number(project.liabilityPeriodYears) * 12) : null),
       emdStatus: project.emdStatus || 'Pending',
       withheldStatus: project.withheldStatus || 'Not Released',
       sdReleased: !!project.sdReleased,
@@ -1127,6 +1129,8 @@ export class ProjectsComponent implements OnInit, OnDestroy {
         next: (fullProject) => {
           this.projectData = {
             ...fullProject,
+            liabilityPeriodMonths: fullProject.liabilityPeriodMonths
+              ?? (fullProject.liabilityPeriodYears ? Math.round(Number(fullProject.liabilityPeriodYears) * 12) : null),
             emdStatus: fullProject.emdStatus || 'Pending',
             withheldStatus: fullProject.withheldStatus || 'Not Released',
             sdReleased: !!fullProject.sdReleased,
@@ -2157,7 +2161,9 @@ export class ProjectsComponent implements OnInit, OnDestroy {
   }
 
   getLiabilityInfo(project?: Project | null): LiabilityInfo {
-    return calculateLiabilityInfo(project?.completionDateActual, project?.liabilityPeriodYears);
+    const months = project?.liabilityPeriodMonths
+      ?? (project?.liabilityPeriodYears ? Math.round(Number(project.liabilityPeriodYears) * 12) : null);
+    return calculateLiabilityInfo(project?.completionDateActual, months);
   }
 
   getProjectTenderAmount(project?: Project | null): number {

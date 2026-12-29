@@ -12,8 +12,8 @@
     <button *ngFor="let t of lastDayTodayTenders" type="button"
       (click)="openTenderInNewTenderTab(t.id)"
       style="text-align: left; padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.45); background: var(--white); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;">
-      <strong style="color: #ef4444;">{{ t.tenderName }}</strong>
-      <span style="color: var(--muted); margin-left: 6px;">(#{{ t.tenderId }}) · {{ t.lastSubmissionDatetime | date:'hh:mm a' }} · {{ t.timeLeftText }}</span>
+      <strong style="color: #ef4444;">Tender ID: {{ t.tenderId?.trim() || 'Not entered' }} | Package / Notice No.: {{ t.packageOrNotice?.trim() || t.packageNo?.trim() || t.noticeNo?.trim() || 'Not entered' }}</strong>
+      <span style="color: var(--muted); margin-left: 6px;">– {{ t.lastSubmissionDatetime ? ('Last Date: ' + (t.lastSubmissionDatetime | date:'dd-MM-yyyy, hh:mm a')) : 'Last Date: Not entered' }}, {{ t.timeLeftText }}</span>
     </button>
   </div>
 </div>
@@ -100,15 +100,15 @@
         style="cursor: pointer;"
         (click)="openTenderInNewTenderTab(rem.id)"
         (keydown.enter)="openTenderInNewTenderTab(rem.id)"
-        (keydown.space)="openTenderInNewTenderTab(rem.id)"
+        (keydown.space)="$event.preventDefault(); openTenderInNewTenderTab(rem.id)"
         tabindex="0"
         role="button"
         [style.borderLeft]="'3px solid ' + ((rem.overdue || rem.lastDayToday) ? '#ef4444' : '#f59e0b')">
         <div class="sitepro-alert-msg">
-          Tender Submission · {{ rem.timeLeftText }}
+          Tender ID: {{ rem.tenderId?.trim() || 'Not entered' }} | Package / Notice No.: {{ rem.packageOrNotice?.trim() || rem.packageNo?.trim() || rem.noticeNo?.trim() || 'Not entered' }}
         </div>
         <div class="sitepro-alert-sub">
-          {{ rem.tenderName }} (#{{ rem.tenderId }}) · Due: {{ rem.lastSubmissionDatetime | date:'dd MMM yyyy, hh:mm a' }}
+          {{ rem.lastSubmissionDatetime ? ('Last Date: ' + (rem.lastSubmissionDatetime | date:'dd-MM-yyyy, hh:mm a')) : 'Last Date: Not entered' }} · {{ rem.timeLeftText }}
         </div>
       </div>
       <div *ngFor="let a of siteproAlerts" class="sitepro-alert-item">
@@ -166,14 +166,16 @@
         <tr *ngFor="let item of filteredDashboardSubmissions"
           (click)="openTenderInNewTenderTab(item.id)"
           (keydown.enter)="openTenderInNewTenderTab(item.id)"
-          (keydown.space)="openTenderInNewTenderTab(item.id)"
+          (keydown.space)="$event.preventDefault(); openTenderInNewTenderTab(item.id)"
           tabindex="0"
           role="button"
           style="cursor: pointer;"
           title="Click to open in New Tender tab">
           <td>
             <strong style="color: var(--text);">{{ item.tenderName }}</strong>
-            <span style="font-size: 11px; color: var(--muted); margin-left: 6px;">(#{{ item.tenderId }})</span>
+            <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">
+              Tender ID: {{ item.tenderId?.trim() || 'Not entered' }} | Package / Notice No.: {{ item.packageOrNotice?.trim() || item.packageNo?.trim() || item.noticeNo?.trim() || 'Not entered' }}
+            </div>
           </td>
           <td>{{ item.lastSubmissionDatetime ? (item.lastSubmissionDatetime | date:'dd MMM yyyy, hh:mm a') : 'Not Set' }}</td>
           <td>

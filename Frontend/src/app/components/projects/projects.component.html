@@ -644,10 +644,11 @@
           </div>
           <div class="detail-item"><strong>Target Completion Date:</strong> {{selectedProject.completionDateActual ?
             (selectedProject.completionDateActual | date:'dd MMM yyyy') : 'N/A'}}</div>
-          <div class="detail-item"><strong>Defects Liability Period (DLP):</strong>
-            {{selectedProject.defectsLiabilityPeriod || 'N/A'}}</div>
-          <div class="detail-item"><strong>DLP Ended On:</strong> {{selectedProject.dlpEndedOn ?
-            (selectedProject.dlpEndedOn | date:'dd MMM yyyy') : 'N/A'}}</div>
+          <div class="detail-item"><strong>Defects Liability Period (DLP) – Months:</strong>
+            {{ selectedProject.liabilityPeriodMonths ? (selectedProject.liabilityPeriodMonths + ' months') : (selectedProject.defectsLiabilityPeriod || 'N/A') }}</div>
+          <div class="detail-item"><strong>Liability End Date (Auto):</strong> {{ getLiabilityInfo(selectedProject).displayEndDate }}
+            <span *ngIf="getLiabilityInfo(selectedProject).statusClass !== 'none'" style="margin-left: 6px; font-size: 11.5px; color: var(--muted);">({{ getLiabilityInfo(selectedProject).remainingText }})</span>
+          </div>
           <div class="detail-item"><strong>SD RAB Return Status:</strong> <span
               class="badge badge-amber">{{selectedProject.sdRmRabReturnStatus || 'N/A'}}</span></div>
           <div class="detail-item"><strong>Remarks:</strong> {{selectedProject.remarks || 'N/A'}}</div>
@@ -1516,10 +1517,24 @@
         </div>
       </div>
 
-      <!-- Defects Liability Period Field -->
-      <div class="form-group" style="margin-top: 15px;">
-        <label for="projDefectsLiabilityPeriod">Defects Liability Period (DLP)</label>
-        <input id="projDefectsLiabilityPeriod" type="text" [(ngModel)]="projectData.defectsLiabilityPeriod" placeholder="4 years from certified date of completion">
+      <!-- Single Defects Liability Period (DLP) – Months Field -->
+      <div class="grid grid-3" style="margin-top: 15px;">
+        <div class="form-group">
+          <label for="projDlpMonths">Defects Liability Period (DLP) – Months</label>
+          <input id="projDlpMonths" type="number" step="1" min="0" [(ngModel)]="projectData.liabilityPeriodMonths" placeholder="E.g. 12, 18, 24 or 36">
+        </div>
+        <div class="form-group">
+          <label>Liability End Date (Auto)</label>
+          <div style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); font-weight: 700; color: var(--text);">
+            {{ getLiabilityInfo(projectData).displayEndDate }}
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Liability Time Remaining</label>
+          <div style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: rgba(37,99,235,0.08); font-weight: 700; color: var(--accent);">
+            {{ getLiabilityInfo(projectData).remainingText }}
+          </div>
+        </div>
       </div>
 
       <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
@@ -1906,25 +1921,6 @@
         <div class="form-group">
           <label for="projCompletionDateActual">Date of Work Completion</label>
           <input id="projCompletionDateActual" type="date" [(ngModel)]="projectData.completionDateActual">
-        </div>
-      </div>
-
-      <div class="grid grid-3" style="margin-top: 15px;">
-        <div class="form-group">
-          <label for="projLiabilityYears">Liability Period (Years)</label>
-          <input id="projLiabilityYears" type="number" step="0.5" min="0" [(ngModel)]="projectData.liabilityPeriodYears" placeholder="E.g. 3 or 4">
-        </div>
-        <div class="form-group">
-          <label>Liability End Date (Auto)</label>
-          <div style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); font-weight: 700; color: var(--text);">
-            {{ getLiabilityInfo(projectData).displayEndDate }}
-          </div>
-        </div>
-        <div class="form-group">
-          <label>Liability Time Remaining</label>
-          <div style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: rgba(37,99,235,0.08); font-weight: 700; color: #1d4ed8;">
-            {{ getLiabilityInfo(projectData).remainingText }}
-          </div>
         </div>
       </div>
 

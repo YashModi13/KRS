@@ -119,6 +119,9 @@ public class Project {
     @Column(name = "liability_period_years", precision = 6, scale = 2)
     private BigDecimal liabilityPeriodYears;
 
+    @Column(name = "liability_period_months")
+    private Integer liabilityPeriodMonths;
+
     @Column(name = "withheld_status", length = 30)
     private String withheldStatus;
 
@@ -303,6 +306,39 @@ public class Project {
         }
         if (rmLastReleaseCondition == null || rmLastReleaseCondition.isBlank()) {
             rmLastReleaseCondition = "After Liability Period";
+        }
+    }
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public Integer getEffectiveDlpMonths() {
+        if (liabilityPeriodMonths != null && liabilityPeriodMonths > 0) {
+            return liabilityPeriodMonths;
+        }
+        if (liabilityPeriodYears != null && liabilityPeriodYears.compareTo(BigDecimal.ZERO) > 0) {
+            return liabilityPeriodYears.multiply(BigDecimal.valueOf(12))
+                    .setScale(0, java.math.RoundingMode.HALF_UP)
+                    .intValue();
+        }
+        return parseDlpMonthsText(defectsLiabilityPeriod);
+    }
+
+    public static Integer parseDlpMonthsText(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim().toLowerCase(java.util.Locale.ENGLISH);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)?)").matcher(trimmed);
+        if (!m.find()) {
+            return null;
+        }
+        try {
+            BigDecimal val = new BigDecimal(m.group(1));
+            if (trimmed.contains("year") || trimmed.contains("yr")) {
+                return val.multiply(BigDecimal.valueOf(12)).setScale(0, java.math.RoundingMode.HALF_UP).intValue();
+            }
+            return val.setScale(0, java.math.RoundingMode.HALF_UP).intValue();
+        } catch (NumberFormatException ex) {
+            return null;
         }
     }
 

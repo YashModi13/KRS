@@ -4,6 +4,7 @@ import com.krs.backend.models.Project;
 import com.krs.backend.models.ProjectLocation;
 import com.krs.backend.models.ProjectTimeLimit;
 import com.krs.backend.repositories.ProjectRepository;
+import com.krs.backend.services.DepositService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -999,6 +1000,7 @@ public class ProjectController {
         }
         syncProjectDatesFromLocations(project);
         linkNewProjectLocations(project);
+        syncDlpFields(project, true);
         recalculateProjectStatus(project);
         if (project.getTimeLimitItems() != null) {
             int order = 1;
@@ -1015,6 +1017,30 @@ public class ProjectController {
         depositService.syncFromProject(savedProject);
         initializeProjectAssociations(savedProject);
         return ResponseEntity.ok(savedProject);
+    }
+
+    private void syncDlpFields(Project project, boolean allowLegacyFallback) {
+        Integer months = project.getLiabilityPeriodMonths();
+        if (months != null && months > 0) {
+            project.setLiabilityPeriodYears(null);
+            project.setDefectsLiabilityPeriod(months + " months");
+            project.setDlpEndedOn(DepositService.calculateLiabilityEndDateMonths(project.getCompletionDateActual(), months));
+            return;
+        }
+        if (allowLegacyFallback) {
+            Integer effective = project.getEffectiveDlpMonths();
+            if (effective != null && effective > 0) {
+                project.setLiabilityPeriodMonths(effective);
+                project.setLiabilityPeriodYears(null);
+                project.setDefectsLiabilityPeriod(effective + " months");
+                project.setDlpEndedOn(DepositService.calculateLiabilityEndDateMonths(project.getCompletionDateActual(), effective));
+                return;
+            }
+        }
+        project.setLiabilityPeriodMonths(null);
+        project.setLiabilityPeriodYears(null);
+        project.setDefectsLiabilityPeriod(null);
+        project.setDlpEndedOn(null);
     }
 
     private void initializeProjectAssociations(Project project) {
@@ -1085,7 +1111,7 @@ public class ProjectController {
             project.setEmdStatus(projectDetails.getEmdStatus());
             project.setEmdValidityDate(projectDetails.getEmdValidityDate());
             project.setEmdReleaseDate(projectDetails.getEmdReleaseDate());
-            project.setLiabilityPeriodYears(projectDetails.getLiabilityPeriodYears());
+            project.setLiabilityPeriodMonths(projectDetails.getLiabilityPeriodMonths());
             project.setWithheldStatus(projectDetails.getWithheldStatus());
             project.setWithheldReleaseDate(projectDetails.getWithheldReleaseDate());
             project.setEstimatedTenderCost(projectDetails.getEstimatedTenderCost());
@@ -1104,8 +1130,7 @@ public class ProjectController {
             project.setWorkCompletedAmount(projectDetails.getWorkCompletedAmount());
             project.setPendingWorkAmount(projectDetails.getPendingWorkAmount());
             project.setCompletionDateActual(projectDetails.getCompletionDateActual());
-            project.setDefectsLiabilityPeriod(projectDetails.getDefectsLiabilityPeriod());
-            project.setDlpEndedOn(projectDetails.getDlpEndedOn());
+            syncDlpFields(project, false);
             project.setEmdReturnStatus(projectDetails.getEmdReturnStatus());
             project.setSdReturnStatus(projectDetails.getSdReturnStatus());
             project.setSdRmRabReturnStatus(projectDetails.getSdRmRabReturnStatus());

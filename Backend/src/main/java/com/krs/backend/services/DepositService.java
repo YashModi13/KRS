@@ -452,6 +452,8 @@ public class DepositService {
         row.put("releaseDate", dep.getReleaseDate());
         row.put("remarks", dep.getRemarks());
         row.put("completionDateActual", p.getCompletionDateActual());
+        Integer dlpMonths = p.getEffectiveDlpMonths();
+        row.put("liabilityPeriodMonths", dlpMonths);
         row.put("liabilityPeriodYears", p.getLiabilityPeriodYears());
         row.put("liabilityEndDate", dueDate);
         row.put("timeRemainingText", timeRemainingText);
@@ -471,10 +473,10 @@ public class DepositService {
             if (cond.toUpperCase().contains(CONDITION_AGAINST_FDR) && p.getRmLastDueDate() != null) {
                 return p.getRmLastDueDate();
             }
-            return calculateLiabilityEndDate(p.getCompletionDateActual(), p.getLiabilityPeriodYears());
+            return calculateLiabilityEndDateMonths(p.getCompletionDateActual(), p.getEffectiveDlpMonths());
         }
         if (TYPE_SD.equals(depositType)) {
-            return calculateLiabilityEndDate(p.getCompletionDateActual(), p.getLiabilityPeriodYears());
+            return calculateLiabilityEndDateMonths(p.getCompletionDateActual(), p.getEffectiveDlpMonths());
         }
         return null;
     }
@@ -497,6 +499,13 @@ public class DepositService {
             return p.getRmLastReleaseCondition();
         }
         return null;
+    }
+
+    public static LocalDate calculateLiabilityEndDateMonths(LocalDate completionDate, Integer months) {
+        if (completionDate == null || months == null || months <= 0) {
+            return null;
+        }
+        return completionDate.plusMonths(months);
     }
 
     public static LocalDate calculateLiabilityEndDate(LocalDate completionDate, BigDecimal yearsDecimal) {

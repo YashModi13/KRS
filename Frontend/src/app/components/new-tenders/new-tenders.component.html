@@ -55,18 +55,31 @@
   </div>
   <div style="padding: 10px 16px; display: flex; flex-direction: column; gap: 8px;">
     <div *ngFor="let rem of reminders"
-      style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg);">
+      role="button"
+      tabindex="0"
+      (click)="openEditByReminder(rem)"
+      (keydown.enter)="openEditByReminder(rem)"
+      (keydown.space)="$event.preventDefault(); openEditByReminder(rem)"
+      title="Click to open this tender"
+      style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); cursor: pointer;">
       <div>
-        <strong style="color: var(--text);">{{ rem.tenderName }}</strong>
-        <span class="nt-sub" style="margin-left: 6px;">(#{{ rem.tenderId }})</span>
-        <div class="nt-sub">Last Date: {{ rem.lastSubmissionDatetime | date:'dd MMM yyyy, hh:mm a' }}</div>
+        <div style="color: var(--text); font-size: 13px; font-weight: 700;">
+          Tender ID: {{ rem.tenderId?.trim() || 'Not entered' }}
+          <span style="color: var(--muted); margin: 0 6px; font-weight: 400;">|</span>
+          Package / Notice No.: {{ rem.packageOrNotice?.trim() || rem.packageNo?.trim() || rem.noticeNo?.trim() || 'Not entered' }}
+        </div>
+        <div class="nt-sub" style="margin-top: 2px;">
+          {{ rem.tenderName }}
+          <span *ngIf="rem.lastSubmissionDatetime"> – Last Date: {{ rem.lastSubmissionDatetime | date:'dd-MM-yyyy, hh:mm a' }}</span>
+          <span *ngIf="!rem.lastSubmissionDatetime"> – Last Date: Not entered</span>
+        </div>
       </div>
       <div style="display: flex; align-items: center; gap: 8px;">
         <span class="badge" [ngClass]="rem.overdue ? 'badge-danger' : (rem.level === 'DUE_1D' ? 'badge-danger' : 'badge-warning')">
           {{ rem.timeLeftText }}
         </span>
-        <button *ngIf="canEdit" type="button" class="btn btn-secondary" style="padding: 4px 10px; font-size: 12px;" (click)="openEditByReminder(rem)">
-          Update
+        <button *ngIf="canEdit" type="button" class="btn btn-secondary" style="padding: 4px 10px; font-size: 12px;" (click)="$event.stopPropagation(); openEditByReminder(rem)">
+          Open
         </button>
       </div>
     </div>

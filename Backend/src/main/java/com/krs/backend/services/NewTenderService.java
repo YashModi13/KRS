@@ -302,6 +302,9 @@ public class NewTenderService {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", t.getId());
             item.put("tenderId", t.getTenderId());
+            item.put("packageNo", t.getPackageNo());
+            item.put("noticeNo", t.getNoticeNo());
+            item.put("packageOrNotice", resolvePackageOrNotice(t));
             item.put("tenderName", resolveTenderDisplayName(t));
             item.put("departmentName", t.getDepartmentName());
             item.put("submissionStatus", t.getSubmissionStatus() != null ? t.getSubmissionStatus() : SUBMISSION_NOT_SUBMITTED);
@@ -325,6 +328,9 @@ public class NewTenderService {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("id", t.getId());
         item.put("tenderId", t.getTenderId());
+        item.put("packageNo", t.getPackageNo());
+        item.put("noticeNo", t.getNoticeNo());
+        item.put("packageOrNotice", resolvePackageOrNotice(t));
         item.put("tenderName", resolveTenderDisplayName(t));
         item.put("departmentName", t.getDepartmentName());
         item.put("submissionStatus", t.getSubmissionStatus() != null ? t.getSubmissionStatus() : SUBMISSION_NOT_SUBMITTED);
@@ -337,6 +343,16 @@ public class NewTenderService {
         item.put("level", "NO_DATE");
         item.put("timeLeftText", "Last date not set");
         return item;
+    }
+
+    private String resolvePackageOrNotice(NewTender t) {
+        if (t.getPackageNo() != null && !t.getPackageNo().isBlank()) {
+            return t.getPackageNo().trim();
+        }
+        if (t.getNoticeNo() != null && !t.getNoticeNo().isBlank()) {
+            return t.getNoticeNo().trim();
+        }
+        return null;
     }
 
     private String resolveReminderLevel(boolean isOverdue, boolean isLastDayToday, boolean isDueIn7Days, long totalMinutes) {

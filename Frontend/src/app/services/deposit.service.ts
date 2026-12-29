@@ -16,6 +16,7 @@ export interface DepositRow {
   remarks?: string | null;
   completionDateActual?: string | null;
   liabilityPeriodYears?: number | null;
+  liabilityPeriodMonths?: number | null;
   liabilityEndDate?: string | null;
   timeRemainingText?: string;
   daysRemaining?: number;

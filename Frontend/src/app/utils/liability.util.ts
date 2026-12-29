@@ -8,10 +8,10 @@ export interface LiabilityInfo {
 
 export function calculateLiabilityInfo(
   completionDateStr?: string | null,
-  yearsRaw?: number | string | null
+  monthsRaw?: number | string | null
 ): LiabilityInfo {
-  const years = Number(yearsRaw);
-  if (!completionDateStr || !yearsRaw || Number.isNaN(years) || years <= 0) {
+  const months = Math.round(Number(monthsRaw));
+  if (!completionDateStr || monthsRaw === null || monthsRaw === undefined || monthsRaw === '' || Number.isNaN(months) || months <= 0) {
     return {
       endDate: null,
       displayEndDate: 'Not Set',
@@ -32,9 +32,14 @@ export function calculateLiabilityInfo(
     };
   }
 
-  const wholeYears = Math.trunc(years);
-  const extraMonths = Math.round((years - wholeYears) * 12);
-  const endDateObj = new Date(parts[0] + wholeYears, parts[1] - 1 + extraMonths, parts[2]);
+  // Exact calendar month addition matching Java LocalDate.plusMonths (clamps day on shorter months)
+  const totalMonthIndex = (parts[1] - 1) + months;
+  const targetYear = parts[0] + Math.floor(totalMonthIndex / 12);
+  const targetMonth = ((totalMonthIndex % 12) + 12) % 12;
+  const lastDayOfTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+  const targetDay = Math.min(parts[2], lastDayOfTargetMonth);
+
+  const endDateObj = new Date(targetYear, targetMonth, targetDay);
   const endIso = `${endDateObj.getFullYear()}-${String(endDateObj.getMonth() + 1).padStart(2, '0')}-${String(endDateObj.getDate()).padStart(2, '0')}`;
   const displayEndDate = endDateObj.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
@@ -53,7 +58,6 @@ export function calculateLiabilityInfo(
     };
   }
 
-  // Exact calendar years, months, days diff
   let y = endDateObj.getFullYear() - today.getFullYear();
   let m = endDateObj.getMonth() - today.getMonth();
   let d = endDateObj.getDate() - today.getDate();

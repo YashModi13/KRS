@@ -428,7 +428,8 @@ public class ProjectExcelService {
                 .pendingWorkAmount(d.getPendingWorkAmount())
                 .completionDateActual(d.getCompletionDateActual())
                 .defectsLiabilityPeriod(d.getDefectsLiabilityPeriod())
-                .dlpEndedOn(d.getDlpEndedOn())
+                .liabilityPeriodMonths(Project.parseDlpMonthsText(d.getDefectsLiabilityPeriod()))
+                .dlpEndedOn(resolveImportedDlpEndDate(d.getCompletionDateActual(), d.getDefectsLiabilityPeriod(), d.getDlpEndedOn()))
                 .emdReturnStatus(d.getEmdReturnStatus())
                 .sdReturnStatus(d.getSdReturnStatus())
                 .sdRmRabReturnStatus(d.getSdRmRabReturnStatus())
@@ -597,8 +598,10 @@ public class ProjectExcelService {
         setCellDouble(row, 24, p.getWorkCompletedAmount());
         setCellDouble(row, 25, p.getPendingWorkAmount());
         setCellString(row, 26, formatDate(p.getCompletionDateActual()));
-        setCellString(row, 27, p.getDefectsLiabilityPeriod());
-        setCellString(row, 28, formatDate(p.getDlpEndedOn()));
+        Integer dlpMonths = p.getEffectiveDlpMonths();
+        LocalDate dlpEnd = DepositService.calculateLiabilityEndDateMonths(p.getCompletionDateActual(), dlpMonths);
+        setCellString(row, 27, dlpMonths != null ? String.valueOf(dlpMonths) : "");
+        setCellString(row, 28, formatDate(dlpEnd != null ? dlpEnd : p.getDlpEndedOn()));
         setCellString(row, 29, p.getEmdReturnStatus());
         setCellString(row, 30, p.getSdReturnStatus());
         setCellString(row, 31, p.getSdRmRabReturnStatus());
@@ -633,12 +636,20 @@ public class ProjectExcelService {
         setCellDouble(row, 24, p.getWorkCompletedAmount());
         setCellDouble(row, 25, p.getPendingWorkAmount());
         setCellString(row, 26, formatDate(p.getCompletionDateActual()));
-        setCellString(row, 27, p.getDefectsLiabilityPeriod());
-        setCellString(row, 28, formatDate(p.getDlpEndedOn()));
+        Integer uploadDlpMonths = Project.parseDlpMonthsText(p.getDefectsLiabilityPeriod());
+        LocalDate uploadDlpEnd = resolveImportedDlpEndDate(p.getCompletionDateActual(), p.getDefectsLiabilityPeriod(), p.getDlpEndedOn());
+        setCellString(row, 27, uploadDlpMonths != null ? String.valueOf(uploadDlpMonths) : (p.getDefectsLiabilityPeriod() != null ? p.getDefectsLiabilityPeriod() : ""));
+        setCellString(row, 28, formatDate(uploadDlpEnd));
         setCellString(row, 29, p.getEmdReturnStatus());
         setCellString(row, 30, p.getSdReturnStatus());
         setCellString(row, 31, p.getSdRmRabReturnStatus());
         setCellString(row, 32, p.getStatus());
+    }
+
+    private LocalDate resolveImportedDlpEndDate(LocalDate completionDate, String dlpRaw, LocalDate existingEnd) {
+        Integer months = Project.parseDlpMonthsText(dlpRaw);
+        LocalDate computed = DepositService.calculateLiabilityEndDateMonths(completionDate, months);
+        return computed != null ? computed : existingEnd;
     }
 
     private String resolveNoticeOrPackage(String noticeNo, String packageNo) {

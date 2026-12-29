@@ -165,6 +165,7 @@ export interface Project {
   emdValidityDate?: string;
   emdReleaseDate?: string;
   liabilityPeriodYears?: number;
+  liabilityPeriodMonths?: number | null;
   withheldStatus?: string;
   withheldReleaseDate?: string;
   archivedToNewTender?: boolean;
