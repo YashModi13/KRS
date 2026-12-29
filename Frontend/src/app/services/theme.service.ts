@@ -48,8 +48,9 @@ export class ThemeService {
     const user = username || this.currentUsername;
     this.applyUserTheme(nextTheme, user || undefined);
 
-    // Sync theme update to DB backend
-    if (localStorage.getItem('auth-token')) {
+    // Sync theme update to DB backend (supports both Remember Me localStorage and sessionStorage tokens)
+    const tokenKey = Constants.AUTH.TOKEN_KEY;
+    if (sessionStorage.getItem(tokenKey) || localStorage.getItem(tokenKey)) {
       this.krsService.put(RestUrl.USER_THEME, { theme: nextTheme }, null).subscribe({
         error: err => console.warn('Could not sync user theme to database:', err)
       });

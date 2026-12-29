@@ -164,7 +164,11 @@ public class EmailService {
             config.setResendCooldownSeconds(Math.min(Math.max(15, incoming.getResendCooldownSeconds()), 600));
         }
         if (hasText(incoming.getLogoUrl())) {
-            config.setLogoUrl(incoming.getLogoUrl().trim());
+            String candidateLogo = incoming.getLogoUrl().trim();
+            if (!candidateLogo.startsWith("https://") && !candidateLogo.startsWith("http://")) {
+                throw new IllegalArgumentException("Fallback logo URL must start with https:// or http://.");
+            }
+            config.setLogoUrl(candidateLogo);
         }
         return emailConfigRepository.save(config);
     }

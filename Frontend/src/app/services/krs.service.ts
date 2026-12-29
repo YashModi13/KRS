@@ -84,7 +84,10 @@ export class KrsService {
       if (url.includes(RestUrl.AUTH.LOGIN)
         || url.includes(RestUrl.AUTH.VERIFY_OTP)
         || url.includes(RestUrl.AUTH.RESEND_OTP)
-        || url.includes('/auth/forgot-password/')) {
+        || url.includes(RestUrl.AUTH.FORGOT_PASSWORD_REQUEST)
+        || url.includes(RestUrl.AUTH.FORGOT_PASSWORD_VERIFY_OTP)
+        || url.includes(RestUrl.AUTH.FORGOT_PASSWORD_RESEND_OTP)
+        || url.includes(RestUrl.AUTH.FORGOT_PASSWORD_RESET)) {
         return err?.error?.message || Constants.MESSAGES.HTTP_ERRORS.DEFAULT_ERROR;
       }
       localStorage.removeItem(Constants.AUTH.TOKEN_KEY);

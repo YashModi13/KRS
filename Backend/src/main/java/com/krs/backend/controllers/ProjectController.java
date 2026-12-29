@@ -58,7 +58,6 @@ public class ProjectController {
     private static final String PARAM_NOTICE_NO = "noticeNo";
     private static final String PARAM_DEPARTMENT_NAME = "departmentName";
     private static final String PARAM_NAME_OF_WORK = "nameOfWork";
-    private static final String PARAM_VILLAGE_NAME = "villageName";
     private static final String PARAM_RELATED_TO = "relatedTo";
     private static final String PARAM_REF_PERSON = "refPerson";
     private static final String PARAM_WORK_AWARDED_STATUS = "workAwardedStatus";
