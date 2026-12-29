@@ -75,12 +75,18 @@ export const Constants = {
     SOUND_STORAGE_KEY_PREFIX: 'krs_notif_sound_',
     DEFAULT_SOUND_PRESET: 'CLASSIC_CHIME',
     SOUND_PRESETS: [
-      { value: 'CLASSIC_CHIME', label: 'Classic Chime', desc: 'Balanced two-tone gentle alert' },
-      { value: 'SOFT_PING', label: 'Soft Ping', desc: 'Clean crystal-like single ping' },
-      { value: 'BELL_RING', label: 'Office Bell', desc: 'Crisp double desk bell' },
-      { value: 'DIGITAL_POP', label: 'Digital Pop', desc: 'Modern quick rising tone' },
-      { value: 'WARM_MARIMBA', label: 'Warm Marimba', desc: 'Friendly three-note melody' },
-      { value: 'GENTLE_DROP', label: 'Water Drop', desc: 'Subtle soft descending drop' }
+      { value: 'CLASSIC_CHIME', icon: '🔔', label: 'Classic Chime', desc: 'Balanced two-tone gentle alert' },
+      { value: 'SOFT_PING', icon: '✨', label: 'Soft Ping', desc: 'Clean crystal-like single ping' },
+      { value: 'BELL_RING', icon: '🛎️', label: 'Office Bell', desc: 'Crisp double desk bell' },
+      { value: 'DIGITAL_POP', icon: '⚡', label: 'Digital Pop', desc: 'Modern quick rising tone' },
+      { value: 'WARM_MARIMBA', icon: '🎶', label: 'Warm Marimba', desc: 'Friendly three-note melody' },
+      { value: 'GENTLE_DROP', icon: '💧', label: 'Water Drop', desc: 'Subtle soft descending drop' },
+      { value: 'GLASS_CHIME', icon: '💎', label: 'Glass Chime', desc: 'Airy high harmonic sparkle' },
+      { value: 'BRIGHT_DING', icon: '🔆', label: 'Bright Ding', desc: 'Clear reception bell ding' },
+      { value: 'SONAR_PULSE', icon: '📡', label: 'Sonar Pulse', desc: 'Smooth deep modern ping' },
+      { value: 'HAPPY_CHORD', icon: '🎵', label: 'Happy Chord', desc: 'Warm uplifting major chord' },
+      { value: 'SOFT_KNOCK', icon: '🪵', label: 'Soft Knock', desc: 'Subtle minimal wood tap' },
+      { value: 'EXECUTIVE_ALERT', icon: '📢', label: 'Executive Alert', desc: 'Polished triple ascending tone' }
     ]
   },
   SETTINGS: {

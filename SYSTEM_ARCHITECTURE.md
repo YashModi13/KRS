@@ -328,6 +328,9 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
 ## 8. Recent Updates Log
 
 - **2026-12-29:**
+  - Expanded **Notification Sounds (6 → 12)** & Redesigned **`/settings` System Settings Page** (`AppSettingsService.java`, `constant.ts`, `notification-sound.service.ts`, `settings.component.{ts,html,css}`):
+    - Added 6 new synthesized Web Audio API chimes (`GLASS_CHIME`, `BRIGHT_DING`, `SONAR_PULSE`, `HAPPY_CHORD`, `SOFT_KNOCK`, `EXECUTIVE_ALERT`) alongside all 6 existing keys (`CLASSIC_CHIME`, `SOFT_PING`, `BELL_RING`, `DIGITAL_POP`, `WARM_MARIMBA`, `GENTLE_DROP`), with instant auto-preview on card click (no separate Test button).
+    - Redesigned `/settings` with quick-section filter/jump pills (`All Sections`, `Branding & Login`, `Notification Sound (12)`, `RA Bill Rates`), section icon headers, live active-sound chip, logo status badge, symmetrical **`4 × 3`** Notification Sound grid (zero orphan cards, emoji icons, `Selected` pill), compact **RA Bill Rates KPI strip** (`Total GST`, `Total GST TDS`, `Standard Deductions`), symmetrical **`4 × 2`** RA Bill Rates grid with live summary tile, neutralized `.card:hover` shift, full light/dark WCAG contrast (`/* NOSONAR */`), and full accessibility attributes.
   - Post-scan fixes across `v50`–`v52`:
     - `TeamNotificationPreferenceService.buildDynamicPageCatalog()` now prioritizes root module rules (`pathContains` blank) and shortest `apiPrefix`, so modal rows show clean names (`Project`, `Tender`, `Database Backup`, `Email & 2FA Settings`) instead of sub-resource labels (`Site Location`, `Backup Schedule`).
     - `UserController.notifyRoleAndHierarchyChanges()` now tracks `rawNewChainIds` separately from muted filtering and applies `teamPrefService.shouldNotify(...)` to `oldChainRecipients`, preventing muted managers from still receiving team-move alerts.

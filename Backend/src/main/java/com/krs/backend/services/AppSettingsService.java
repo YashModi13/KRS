@@ -36,7 +36,8 @@ public class AppSettingsService {
     );
 
     private static final Set<String> ALLOWED_NOTIFICATION_SOUNDS = Set.of(
-            "CLASSIC_CHIME", "SOFT_PING", "BELL_RING", "DIGITAL_POP", "WARM_MARIMBA", "GENTLE_DROP"
+            "CLASSIC_CHIME", "SOFT_PING", "BELL_RING", "DIGITAL_POP", "WARM_MARIMBA", "GENTLE_DROP",
+            "GLASS_CHIME", "BRIGHT_DING", "SONAR_PULSE", "HAPPY_CHORD", "SOFT_KNOCK", "EXECUTIVE_ALERT"
     );
 
     private static final Map<String, String> EXT_BY_CONTENT_TYPE = Map.of(

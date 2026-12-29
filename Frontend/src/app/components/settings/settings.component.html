@@ -1,183 +1,307 @@
-<h1 class="page-title">⚙️ System Settings &amp; Preferences</h1>
-<p class="page-sub">Configure application branding, login page display, logo, fiscal year, and default department RA Bill rules</p>
-
-<div class="card settings-card">
-  <div class="card-hdr settings-card-hdr">
-    <span>General, Branding &amp; Login Page Preferences</span>
-    <span *ngIf="!canEdit" class="badge badge-info">👁 View Only</span>
-  </div>
-  <div class="card-body">
-    <div class="settings-logo-panel">
-      <div class="settings-logo-preview-wrap">
-        <img [src]="logoPreviewUrl" alt="Application Logo Preview" class="settings-logo-preview" (error)="onLogoError()">
-      </div>
-      <div class="settings-logo-meta">
-        <div class="settings-logo-title">Application &amp; Login Logo</div>
-        <div class="settings-logo-hint">
-          Shown in the top header bar, Login screen, and browser tab icon. Allowed: PNG, JPG, WEBP (max 2 MB).
-        </div>
-        <div class="settings-logo-actions" *ngIf="canEdit">
-          <input
-            id="appLogoUploadInput"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            (change)="onLogoFileSelected($event)"
-            style="display: none;"
-          >
-          <label for="appLogoUploadInput" class="btn btn-secondary settings-logo-btn" [class.disabled]="isUploadingLogo">
-            {{ isUploadingLogo ? 'Uploading...' : '📷 Upload New Logo' }}
-          </label>
-          <button
-            *ngIf="appSettings.hasCustomLogo"
-            type="button"
-            class="btn btn-secondary settings-logo-reset-btn"
-            (click)="resetLogo()"
-            [disabled]="isUploadingLogo"
-          >
-            ↺ Reset Default
-          </button>
-        </div>
-      </div>
+<div class="settings-page">
+  <div class="settings-page-header">
+    <div>
+      <h1 class="page-title">⚙️ System Settings &amp; Preferences</h1>
+      <p class="page-sub">Configure application branding, login page display, notification chimes, and default department RA Bill rules</p>
     </div>
-
-    <div class="grid grid-2">
-      <div class="form-group">
-        <label for="appNameInput">Application Name</label>
-        <input id="appNameInput" type="text" maxlength="120" [(ngModel)]="appSettings.appName" [disabled]="!canEdit" placeholder="e.g. KRS Construction">
-      </div>
-      <div class="form-group">
-        <label for="orgTitle">Organization / Department Title</label>
-        <input id="orgTitle" type="text" maxlength="180" [(ngModel)]="appSettings.organizationTitle" [disabled]="!canEdit" placeholder="e.g. Gujarat PWD">
-      </div>
-      <div class="form-group">
-        <label for="fiscalYear">Default Fiscal Year</label>
-        <select id="fiscalYear" [(ngModel)]="appSettings.defaultFiscalYear" [disabled]="!canEdit">
-          <option *ngFor="let fy of fiscalYearOptions" [value]="fy">{{ fy }}</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label for="loginTaglineInput">Login Page Tagline</label>
-        <input id="loginTaglineInput" type="text" maxlength="255" [(ngModel)]="appSettings.loginTagline" [disabled]="!canEdit" placeholder="Displayed on the Login screen brand panel">
-      </div>
-      <div class="form-group settings-full-row">
-        <label for="loginFooterInput">Login Page Footer Text</label>
-        <input id="loginFooterInput" type="text" maxlength="255" [(ngModel)]="appSettings.loginFooter" [disabled]="!canEdit" placeholder="e.g. © 2026 Gujarat PWD. All rights reserved.">
-      </div>
-    </div>
-
-    <div class="settings-footer-row">
-      <button
-        *ngIf="canEdit"
-        type="button"
-        class="btn btn-primary"
-        (click)="saveAppSettings()"
-        [disabled]="isSavingAppSettings || isLoadingAppSettings"
-      >
-        {{ isSavingAppSettings ? 'Saving...' : 'Save Settings' }}
-      </button>
-      <span class="settings-updated-meta" *ngIf="appSettings.updatedBy">
-        Last updated by <strong>{{ appSettings.updatedBy }}</strong>
-        <ng-container *ngIf="appSettings.updatedAt"> · {{ appSettings.updatedAt | localDateTime:'dd MMM yyyy, hh:mm a' }}</ng-container>
+    <div class="settings-header-meta">
+      <span *ngIf="!canEdit" class="badge badge-info">👁 View Only</span>
+      <span class="settings-live-chip" title="Currently selected WebSocket notification sound">
+        <span class="settings-live-dot" aria-hidden="true"></span>
+        <span>Sound: <strong>{{ activeSoundLabel }}</strong></span>
       </span>
     </div>
   </div>
-</div>
 
-<!-- Live Notification Sound Selector Card -->
-<div class="card settings-card">
-  <div class="card-hdr settings-card-hdr">
-    <span>🔔 Application Notification Sound</span>
-    <span *ngIf="!canEdit" class="badge badge-info">👁 View Only</span>
+  <!-- Quick-Section Filter / Jump Pills -->
+  <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+    <button
+      type="button"
+      role="tab"
+      class="settings-tab"
+      [class.active]="activeSection === 'all'"
+      [attr.aria-selected]="activeSection === 'all'"
+      (click)="activeSection = 'all'"
+    >
+      <span class="settings-tab-icon" aria-hidden="true">✨</span>
+      <span>All Sections</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="settings-tab"
+      [class.active]="activeSection === 'branding'"
+      [attr.aria-selected]="activeSection === 'branding'"
+      (click)="activeSection = 'branding'"
+    >
+      <span class="settings-tab-icon" aria-hidden="true">🎨</span>
+      <span>Branding &amp; Login</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="settings-tab"
+      [class.active]="activeSection === 'sound'"
+      [attr.aria-selected]="activeSection === 'sound'"
+      (click)="activeSection = 'sound'"
+    >
+      <span class="settings-tab-icon" aria-hidden="true">🔔</span>
+      <span>Notification Sound</span>
+      <span class="settings-tab-count">{{ soundPresets.length }}</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="settings-tab"
+      [class.active]="activeSection === 'rates'"
+      [attr.aria-selected]="activeSection === 'rates'"
+      (click)="activeSection = 'rates'"
+    >
+      <span class="settings-tab-icon" aria-hidden="true">💰</span>
+      <span>RA Bill Rates</span>
+    </button>
   </div>
-  <div class="card-body">
-    <p class="settings-desc">
-      Choose the live WebSocket notification chime played across the application. Clicking any sound automatically previews it — then click <strong>Save Sound</strong> to apply it dynamically for all active users.
-    </p>
-    <div class="settings-sound-grid">
-      <div
-        *ngFor="let preset of soundPresets"
-        class="settings-sound-card"
-        [class.selected]="appSettings.notificationSound === preset.value"
-        [class.readonly]="!canEdit"
-        role="button"
-        tabindex="0"
-        (click)="selectSoundPreset(preset.value)"
-        (keydown.enter)="selectSoundPreset(preset.value)"
-        (keydown.space)="$event.preventDefault(); selectSoundPreset(preset.value)"
-      >
-        <div class="settings-sound-info">
-          <div class="settings-sound-name">
-            <span class="settings-sound-radio" [class.checked]="appSettings.notificationSound === preset.value"></span>
-            <span>{{ preset.label }}</span>
-          </div>
-          <div class="settings-sound-desc">{{ preset.desc }}</div>
+
+  <!-- 1. General, Branding & Login Page Preferences -->
+  <section class="card settings-card" *ngIf="activeSection === 'all' || activeSection === 'branding'">
+    <div class="card-hdr settings-card-hdr">
+      <div class="settings-card-title-group">
+        <span class="settings-card-icon settings-icon-branding" aria-hidden="true">🎨</span>
+        <div>
+          <div class="settings-card-title">General, Branding &amp; Login Page Preferences</div>
+          <div class="settings-card-subtitle">App identity, department title, fiscal year, and Login screen messaging</div>
         </div>
       </div>
+      <div class="settings-hdr-badges">
+        <span class="settings-subtle-pill">● Live across Header, Login &amp; Browser Tab</span>
+        <span *ngIf="!canEdit" class="badge badge-info">👁 View Only</span>
+      </div>
     </div>
-    <div class="settings-btn-row" *ngIf="canEdit">
-      <button
-        type="button"
-        class="btn btn-primary"
-        (click)="saveAppSettings()"
-        [disabled]="isSavingAppSettings || isLoadingAppSettings"
-      >
-        {{ isSavingAppSettings ? 'Saving...' : 'Save Sound' }}
-      </button>
-    </div>
-  </div>
-</div>
+    <div class="card-body">
+      <div class="settings-logo-panel">
+        <div class="settings-logo-preview-wrap">
+          <img [src]="logoPreviewUrl" alt="Application Logo Preview" class="settings-logo-preview" (error)="onLogoError()">
+        </div>
+        <div class="settings-logo-meta">
+          <div class="settings-logo-title-row">
+            <span class="settings-logo-title">Application &amp; Login Logo</span>
+            <span class="settings-logo-badge" [class.custom]="appSettings.hasCustomLogo">
+              {{ appSettings.hasCustomLogo ? 'Custom Logo' : 'Default Logo' }}
+            </span>
+          </div>
+          <div class="settings-logo-hint">
+            Shown in the top header bar, Login screen, and browser tab icon. Allowed: PNG, JPG, WEBP (max 2 MB).
+          </div>
+          <div class="settings-logo-actions" *ngIf="canEdit">
+            <input
+              id="appLogoUploadInput"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              (change)="onLogoFileSelected($event)"
+              style="display: none;"
+            >
+            <label for="appLogoUploadInput" class="btn btn-secondary settings-logo-btn" [class.disabled]="isUploadingLogo">
+              {{ isUploadingLogo ? 'Uploading...' : '📷 Upload New Logo' }}
+            </label>
+            <button
+              *ngIf="appSettings.hasCustomLogo"
+              type="button"
+              class="btn btn-secondary settings-logo-reset-btn"
+              (click)="resetLogo()"
+              [disabled]="isUploadingLogo"
+            >
+              ↺ Reset Default
+            </button>
+          </div>
+        </div>
+      </div>
 
-<div class="card">
-  <div class="card-hdr settings-card-hdr">
-    <span>Default RA Bill Deduction &amp; GST Rates (%)</span>
-    <div class="settings-hdr-badges">
-      <span *ngIf="!canEdit" class="badge badge-info">👁 View Only</span>
-      <span class="badge badge-info">Total GST: {{ totalGstRate }}%</span>
-    </div>
-  </div>
-  <div class="card-body">
-    <p class="settings-desc">
-      These default percentages auto-populate every new Pre-Audit RA Bill checklist. You can still override them on any individual bill.
-    </p>
+      <div class="settings-branding-grid">
+        <div class="form-group">
+          <label for="appNameInput">Application Name</label>
+          <input id="appNameInput" type="text" maxlength="120" [(ngModel)]="appSettings.appName" [disabled]="!canEdit" placeholder="e.g. KRS Construction">
+        </div>
+        <div class="form-group">
+          <label for="orgTitle">Organization / Department Title</label>
+          <input id="orgTitle" type="text" maxlength="180" [(ngModel)]="appSettings.organizationTitle" [disabled]="!canEdit" placeholder="e.g. Gujarat PWD">
+        </div>
+        <div class="form-group">
+          <label for="fiscalYear">Default Fiscal Year</label>
+          <select id="fiscalYear" [(ngModel)]="appSettings.defaultFiscalYear" [disabled]="!canEdit">
+            <option *ngFor="let fy of fiscalYearOptions" [value]="fy">{{ fy }}</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="loginTaglineInput">Login Page Tagline</label>
+          <input id="loginTaglineInput" type="text" maxlength="255" [(ngModel)]="appSettings.loginTagline" [disabled]="!canEdit" placeholder="Displayed on the Login screen brand panel">
+        </div>
+        <div class="form-group settings-full-row">
+          <label for="loginFooterInput">Login Page Footer Text</label>
+          <input id="loginFooterInput" type="text" maxlength="255" [(ngModel)]="appSettings.loginFooter" [disabled]="!canEdit" placeholder="e.g. © 2026 Gujarat PWD. All rights reserved.">
+        </div>
+      </div>
 
-    <div class="grid grid-3">
-      <div class="form-group">
-        <label for="defCgst">CGST Rate (%)</label>
-        <input id="defCgst" type="number" step="0.1" min="0" [(ngModel)]="rates.cgstRate" [disabled]="!canEdit">
-      </div>
-      <div class="form-group">
-        <label for="defSgst">SGST Rate (%)</label>
-        <input id="defSgst" type="number" step="0.1" min="0" [(ngModel)]="rates.sgstRate" [disabled]="!canEdit">
-      </div>
-      <div class="form-group">
-        <label for="defRm">RM Rate (% of Gross)</label>
-        <input id="defRm" type="number" step="0.1" min="0" [(ngModel)]="rates.rmRate" [disabled]="!canEdit">
-      </div>
-      <div class="form-group">
-        <label for="defTds">TDS Rate (% of Net Bill)</label>
-        <input id="defTds" type="number" step="0.1" min="0" [(ngModel)]="rates.tdsRate" [disabled]="!canEdit">
-      </div>
-      <div class="form-group">
-        <label for="defCess">Labour Cess (% of Gross)</label>
-        <input id="defCess" type="number" step="0.1" min="0" [(ngModel)]="rates.labourCessRate" [disabled]="!canEdit">
-      </div>
-      <div class="form-group">
-        <label for="defCgstTds">CGST TDS (% of Net Bill)</label>
-        <input id="defCgstTds" type="number" step="0.1" min="0" [(ngModel)]="rates.cgstTdsRate" [disabled]="!canEdit">
-      </div>
-      <div class="form-group">
-        <label for="defSgstTds">SGST TDS (% of Net Bill)</label>
-        <input id="defSgstTds" type="number" step="0.1" min="0" [(ngModel)]="rates.sgstTdsRate" [disabled]="!canEdit">
+      <div class="settings-footer-row">
+        <button
+          *ngIf="canEdit"
+          type="button"
+          class="btn btn-primary"
+          (click)="saveAppSettings()"
+          [disabled]="isSavingAppSettings || isLoadingAppSettings"
+        >
+          {{ isSavingAppSettings ? 'Saving...' : 'Save Settings' }}
+        </button>
+        <span class="settings-updated-meta" *ngIf="appSettings.updatedBy">
+          Last updated by <strong>{{ appSettings.updatedBy }}</strong>
+          <ng-container *ngIf="appSettings.updatedAt"> · {{ appSettings.updatedAt | localDateTime:'dd MMM yyyy, hh:mm a' }}</ng-container>
+        </span>
       </div>
     </div>
+  </section>
 
-    <div class="settings-btn-row" *ngIf="canEdit">
-      <button type="button" class="btn btn-primary" (click)="saveDefaultRates()" [disabled]="isSavingRates || isLoadingRates">
-        {{ isSavingRates ? 'Saving...' : 'Save Default Rates' }}
-      </button>
-      <button type="button" class="btn btn-secondary" (click)="resetStandardRates()">
-        Reset to 9/9/5/2/1/1/1
-      </button>
+  <!-- 2. Application Notification Sound Selector (12 chimes, symmetrical 4 × 3 grid) -->
+  <section class="card settings-card" *ngIf="activeSection === 'all' || activeSection === 'sound'">
+    <div class="card-hdr settings-card-hdr">
+      <div class="settings-card-title-group">
+        <span class="settings-card-icon settings-icon-sound" aria-hidden="true">🔔</span>
+        <div>
+          <div class="settings-card-title">Application Notification Sound</div>
+          <div class="settings-card-subtitle">Synthesized Web Audio chimes pushed dynamically to all active users</div>
+        </div>
+      </div>
+      <div class="settings-hdr-badges">
+        <span class="badge badge-info">Active: {{ activeSoundLabel }}</span>
+        <span *ngIf="!canEdit" class="badge badge-info">👁 View Only</span>
+      </div>
     </div>
-  </div>
+    <div class="card-body">
+      <p class="settings-desc">
+        Clicking any sound card automatically plays a live preview — no separate test button needed. Select your preferred tone and click <strong>Save Sound</strong> to apply it instantly across the application.
+      </p>
+
+      <div class="settings-sound-grid">
+        <div
+          *ngFor="let preset of soundPresets"
+          class="settings-sound-card"
+          [class.selected]="appSettings.notificationSound === preset.value"
+          [class.readonly]="!canEdit"
+          role="button"
+          tabindex="0"
+          [attr.aria-pressed]="appSettings.notificationSound === preset.value"
+          [attr.aria-label]="preset.label + ' — ' + preset.desc"
+          (click)="selectSoundPreset(preset.value)"
+          (keydown.enter)="selectSoundPreset(preset.value)"
+          (keydown.space)="$event.preventDefault(); selectSoundPreset(preset.value)"
+        >
+          <div class="settings-sound-top">
+            <div class="settings-sound-icon" aria-hidden="true">{{ preset.icon }}</div>
+            <div class="settings-sound-indicators">
+              <span *ngIf="appSettings.notificationSound === preset.value" class="settings-sound-active-pill">Selected</span>
+              <span class="settings-sound-radio" [class.checked]="appSettings.notificationSound === preset.value"></span>
+            </div>
+          </div>
+          <div class="settings-sound-info">
+            <div class="settings-sound-name">{{ preset.label }}</div>
+            <div class="settings-sound-desc">{{ preset.desc }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-footer-row">
+        <button
+          *ngIf="canEdit"
+          type="button"
+          class="btn btn-primary"
+          (click)="saveAppSettings()"
+          [disabled]="isSavingAppSettings || isLoadingAppSettings"
+        >
+          {{ isSavingAppSettings ? 'Saving...' : 'Save Sound' }}
+        </button>
+        <span class="settings-updated-meta">
+          {{ soundPresets.length }} synthesized chimes · Instant WebSocket sync · Per-user mute available in header
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Default RA Bill Deduction & GST Rates (%) -->
+  <section class="card settings-card" *ngIf="activeSection === 'all' || activeSection === 'rates'">
+    <div class="card-hdr settings-card-hdr">
+      <div class="settings-card-title-group">
+        <span class="settings-card-icon settings-icon-rates" aria-hidden="true">💰</span>
+        <div>
+          <div class="settings-card-title">Default RA Bill Deduction &amp; GST Rates (%)</div>
+          <div class="settings-card-subtitle">Auto-populated on every new Pre-Audit RA Bill checklist (overridable per bill)</div>
+        </div>
+      </div>
+      <div class="settings-hdr-badges">
+        <span *ngIf="!canEdit" class="badge badge-info">👁 View Only</span>
+        <span class="badge badge-info">Total GST: {{ totalGstRate }}%</span>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="settings-rates-kpi-strip">
+        <div class="settings-rate-kpi">
+          <span class="settings-rate-kpi-label">Total GST (CGST + SGST)</span>
+          <span class="settings-rate-kpi-val settings-kpi-blue">{{ totalGstRate | number:'1.0-2' }}%</span>
+        </div>
+        <div class="settings-rate-kpi">
+          <span class="settings-rate-kpi-label">Total GST TDS (CGST + SGST)</span>
+          <span class="settings-rate-kpi-val settings-kpi-violet">{{ totalGstTdsRate | number:'1.0-2' }}%</span>
+        </div>
+        <div class="settings-rate-kpi">
+          <span class="settings-rate-kpi-label">Standard Deductions Total</span>
+          <span class="settings-rate-kpi-val settings-kpi-emerald">{{ totalStandardDeductionsRate | number:'1.0-2' }}%</span>
+        </div>
+      </div>
+
+      <div class="settings-rates-grid">
+        <div class="form-group">
+          <label for="defCgst">CGST Rate (%)</label>
+          <input id="defCgst" type="number" step="0.1" min="0" [(ngModel)]="rates.cgstRate" [disabled]="!canEdit">
+        </div>
+        <div class="form-group">
+          <label for="defSgst">SGST Rate (%)</label>
+          <input id="defSgst" type="number" step="0.1" min="0" [(ngModel)]="rates.sgstRate" [disabled]="!canEdit">
+        </div>
+        <div class="form-group">
+          <label for="defRm">RM Rate (% of Gross)</label>
+          <input id="defRm" type="number" step="0.1" min="0" [(ngModel)]="rates.rmRate" [disabled]="!canEdit">
+        </div>
+        <div class="form-group">
+          <label for="defTds">TDS Rate (% of Net Bill)</label>
+          <input id="defTds" type="number" step="0.1" min="0" [(ngModel)]="rates.tdsRate" [disabled]="!canEdit">
+        </div>
+        <div class="form-group">
+          <label for="defCess">Labour Cess (% of Gross)</label>
+          <input id="defCess" type="number" step="0.1" min="0" [(ngModel)]="rates.labourCessRate" [disabled]="!canEdit">
+        </div>
+        <div class="form-group">
+          <label for="defCgstTds">CGST TDS (% of Net Bill)</label>
+          <input id="defCgstTds" type="number" step="0.1" min="0" [(ngModel)]="rates.cgstTdsRate" [disabled]="!canEdit">
+        </div>
+        <div class="form-group">
+          <label for="defSgstTds">SGST TDS (% of Net Bill)</label>
+          <input id="defSgstTds" type="number" step="0.1" min="0" [(ngModel)]="rates.sgstTdsRate" [disabled]="!canEdit">
+        </div>
+        <div class="settings-rate-summary-tile" aria-live="polite">
+          <div class="settings-rate-summary-label">Net Bill Summary</div>
+          <div class="settings-rate-summary-main">{{ totalGstRate | number:'1.0-2' }}% GST · {{ totalStandardDeductionsRate | number:'1.0-2' }}% Ded.</div>
+          <div class="settings-rate-summary-sub">Standard default: 9 / 9 / 5 / 2 / 1 / 1 / 1</div>
+        </div>
+      </div>
+
+      <div class="settings-footer-row" *ngIf="canEdit">
+        <div class="settings-btn-group">
+          <button type="button" class="btn btn-primary" (click)="saveDefaultRates()" [disabled]="isSavingRates || isLoadingRates">
+            {{ isSavingRates ? 'Saving...' : 'Save Default Rates' }}
+          </button>
+          <button type="button" class="btn btn-secondary" (click)="resetStandardRates()">
+            Reset to 9/9/5/2/1/1/1
+          </button>
+        </div>
+        <span class="settings-updated-meta">Changes apply to newly created RA Bills only</span>
+      </div>
+    </div>
+  </section>
 </div>

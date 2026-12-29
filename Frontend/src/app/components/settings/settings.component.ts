@@ -36,6 +36,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   readonly fiscalYearOptions = Constants.SETTINGS.FISCAL_YEARS;
   readonly soundPresets = Constants.NOTIFICATION_POPUP.SOUND_PRESETS;
 
+  activeSection: 'all' | 'branding' | 'sound' | 'rates' = 'all';
   appSettings: AppSettings = { ...this.appSettingsService.current };
   isLoadingAppSettings = false;
   isSavingAppSettings = false;
@@ -216,6 +217,22 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   get totalGstRate(): number {
     return (Number(this.rates.cgstRate) || 0) + (Number(this.rates.sgstRate) || 0);
+  }
+
+  get totalGstTdsRate(): number {
+    return (Number(this.rates.cgstTdsRate) || 0) + (Number(this.rates.sgstTdsRate) || 0);
+  }
+
+  get totalStandardDeductionsRate(): number {
+    return (Number(this.rates.rmRate) || 0)
+      + (Number(this.rates.tdsRate) || 0)
+      + (Number(this.rates.labourCessRate) || 0)
+      + this.totalGstTdsRate;
+  }
+
+  get activeSoundLabel(): string {
+    const match = this.soundPresets.find(p => p.value === this.appSettings.notificationSound);
+    return match ? match.label : 'Classic Chime';
   }
 
   saveDefaultRates(): void {

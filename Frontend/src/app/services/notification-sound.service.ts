@@ -98,6 +98,32 @@ export class NotificationSoundService {
         case 'GENTLE_DROP':
           this.playSweep(ctx, 920, 460, now, 0.20, 0.12);
           break;
+        case 'GLASS_CHIME':
+          this.playTone(ctx, 'sine', 1396.91, now, 0.26, 0.08);
+          this.playTone(ctx, 'sine', 2093.0, now + 0.06, 0.34, 0.06);
+          break;
+        case 'BRIGHT_DING':
+          this.playTone(ctx, 'triangle', 1760, now, 0.42, 0.11);
+          this.playTone(ctx, 'sine', 3520, now, 0.20, 0.03);
+          break;
+        case 'SONAR_PULSE':
+          this.playSweep(ctx, 420, 390, now, 0.42, 0.14);
+          this.playTone(ctx, 'sine', 780, now + 0.05, 0.30, 0.04);
+          break;
+        case 'HAPPY_CHORD':
+          this.playTone(ctx, 'sine', 523.25, now, 0.38, 0.09);
+          this.playTone(ctx, 'sine', 659.25, now + 0.02, 0.38, 0.08);
+          this.playTone(ctx, 'sine', 783.99, now + 0.04, 0.40, 0.08);
+          break;
+        case 'SOFT_KNOCK':
+          this.playSweep(ctx, 260, 120, now, 0.07, 0.16);
+          this.playSweep(ctx, 310, 140, now + 0.11, 0.07, 0.14);
+          break;
+        case 'EXECUTIVE_ALERT':
+          this.playTone(ctx, 'triangle', 587.33, now, 0.11, 0.12);
+          this.playTone(ctx, 'triangle', 739.99, now + 0.10, 0.11, 0.12);
+          this.playTone(ctx, 'sine', 987.77, now + 0.20, 0.30, 0.12);
+          break;
         case 'CLASSIC_CHIME':
         default:
           this.playTone(ctx, 'sine', 587.33, now, 0.16, 0.12);
