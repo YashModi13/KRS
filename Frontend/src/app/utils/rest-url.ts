@@ -115,6 +115,13 @@ export const RestUrl = {
     BASE: '/settings',
     LOGO: '/settings/logo'
   },
+  AI: {
+    STATUS: '/ai/status',
+    CHAT: '/ai/chat',
+    SETTINGS: '/ai/settings',
+    TEST: '/ai/settings/test',
+    MODELS: '/ai/settings/models'
+  },
   DEPARTMENT_MASTERS: '/department-masters',
   REF_PERSON_MASTERS: '/ref-person-masters',
   RELATED_TO_MASTERS: '/related-to-masters'

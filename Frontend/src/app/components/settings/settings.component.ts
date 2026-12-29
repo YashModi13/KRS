@@ -6,6 +6,8 @@ import { FormsModule } from '@angular/forms';
 import { RaBillRateSettings } from '../../services/project.service';
 import { RaBillService } from '../../services/ra-bill.service';
 import { AppSettings, AppSettingsService } from '../../services/app-settings.service';
+import { AiAssistantService, AiSettings } from '../../services/ai-assistant.service';
+import { AuthService } from '../../services/auth.service';
 import { NotificationSoundService } from '../../services/notification-sound.service';
 import { ToastService } from '../../services/toast.service';
 import { PermissionService } from '../../services/permission.service';
@@ -23,6 +25,8 @@ import { Constants } from '../../utils/constant';
 export class SettingsComponent implements OnInit, OnDestroy {
   private readonly raBillService = inject(RaBillService);
   private readonly appSettingsService = inject(AppSettingsService);
+  private readonly aiAssistantService = inject(AiAssistantService);
+  private readonly authService = inject(AuthService);
   private readonly soundService = inject(NotificationSoundService);
   private readonly realtimeService = inject(RealtimeService);
   private readonly confirmDialog = inject(ConfirmDialogService);
@@ -35,8 +39,30 @@ export class SettingsComponent implements OnInit, OnDestroy {
   readonly SETTINGS_CONST = Constants.SETTINGS;
   readonly fiscalYearOptions = Constants.SETTINGS.FISCAL_YEARS;
   readonly soundPresets = Constants.NOTIFICATION_POPUP.SOUND_PRESETS;
+  readonly aiProviders = Constants.AI.PROVIDERS;
+  readonly aiModelPresets = Constants.AI.MODEL_PRESETS;
 
-  activeSection: 'all' | 'branding' | 'sound' | 'rates' = 'all';
+  activeSection: 'all' | 'branding' | 'sound' | 'rates' | 'ai' = 'all';
+  aiSettings: AiSettings = {
+    enabled: true,
+    assistantName: Constants.AI.DEFAULT_NAME,
+    provider: 'BUILT_IN',
+    modelName: 'live-db-engine',
+    maxTokens: 1024,
+    temperature: 0.2,
+    fallbackToBuiltin: true,
+    systemPrompt: ''
+  };
+  aiApiKeyInput = '';
+  showAiApiKey = false;
+  detectedAiProviderLabel = '';
+  liveAiModels: string[] = [];
+  isLoadingAiModels = false;
+  isLoadingAiSettings = false;
+  isSavingAiSettings = false;
+  isTestingAi = false;
+  aiTestMessage: string | null = null;
+  aiTestSuccess = false;
   appSettings: AppSettings = { ...this.appSettingsService.current };
   isLoadingAppSettings = false;
   isSavingAppSettings = false;
@@ -58,12 +84,158 @@ export class SettingsComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.loadAppSettings();
     this.loadDefaultRates();
+    this.loadAiSettings();
 
     const T = Constants.WEBSOCKET.TOPICS;
     this.wsSub = this.realtimeService.onTopicsSilent([T.SETTINGS, T.APP_SETTINGS], () => {
       this.loadAppSettings();
       this.loadDefaultRates();
+      this.loadAiSettings();
     }, this.PAGE_KEY);
+  }
+
+  get canManageAi(): boolean {
+    return this.canEdit && this.authService.isSuperAdmin();
+  }
+
+  get activeAiModelPresets(): string[] {
+    if (this.liveAiModels.length > 0) {
+      return this.liveAiModels;
+    }
+    const key = this.aiSettings.provider === 'AUTO'
+      ? (this.aiSettings.effectiveProvider || 'GROQ')
+      : this.aiSettings.provider;
+    return this.aiModelPresets[key] || ['llama-3.3-70b-versatile'];
+  }
+
+  onAiApiKeyInput(): void {
+    const key = (this.aiApiKeyInput || '').trim();
+    if (!key) {
+      this.detectedAiProviderLabel = '';
+      return;
+    }
+    if (key.startsWith('gsk_')) this.detectedAiProviderLabel = 'Groq';
+    else if (key.startsWith('AIza')) this.detectedAiProviderLabel = 'Google Gemini';
+    else if (key.startsWith('sk-or-')) this.detectedAiProviderLabel = 'OpenRouter';
+    else if (key.startsWith('sk-ant-')) this.detectedAiProviderLabel = 'Anthropic Claude';
+    else if (key.startsWith('xai-')) this.detectedAiProviderLabel = 'xAI Grok';
+    else if (key.startsWith('sk-')) this.detectedAiProviderLabel = 'OpenAI';
+    else this.detectedAiProviderLabel = 'Custom OpenAI-Compatible';
+  }
+
+  selectAiProvider(providerValue: string): void {
+    if (!this.canManageAi) {
+      return;
+    }
+    this.aiSettings.provider = providerValue;
+    const match = this.aiProviders.find(p => p.value === providerValue);
+    if (match && match.model) {
+      this.aiSettings.modelName = match.model;
+    }
+    this.liveAiModels = [];
+    this.aiTestMessage = null;
+  }
+
+  private buildAiOverridePayload(): Partial<AiSettings> {
+    const payload: Partial<AiSettings> = {
+      provider: this.aiSettings.provider,
+      modelName: this.aiSettings.modelName,
+      customBaseUrl: this.aiSettings.customBaseUrl || ''
+    };
+    if (this.aiApiKeyInput.trim()) {
+      payload.apiKey = this.aiApiKeyInput.trim();
+    }
+    return payload;
+  }
+
+  fetchLiveAiModels(): void {
+    if (!this.canManageAi || this.isLoadingAiModels) {
+      return;
+    }
+    this.isLoadingAiModels = true;
+    this.aiAssistantService.listModels(this.buildAiOverridePayload()).subscribe({
+      next: res => {
+        this.isLoadingAiModels = false;
+        this.liveAiModels = res.models || [];
+        if (res.defaultModel && (!this.aiSettings.modelName || this.aiSettings.modelName === 'live-db-engine')) {
+          this.aiSettings.modelName = res.defaultModel;
+        }
+        this.toastService.success(`Loaded ${this.liveAiModels.length} live model(s) from ${res.provider}!`);
+      },
+      error: () => {
+        this.isLoadingAiModels = false;
+      }
+    });
+  }
+
+  loadAiSettings(): void {
+    this.isLoadingAiSettings = true;
+    this.aiAssistantService.getSettings().subscribe({
+      next: res => {
+        this.aiSettings = { ...res };
+        this.isLoadingAiSettings = false;
+      },
+      error: () => {
+        this.isLoadingAiSettings = false;
+      }
+    });
+  }
+
+  saveAiSettings(clearKey = false): void {
+    if (!this.canManageAi || this.isSavingAiSettings) {
+      return;
+    }
+    this.isSavingAiSettings = true;
+    this.aiTestMessage = null;
+    const payload: Partial<AiSettings> = {
+      enabled: this.aiSettings.enabled,
+      assistantName: this.aiSettings.assistantName,
+      provider: this.aiSettings.provider,
+      modelName: this.aiSettings.modelName,
+      customBaseUrl: this.aiSettings.customBaseUrl || '',
+      maxTokens: Number(this.aiSettings.maxTokens) || 1024,
+      temperature: Number(this.aiSettings.temperature ?? 0.2),
+      fallbackToBuiltin: this.aiSettings.fallbackToBuiltin,
+      systemPrompt: this.aiSettings.systemPrompt,
+      clearApiKey: clearKey
+    };
+    if (!clearKey && this.aiApiKeyInput.trim()) {
+      payload.apiKey = this.aiApiKeyInput.trim();
+    }
+    this.aiAssistantService.updateSettings(payload).subscribe({
+      next: res => {
+        if (res?.settings) {
+          this.aiSettings = { ...res.settings };
+        }
+        this.aiApiKeyInput = '';
+        this.detectedAiProviderLabel = '';
+        this.isSavingAiSettings = false;
+      },
+      error: () => {
+        this.isSavingAiSettings = false;
+      }
+    });
+  }
+
+  testAiConnection(): void {
+    if (!this.canManageAi || this.isTestingAi) {
+      return;
+    }
+    this.isTestingAi = true;
+    this.aiTestMessage = null;
+    this.aiAssistantService.testConnection(this.buildAiOverridePayload()).subscribe({
+      next: res => {
+        this.isTestingAi = false;
+        this.aiTestSuccess = !!res.success;
+        this.aiTestMessage = `${res.message} (${res.provider} · ${res.model} · ${res.latencyMs}ms)`;
+        this.toastService.success(res.message);
+      },
+      error: err => {
+        this.isTestingAi = false;
+        this.aiTestSuccess = false;
+        this.aiTestMessage = err?.error?.message || 'AI connection test failed.';
+      }
+    });
   }
 
   ngOnDestroy(): void {

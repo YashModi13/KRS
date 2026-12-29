@@ -15,6 +15,8 @@ import { NotificationSoundService } from './services/notification-sound.service'
 import { LocalDateTimePipe } from './pipes/local-date-time.pipe';
 import { NotificationContextBannerComponent } from './components/shared/notification-context-banner/notification-context-banner.component';
 import { MyTeamDrawerComponent } from './components/shared/my-team-drawer/my-team-drawer.component';
+import { AiChatDrawerComponent } from './components/shared/ai-chat-drawer/ai-chat-drawer.component';
+import { AiAssistantService, AiStatus } from './services/ai-assistant.service';
 import { MyTeamService, MyTeamResponse } from './services/my-team.service';
 import { NotificationFocusService } from './services/notification-focus.service';
 import { parseServerTimestamp } from './utils/date-time.util';
@@ -32,7 +34,7 @@ import { Subscription } from 'rxjs';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, CommonModule, LocalDateTimePipe, NotificationContextBannerComponent, MyTeamDrawerComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, CommonModule, LocalDateTimePipe, NotificationContextBannerComponent, MyTeamDrawerComponent, AiChatDrawerComponent],
   templateUrl: './app.component.html'
 })
 export class AppComponent implements OnInit {
@@ -40,6 +42,7 @@ export class AppComponent implements OnInit {
   notificationService = inject(NotificationService);
   notificationFocusService = inject(NotificationFocusService);
   myTeamService = inject(MyTeamService);
+  aiAssistantService = inject(AiAssistantService);
   toastService = inject(ToastService);
   themeService = inject(ThemeService);
   loadingService = inject(LoadingService);
@@ -55,6 +58,8 @@ export class AppComponent implements OnInit {
   isMyTeamLoading = false;
   isMyTeamPrefsOpen = false;
   myTeamData: MyTeamResponse | null = null;
+  isAiChatOpen = false;
+  aiStatus: AiStatus | null = null;
   logoUrl = Constants.SETTINGS.DEFAULT_LOGO_PATH;
   wsState: WsConnectionState = 'disconnected';
   private wsSubs: Subscription[] = [];
@@ -182,6 +187,7 @@ export class AppComponent implements OnInit {
       this.notificationService.fetchUnreadCount();
       this.notificationService.loadModuleRulesMeta();
       this.loadMyTeam(true);
+      this.loadAiStatus();
       
       if (this.notifications.length === 0) {
         this.offset = 0;
@@ -195,6 +201,8 @@ export class AppComponent implements OnInit {
       this.unreadCount = 0;
       this.isMyTeamOpen = false;
       this.myTeamData = null;
+      this.isAiChatOpen = false;
+      this.aiStatus = null;
       this.clearRealtimeSubscriptions();
       this.notificationFocusService.clear();
       this.realtimeService.disconnect();
@@ -223,11 +231,15 @@ export class AppComponent implements OnInit {
       }),
       this.realtimeService.onTopicsSilent([T.PERMISSIONS, T.ROLES, T.USERS], () => {
         this.permissionService.loadMyPermissions().subscribe({
-          next: () => this.redirectIfCurrentRouteRevoked()
+          next: () => {
+            this.redirectIfCurrentRouteRevoked();
+            this.loadAiStatus();
+          }
         });
       }),
       this.realtimeService.onTopicsSilent([T.APP_SETTINGS], () => {
         this.appSettingsService.loadPublicSettings().subscribe();
+        this.loadAiStatus();
       }),
       this.realtimeService.onTopicsSilent([T.PRESENCE, T.USERS], () => {
         this.loadMyTeam(true);
@@ -581,6 +593,32 @@ export class AppComponent implements OnInit {
     if (interval >= 1) return Math.floor(interval) + (Math.floor(interval) === 1 ? ' hour ago' : ' hours ago');
     interval = seconds / 60;
     return Math.floor(interval) + (Math.floor(interval) === 1 ? ' minute ago' : ' minutes ago');
+  }
+
+  loadAiStatus(): void {
+    this.aiAssistantService.getStatus().subscribe({
+      next: status => {
+        this.aiStatus = status;
+        if (!status.enabled) {
+          this.isAiChatOpen = false;
+        }
+      },
+      error: () => {
+        // Keep previous status cleanly if status check fails transiently
+      }
+    });
+  }
+
+  toggleAiChat(): void {
+    if (!this.aiStatus?.enabled) {
+      return;
+    }
+    this.isAiChatOpen = !this.isAiChatOpen;
+    if (this.isAiChatOpen) {
+      this.isNotifOpen = false;
+      this.isMyTeamOpen = false;
+      this.loadAiStatus();
+    }
   }
 
   logout() {

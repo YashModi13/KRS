@@ -135,6 +135,7 @@ public class RealtimeEventInterceptor implements HandlerInterceptor {
                 || path.startsWith("/api/public/")
                 || path.startsWith("/api/new-tenders/import/preview")
                 || path.startsWith("/api/admin/email/test")
+                || path.startsWith("/api/ai/")
                 || path.equals("/api/users/theme");
     }
 

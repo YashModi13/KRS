@@ -36,6 +36,8 @@ export const Constants = {
       '/notifications/module-rules/meta',
       '/users/my-team',
       '/users/theme',
+      '/ai/status',
+      '/ai/chat',
       '/public/app-settings',
       '/projects/check-tender-id',
       '/users/check-username',
@@ -108,6 +110,38 @@ export const Constants = {
     NAME_REQUIRED_MSG: 'Application Name is required.',
     ORG_REQUIRED_MSG: 'Organization / Department Title is required.',
     FISCAL_YEARS: ['2024-2025', '2025-2026', '2026-2027', '2027-2028', '2028-2029']
+  },
+  AI: {
+    DEFAULT_NAME: 'KRS AI Assistant',
+    PROVIDERS: [
+      { value: 'AUTO', icon: '🪄', label: 'Auto-Detect (Any Key)', model: '', desc: 'Automatically detects Groq, Gemini, OpenRouter, OpenAI, Claude, or xAI from your key' },
+      { value: 'BUILT_IN', icon: '⚡', label: 'Built-in (Free, No Key)', model: 'live-db-engine', desc: 'Instant RBAC-filtered answers directly from your database' },
+      { value: 'GROQ', icon: '🚀', label: 'Groq (Free Tier, Fastest)', model: 'llama-3.3-70b-versatile', desc: 'Ultra-fast chat replies via gsk_... key' },
+      { value: 'GEMINI', icon: '✨', label: 'Google Gemini', model: 'gemini-2.5-flash', desc: 'Google AI Studio via AIza... key' },
+      { value: 'OPENROUTER', icon: '🌐', label: 'OpenRouter (:free)', model: 'meta-llama/llama-3.3-70b-instruct:free', desc: 'Rotating free open models via sk-or-... key' },
+      { value: 'OPENAI', icon: '🧠', label: 'OpenAI (GPT)', model: 'gpt-4o-mini', desc: 'OpenAI API via sk-... key' },
+      { value: 'ANTHROPIC', icon: '🏛️', label: 'Anthropic Claude', model: 'claude-3-5-haiku-latest', desc: 'Claude Messages API via sk-ant-... key' },
+      { value: 'CUSTOM', icon: '🔌', label: 'Custom HTTPS Endpoint', model: 'gpt-4o-mini', desc: 'Any OpenAI-compatible provider (Mistral, DeepSeek, Together, Perplexity, etc.)' }
+    ],
+    MODEL_PRESETS: {
+      AUTO: [],
+      BUILT_IN: ['live-db-engine'],
+      GROQ: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'gemma2-9b-it'],
+      GEMINI: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+      OPENROUTER: ['meta-llama/llama-3.3-70b-instruct:free', 'google/gemma-3-27b-it:free', 'qwen/qwen-2.5-72b-instruct:free'],
+      OPENAI: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'],
+      ANTHROPIC: ['claude-3-5-haiku-latest', 'claude-3-7-sonnet-latest', 'claude-3-5-sonnet-latest'],
+      XAI: ['grok-2-latest'],
+      CUSTOM: ['mistral-small-latest', 'deepseek-chat', 'meta-llama/Llama-3.3-70B-Instruct-Turbo']
+    } as Record<string, string[]>,
+    QUICK_PROMPTS: [
+      'Give me a live summary',
+      'Upcoming tender deadlines?',
+      'Any SD / RM liability alerts?',
+      'RA Bills summary',
+      'Pending tasks for today?'
+    ],
+    SAVED_MSG: 'AI Assistant settings saved successfully!'
   },
   PROJECTS: {
     PAGE_TITLE: "Projects Repository",

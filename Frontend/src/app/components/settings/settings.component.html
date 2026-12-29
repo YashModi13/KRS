@@ -60,6 +60,17 @@
       <span class="settings-tab-icon" aria-hidden="true">💰</span>
       <span>RA Bill Rates</span>
     </button>
+    <button
+      type="button"
+      role="tab"
+      class="settings-tab"
+      [class.active]="activeSection === 'ai'"
+      [attr.aria-selected]="activeSection === 'ai'"
+      (click)="activeSection = 'ai'"
+    >
+      <span class="settings-tab-icon" aria-hidden="true">🤖</span>
+      <span>AI Assistant</span>
+    </button>
   </div>
 
   <!-- 1. General, Branding & Login Page Preferences -->
@@ -301,6 +312,157 @@
           </button>
         </div>
         <span class="settings-updated-meta">Changes apply to newly created RA Bills only</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. AI Assistant Chatbox & Provider Configuration -->
+  <section class="card settings-card" *ngIf="activeSection === 'all' || activeSection === 'ai'">
+    <div class="card-hdr settings-card-hdr">
+      <div class="settings-card-title-group">
+        <span class="settings-card-icon settings-icon-ai" aria-hidden="true">🤖</span>
+        <div>
+          <div class="settings-card-title">AI Assistant Chatbox Configuration</div>
+          <div class="settings-card-subtitle">RBAC-filtered live DB assistant with free Groq, Google Gemini, OpenRouter, or Built-in engine</div>
+        </div>
+      </div>
+      <div class="settings-hdr-badges">
+        <span class="badge" [ngClass]="aiSettings.enabled ? 'badge-success' : 'badge-warning'">
+          {{ aiSettings.enabled ? 'Enabled' : 'Disabled' }}
+        </span>
+        <span *ngIf="!canManageAi" class="badge badge-info">👁 Super Admin Only</span>
+      </div>
+    </div>
+    <div class="card-body">
+      <p class="settings-desc">
+        The chatbox icon in the top header automatically reads <strong>only</strong> the modules the logged-in user has <strong>VIEW</strong> permission for. Passwords, hashes, emails, and API keys are never sent to any AI provider.
+      </p>
+
+      <div class="settings-ai-providers">
+        <div
+          *ngFor="let prov of aiProviders"
+          class="settings-sound-card"
+          [class.selected]="aiSettings.provider === prov.value"
+          [class.readonly]="!canManageAi"
+          role="button"
+          tabindex="0"
+          [attr.aria-pressed]="aiSettings.provider === prov.value"
+          (click)="selectAiProvider(prov.value)"
+          (keydown.enter)="selectAiProvider(prov.value)"
+          (keydown.space)="$event.preventDefault(); selectAiProvider(prov.value)"
+        >
+          <div class="settings-sound-top">
+            <div class="settings-sound-icon" aria-hidden="true">{{ prov.icon }}</div>
+            <div class="settings-sound-indicators">
+              <span *ngIf="aiSettings.provider === prov.value" class="settings-sound-active-pill">Active</span>
+              <span class="settings-sound-radio" [class.checked]="aiSettings.provider === prov.value"></span>
+            </div>
+          </div>
+          <div class="settings-sound-info">
+            <div class="settings-sound-name">{{ prov.label }}</div>
+            <div class="settings-sound-desc">{{ prov.desc }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-ai-form-grid">
+        <div class="form-group">
+          <label for="aiEnabledToggle">Chatbox Status</label>
+          <label class="settings-toggle-row" for="aiEnabledToggle">
+            <input id="aiEnabledToggle" type="checkbox" [(ngModel)]="aiSettings.enabled" [disabled]="!canManageAi">
+            <span>Show AI Chatbox button in top header for active users</span>
+          </label>
+        </div>
+        <div class="form-group">
+          <label for="aiFallbackToggle">Automatic Fallback</label>
+          <label class="settings-toggle-row" for="aiFallbackToggle">
+            <input id="aiFallbackToggle" type="checkbox" [(ngModel)]="aiSettings.fallbackToBuiltin" [disabled]="!canManageAi">
+            <span>Fall back to Built-in DB Assistant if API quota/network fails</span>
+          </label>
+        </div>
+        <div class="form-group">
+          <label for="aiAssistantName">Assistant Display Name</label>
+          <input id="aiAssistantName" type="text" maxlength="80" [(ngModel)]="aiSettings.assistantName" [disabled]="!canManageAi" placeholder="KRS AI Assistant">
+        </div>
+        <div class="form-group">
+          <label for="aiModelName">Model Name</label>
+          <div class="settings-key-row">
+            <input id="aiModelName" type="text" list="aiModelPresetList" maxlength="120" [(ngModel)]="aiSettings.modelName" [disabled]="!canManageAi || aiSettings.provider === 'BUILT_IN'" placeholder="e.g. llama-3.3-70b-versatile">
+            <button *ngIf="canManageAi && aiSettings.provider !== 'BUILT_IN'" type="button" class="btn btn-secondary" (click)="fetchLiveAiModels()" [disabled]="isLoadingAiModels">
+              {{ isLoadingAiModels ? 'Loading...' : '↻ Load Live Models' }}
+            </button>
+          </div>
+          <datalist id="aiModelPresetList">
+            <option *ngFor="let m of activeAiModelPresets" [value]="m"></option>
+          </datalist>
+        </div>
+
+        <div class="form-group settings-full-row" *ngIf="aiSettings.provider === 'CUSTOM' || aiSettings.provider === 'AUTO'">
+          <label for="aiCustomBaseUrl">Custom OpenAI-Compatible Base URL (HTTPS, optional for Auto-Detect)</label>
+          <input id="aiCustomBaseUrl" type="url" [(ngModel)]="aiSettings.customBaseUrl" [disabled]="!canManageAi" placeholder="e.g. https://api.mistral.ai/v1 or https://api.deepseek.com/v1">
+        </div>
+
+        <div class="form-group settings-full-row" *ngIf="aiSettings.provider !== 'BUILT_IN'">
+          <label for="aiApiKeyInput">
+            Provider API Key
+            <span class="settings-key-badge" [class.ok]="aiSettings.apiKeyConfigured">
+              {{ aiSettings.apiKeyConfigured ? ('Configured (' + aiSettings.apiKeySource + ')') : 'Not Configured' }}
+            </span>
+            <span *ngIf="detectedAiProviderLabel" class="settings-key-badge ok">
+              Detected: {{ detectedAiProviderLabel }}
+            </span>
+          </label>
+          <div class="settings-key-row">
+            <input
+              id="aiApiKeyInput"
+              [type]="showAiApiKey ? 'text' : 'password'"
+              [(ngModel)]="aiApiKeyInput"
+              (ngModelChange)="onAiApiKeyInput()"
+              [disabled]="!canManageAi"
+              autocomplete="new-password"
+              [placeholder]="aiSettings.apiKeyConfigured ? 'Enter a new key to replace saved key (leave blank to keep current)' : 'Paste ANY AI key (gsk_..., AIza..., sk-or-..., sk-..., sk-ant-..., xai-...)'"
+            >
+            <button type="button" class="btn btn-secondary" (click)="showAiApiKey = !showAiApiKey">
+              {{ showAiApiKey ? 'Hide' : 'Show' }}
+            </button>
+            <button *ngIf="canManageAi && aiSettings.apiKeySource === 'DB'" type="button" class="btn btn-secondary" (click)="saveAiSettings(true)" [disabled]="isSavingAiSettings">
+              Clear Key
+            </button>
+          </div>
+          <span class="settings-updated-meta">Stored write-only (never returned to browser). Works with <strong>Auto-Detect</strong> or any selected provider. Server env var <code>AI_API_KEY</code> overrides DB key if set.</span>
+        </div>
+
+        <div class="form-group">
+          <label for="aiMaxTokens">Max Reply Tokens (128–4096)</label>
+          <input id="aiMaxTokens" type="number" min="128" max="4096" [(ngModel)]="aiSettings.maxTokens" [disabled]="!canManageAi">
+        </div>
+        <div class="form-group">
+          <label for="aiTemperature">Creativity / Temperature (0.0–1.0)</label>
+          <input id="aiTemperature" type="number" step="0.1" min="0" max="1" [(ngModel)]="aiSettings.temperature" [disabled]="!canManageAi">
+        </div>
+        <div class="form-group settings-full-row">
+          <label for="aiSystemPrompt">System Instructions (Optional)</label>
+          <textarea id="aiSystemPrompt" rows="3" [(ngModel)]="aiSettings.systemPrompt" [disabled]="!canManageAi" placeholder="Guide how the assistant formats and summarizes data..."></textarea>
+        </div>
+      </div>
+
+      <div *ngIf="aiTestMessage" class="settings-ai-test-banner" [class.ok]="aiTestSuccess" [class.err]="!aiTestSuccess">
+        {{ aiTestSuccess ? '✓' : '⚠️' }} {{ aiTestMessage }}
+      </div>
+
+      <div class="settings-footer-row">
+        <div class="settings-btn-group" *ngIf="canManageAi">
+          <button type="button" class="btn btn-primary" (click)="saveAiSettings(false)" [disabled]="isSavingAiSettings || isLoadingAiSettings">
+            {{ isSavingAiSettings ? 'Saving...' : 'Save AI Settings' }}
+          </button>
+          <button type="button" class="btn btn-secondary" (click)="testAiConnection()" [disabled]="isTestingAi">
+            {{ isTestingAi ? 'Testing...' : '🔌 Test AI Connection' }}
+          </button>
+        </div>
+        <span class="settings-updated-meta" *ngIf="aiSettings.updatedBy">
+          Last updated by <strong>{{ aiSettings.updatedBy }}</strong>
+          <ng-container *ngIf="aiSettings.updatedAt"> · {{ aiSettings.updatedAt | localDateTime:'dd MMM yyyy, hh:mm a' }}</ng-container>
+        </span>
       </div>
     </div>
   </section>
