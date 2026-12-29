@@ -34,6 +34,8 @@ export const Constants = {
     EXCLUDED_URL_PATTERNS: [
       '/notifications/unread-count',
       '/notifications/module-rules/meta',
+      '/users/my-team',
+      '/users/theme',
       '/public/app-settings',
       '/projects/check-tender-id',
       '/users/check-username',
@@ -144,8 +146,14 @@ export const Constants = {
     TOP_LEVEL_LABEL: "Top Level (None)"
   },
   AUTH: {
+    TOKEN_KEY: "auth-token",
+    REMEMBER_ME_KEY: "krs_remember_me",
+    REMEMBERED_USERNAME_KEY: "krs_remembered_username",
     OTP_REQUIRED_MSG: "Please enter the 6-digit verification code sent to your email.",
     OTP_RESENT_MSG: "A new verification code has been sent to your email.",
+    RESET_IDENTIFIER_REQUIRED_MSG: "Please enter your username or email address.",
+    RESET_PASSWORD_WEAK_MSG: "Password must be at least 8 characters and include uppercase, lowercase, a number, and a special character.",
+    RESET_PASSWORD_MISMATCH_MSG: "New password and confirm password do not match.",
     SUPER_ADMIN_ROLE: "SUPER_ADMIN"
   },
   PAGE_KEYS: {

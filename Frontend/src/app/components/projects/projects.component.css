@@ -892,7 +892,7 @@
   border-bottom: 2px solid #2563eb;
 }
 
-[data-theme="dark"] .autocomplete-dropdown .create-new-item {
+:host-context([data-theme="dark"]) .autocomplete-dropdown .create-new-item {
   background: rgba(37, 99, 235, 0.25);
   color: #38bdf8; /* NOSONAR */
 }
@@ -1117,12 +1117,12 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 :host-context([data-theme="dark"]) input[type="date"],
-[data-theme="dark"] input[type="date"] {
+:host-context([data-theme="dark"]) input[type="date"] {
   color-scheme: dark !important;
 }
 
 :host-context([data-theme="dark"]) input[type="date"]::-webkit-calendar-picker-indicator,
-[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
+:host-context([data-theme="dark"]) input[type="date"]::-webkit-calendar-picker-indicator {
   background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="%2360a5fa" viewBox="0 0 16 16"><path d="M3.5 0a.5.5 0 0 1 .5.5V1h8V.5a.5.5 0 0 1 1 0V1h1a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h1V.5a.5.5 0 0 1 .5-.5zM1 4v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V4H1z"/></svg>') !important;
   filter: none !important;
   opacity: 1 !important;

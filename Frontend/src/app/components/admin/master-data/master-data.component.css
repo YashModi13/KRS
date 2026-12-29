@@ -189,7 +189,7 @@
   font-weight: 700;
 }
 
-[data-theme="dark"] .id-cell {
+:host-context([data-theme="dark"]) .id-cell {
   color: #60a5fa; /* NOSONAR */
 }
 
@@ -215,7 +215,7 @@
   font-weight: 600;
 }
 
-[data-theme="dark"] .badge-state {
+:host-context([data-theme="dark"]) .badge-state {
   color: #6ee7b7; /* NOSONAR */
 }
 
@@ -417,7 +417,7 @@
   gap: 4px;
 }
 
-[data-theme="dark"] .btn-action-edit {
+:host-context([data-theme="dark"]) .btn-action-edit {
   color: #93c5fd; /* NOSONAR */
 }
 

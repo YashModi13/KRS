@@ -26,6 +26,22 @@ export class AuthService {
     return this.krsService.post(RestUrl.AUTH.RESEND_OTP, { challengeToken }, null);
   }
 
+  requestPasswordReset(identifier: string): Observable<any> {
+    return this.krsService.post(RestUrl.AUTH.FORGOT_PASSWORD_REQUEST, { identifier }, null);
+  }
+
+  verifyPasswordResetOtp(challengeToken: string, otp: string): Observable<any> {
+    return this.krsService.post(RestUrl.AUTH.FORGOT_PASSWORD_VERIFY_OTP, { challengeToken, otp }, null);
+  }
+
+  resendPasswordResetOtp(challengeToken: string): Observable<any> {
+    return this.krsService.post(RestUrl.AUTH.FORGOT_PASSWORD_RESEND_OTP, { challengeToken }, null);
+  }
+
+  resetPassword(resetToken: string, newPassword: string): Observable<any> {
+    return this.krsService.post(RestUrl.AUTH.FORGOT_PASSWORD_RESET, { resetToken, newPassword }, null);
+  }
+
   isSuperAdmin(): boolean {
     const decoded = this.getDecodedToken();
     if (!decoded?.role) {
@@ -35,13 +51,40 @@ export class AuthService {
     return normalized === Constants.AUTH.SUPER_ADMIN_ROLE;
   }
 
-  saveToken(token: string) {
-    localStorage.setItem('auth-token', token);
+  saveToken(token: string, rememberMe = true) {
+    const key = Constants.AUTH.TOKEN_KEY;
+    localStorage.removeItem(key);
+    sessionStorage.removeItem(key);
+    if (rememberMe) {
+      localStorage.setItem(key, token);
+      localStorage.setItem(Constants.AUTH.REMEMBER_ME_KEY, 'true');
+    } else {
+      sessionStorage.setItem(key, token);
+      localStorage.setItem(Constants.AUTH.REMEMBER_ME_KEY, 'false');
+    }
     this.authStateSubject.next(true);
   }
 
+  saveRememberedUsername(username: string, rememberMe: boolean) {
+    if (rememberMe && username.trim()) {
+      localStorage.setItem(Constants.AUTH.REMEMBERED_USERNAME_KEY, username.trim());
+    } else {
+      localStorage.removeItem(Constants.AUTH.REMEMBERED_USERNAME_KEY);
+    }
+  }
+
+  getRememberedUsername(): string {
+    return localStorage.getItem(Constants.AUTH.REMEMBERED_USERNAME_KEY) || '';
+  }
+
+  isRememberMeEnabled(): boolean {
+    const stored = localStorage.getItem(Constants.AUTH.REMEMBER_ME_KEY);
+    return stored === null ? true : stored === 'true';
+  }
+
   getToken(): string | null {
-    return localStorage.getItem('auth-token');
+    const key = Constants.AUTH.TOKEN_KEY;
+    return sessionStorage.getItem(key) || localStorage.getItem(key);
   }
 
   isLoggedIn(): boolean {
@@ -91,8 +134,9 @@ export class AuthService {
   }
 
   logout() {
-    // Clear auth token only so per-user theme and sound mute preferences are preserved
-    localStorage.removeItem('auth-token');
+    // Clear auth tokens only so per-user theme, sound mute, and remembered username preferences are preserved
+    localStorage.removeItem(Constants.AUTH.TOKEN_KEY);
+    sessionStorage.removeItem(Constants.AUTH.TOKEN_KEY);
     sessionStorage.clear();
     
     // Clear all Cookies

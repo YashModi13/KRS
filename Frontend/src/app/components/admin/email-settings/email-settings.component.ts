@@ -10,6 +10,7 @@ import {
   EmailQuotaSummary,
   EmailTemplate
 } from '../../../services/email-admin.service';
+import { AppSettingsService } from '../../../services/app-settings.service';
 import { AuthService } from '../../../services/auth.service';
 import { PermissionService } from '../../../services/permission.service';
 import { ToastService } from '../../../services/toast.service';
@@ -28,6 +29,8 @@ import { Constants } from '../../../utils/constant';
 export class EmailSettingsComponent implements OnInit, OnDestroy {
   private readonly realtimeService = inject(RealtimeService);
   private wsSub?: Subscription;
+  private settingsSub?: Subscription;
+  private readonly appSettingsService = inject(AppSettingsService);
   private readonly emailAdminService = inject(EmailAdminService);
   private readonly authService = inject(AuthService);
   private readonly permissionService = inject(PermissionService);
@@ -38,6 +41,7 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
   readonly placeholderTokens = [
     '{{LOGO_URL}}',
     '{{APP_NAME}}',
+    '{{ORG_TITLE}}',
     '{{USERNAME}}',
     '{{OTP_CODE}}',
     '{{EXPIRY_MINUTES}}',
@@ -105,6 +109,14 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
     this.loadTemplates();
     this.loadLogs();
 
+    this.settingsSub = this.appSettingsService.settings$.subscribe(() => {
+      if (this.editingTemplate) {
+        this.updatePreview(this.editingTemplate);
+      } else if (this.modalPreviewTemplate) {
+        this.updatePreview(this.modalPreviewTemplate);
+      }
+    });
+
     const T = Constants.WEBSOCKET.TOPICS;
     this.wsSub = this.realtimeService.onTopicsSilent([T.EMAIL_SETTINGS], () => {
       this.loadQuota();
@@ -117,6 +129,7 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.wsSub?.unsubscribe();
+    this.settingsSub?.unsubscribe();
     this.setBodyScrollLocked(false);
   }
 
@@ -251,8 +264,32 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
     });
   }
 
+  get hasCustomAppLogo(): boolean {
+    return Boolean(this.appSettingsService.current.hasCustomLogo);
+  }
+
+  get effectiveLogoUrl(): string {
+    if (this.hasCustomAppLogo) {
+      return this.appSettingsService.getLogoUrl();
+    }
+    return this.config.logoUrl || Constants.SETTINGS.DEFAULT_LOGO_PATH;
+  }
+
+  get effectiveAppName(): string {
+    return this.appSettingsService.current.appName || this.config.senderName || Constants.APP.NAME;
+  }
+
+  get effectiveOrgTitle(): string {
+    return this.appSettingsService.current.organizationTitle || Constants.APP.SUBTITLE;
+  }
+
+  isSystemOtpTemplate(code?: string | null): boolean {
+    const normalized = (code || '').toUpperCase();
+    return normalized === 'LOGIN_OTP' || normalized === 'PASSWORD_RESET_OTP';
+  }
+
   async deleteTemplate(tpl: EmailTemplate): Promise<void> {
-    if (!tpl.id || tpl.templateCode === 'LOGIN_OTP') {
+    if (!tpl.id || this.isSystemOtpTemplate(tpl.templateCode)) {
       return;
     }
     const confirmed = await this.confirmDialog.confirm({
@@ -271,8 +308,9 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
   renderSample(text: string): string {
     const sample = Constants.EMAIL_ADMIN.SAMPLE_PREVIEW_VARS;
     return (text || '')
-      .replace(/\{\{APP_NAME\}\}/g, Constants.APP.NAME)
-      .replace(/\{\{LOGO_URL\}\}/g, this.config.logoUrl || '')
+      .replace(/\{\{APP_NAME\}\}/g, this.effectiveAppName)
+      .replace(/\{\{ORG_TITLE\}\}/g, this.effectiveOrgTitle)
+      .replace(/\{\{LOGO_URL\}\}/g, this.effectiveLogoUrl)
       .replace(/\{\{USERNAME\}\}/g, sample.USERNAME)
       .replace(/\{\{OTP_CODE\}\}/g, sample.OTP_CODE)
       .replace(/\{\{EXPIRY_MINUTES\}\}/g, sample.EXPIRY_MINUTES)

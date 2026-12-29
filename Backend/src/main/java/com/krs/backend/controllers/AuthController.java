@@ -118,6 +118,52 @@ public class AuthController {
         }
     }
 
+    @PostMapping("/forgot-password/request")
+    public ResponseEntity<Map<String, Object>> requestPasswordReset(@RequestBody Map<String, String> body) {
+        try {
+            String identifier = resolveLoginIdentifier(body);
+            if (identifier.isEmpty() && body != null && body.get("identifier") != null) {
+                identifier = body.get("identifier").trim();
+            }
+            return ResponseEntity.ok(otpAuthService.createAndSendPasswordResetOtp(identifier));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            String msg = e.getMessage() != null ? e.getMessage() : otpSendFailedMsg;
+            return ResponseEntity.badRequest().body(Map.of("message", msg));
+        }
+    }
+
+    @PostMapping("/forgot-password/verify-otp")
+    public ResponseEntity<Map<String, Object>> verifyPasswordResetOtp(@RequestBody Map<String, String> body) {
+        try {
+            return ResponseEntity.ok(otpAuthService.verifyPasswordResetOtp(
+                    body != null ? body.get("challengeToken") : null,
+                    body != null ? body.get("otp") : null));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/forgot-password/resend-otp")
+    public ResponseEntity<Map<String, Object>> resendPasswordResetOtp(@RequestBody Map<String, String> body) {
+        try {
+            return ResponseEntity.ok(otpAuthService.resendPasswordResetOtp(
+                    body != null ? body.get("challengeToken") : null));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/forgot-password/reset")
+    public ResponseEntity<Map<String, Object>> resetPassword(@RequestBody Map<String, String> body) {
+        try {
+            return ResponseEntity.ok(otpAuthService.resetPasswordWithToken(
+                    body != null ? body.get("resetToken") : null,
+                    body != null ? body.get("newPassword") : null));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
     private Map<String, Object> buildJwtResponse(User user, String username, String role) {
         if (user != null) {
             user.setLastSeenAt(LocalDateTime.now(ZoneId.systemDefault()));

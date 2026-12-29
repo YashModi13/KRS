@@ -31,6 +31,9 @@ public class EmailOtpToken {
     @Column(name = "email", nullable = false, length = 255)
     private String email;
 
+    @Column(name = "purpose", nullable = false, length = 30)
+    private String purpose;
+
     @Column(name = "expires_at", nullable = false)
     private LocalDateTime expiresAt;
 
@@ -53,6 +56,9 @@ public class EmailOtpToken {
         }
         if (isUsed == null) {
             isUsed = Boolean.FALSE;
+        }
+        if (purpose == null || purpose.isBlank()) {
+            purpose = "LOGIN";
         }
     }
 }

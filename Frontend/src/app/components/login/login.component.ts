@@ -11,6 +11,8 @@ import { PermissionService } from '../../services/permission.service';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { Constants } from '../../utils/constant';
 
+type ForgotStep = 'none' | 'request' | 'verify' | 'reset' | 'success';
+
 @Component({
   selector: 'app-login',
   standalone: true,
@@ -22,11 +24,13 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
   private settingsSub?: Subscription;
   private autofillInterval?: ReturnType<typeof setInterval>;
   private autofillTimeout?: ReturnType<typeof setTimeout>;
+
   username = '';
   password = '';
+  rememberMe = true;
   isLoading = false;
   loginError: string | null = null;
-  loginSuccess: boolean = false;
+  loginSuccess = false;
   showPassword = false;
 
   // 2FA OTP verification state
@@ -39,6 +43,17 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
   otpResendCooldown = 0;
   otpExpiryMinutes = 10;
   private otpCooldownTimer: ReturnType<typeof setInterval> | null = null;
+
+  // Forgot Password state machine
+  forgotStep: ForgotStep = 'none';
+  forgotIdentifier = '';
+  resetToken = '';
+  resetUsername = '';
+  newPassword = '';
+  confirmNewPassword = '';
+  showNewPassword = false;
+  showConfirmNewPassword = false;
+  forgotSuccessMsg = '';
 
   appName = Constants.APP.NAME;
   loginTagline = Constants.SETTINGS.DEFAULT_LOGIN_TAGLINE;
@@ -59,6 +74,14 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
   ) {}
 
   ngOnInit() {
+    this.rememberMe = this.authService.isRememberMeEnabled();
+    if (this.rememberMe) {
+      const remembered = this.authService.getRememberedUsername();
+      if (remembered) {
+        this.username = remembered;
+      }
+    }
+
     this.settingsSub = this.appSettingsService.settings$.subscribe(cfg => {
       this.appName = cfg.appName;
       this.loginTagline = cfg.loginTagline;
@@ -83,7 +106,6 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit() {
-    // Periodically check for browser autofill on page load
     this.autofillInterval = setInterval(() => {
       this.checkAutofill();
       if (this.username && this.password && this.autofillInterval) {
@@ -92,7 +114,6 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
       }
     }, 200);
 
-    // Stop interval after 3 seconds
     this.autofillTimeout = setTimeout(() => {
       if (this.autofillInterval) {
         clearInterval(this.autofillInterval);
@@ -105,11 +126,157 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
     this.settingsSub?.unsubscribe();
     if (this.autofillInterval) clearInterval(this.autofillInterval);
     if (this.autofillTimeout) clearTimeout(this.autofillTimeout);
-    if (this.otpCooldownTimer) clearInterval(this.otpCooldownTimer);
+    this.clearOtpTimer();
+  }
+
+  get isOtpView(): boolean {
+    return this.isOtpStep || this.forgotStep === 'verify';
+  }
+
+  get headerTitle(): string {
+    if (this.isOtpStep) return 'Verify Your Login';
+    if (this.forgotStep === 'request') return 'Forgot Password';
+    if (this.forgotStep === 'verify') return 'Verify Your Email';
+    if (this.forgotStep === 'reset') return 'Set New Password';
+    if (this.forgotStep === 'success') return 'Password Updated';
+    return 'Sign In';
+  }
+
+  get hasMinLength(): boolean { return this.newPassword.length >= 8; }
+  get hasUppercase(): boolean { return /[A-Z]/.test(this.newPassword); }
+  get hasLowercase(): boolean { return /[a-z]/.test(this.newPassword); }
+  get hasNumber(): boolean { return /[0-9]/.test(this.newPassword); }
+  get hasSpecial(): boolean { return /[^A-Za-z0-9]/.test(this.newPassword); }
+  get isNewPasswordStrong(): boolean {
+    return this.hasMinLength && this.hasUppercase && this.hasLowercase && this.hasNumber && this.hasSpecial;
+  }
+  get passwordsMatch(): boolean {
+    return this.newPassword.length > 0 && this.newPassword === this.confirmNewPassword;
   }
 
   onForgotPassword(): void {
-    this.toastService.info('Please contact your Super Administrator to reset your password.');
+    this.clearOtpTimer();
+    this.isOtpStep = false;
+    this.forgotStep = 'request';
+    this.forgotIdentifier = (this.username || '').trim();
+    this.resetToken = '';
+    this.resetUsername = '';
+    this.newPassword = '';
+    this.confirmNewPassword = '';
+    this.showNewPassword = false;
+    this.showConfirmNewPassword = false;
+    this.loginError = null;
+    this.loginSuccess = false;
+  }
+
+  onRequestResetOtp(): void {
+    const id = (this.forgotIdentifier || '').trim();
+    if (!id) {
+      this.loginError = Constants.AUTH.RESET_IDENTIFIER_REQUIRED_MSG;
+      return;
+    }
+    this.isLoading = true;
+    this.loginError = null;
+    this.authService.requestPasswordReset(id).subscribe({
+      next: data => {
+        this.isLoading = false;
+        this.enterForgotVerifyStep(data);
+      },
+      error: err => {
+        this.isLoading = false;
+        this.loginError = err.error?.message || 'Unable to send password reset code right now.';
+      }
+    });
+  }
+
+  private enterForgotVerifyStep(data: any): void {
+    this.forgotStep = 'verify';
+    this.otpChallengeToken = data.challengeToken;
+    this.otpMaskedEmail = data.emailMasked || 'your registered email';
+    this.otpExpiryMinutes = Math.max(1, Math.round((Number(data.expiresInSeconds) || 600) / 60));
+    this.otpCode = '';
+    this.otpDigits = ['', '', '', '', '', ''];
+    this.startOtpCooldown(Number(data.resendCooldownSeconds) || 60);
+    setTimeout(() => this.focusOtpBox(0), 60);
+    if (data.message) {
+      this.toastService.info(data.message);
+    }
+  }
+
+  onVerifyResetOtp(): void {
+    this.syncOtpCode();
+    const code = (this.otpCode || '').replace(/\D/g, '').trim();
+    if (code.length !== 6) {
+      this.loginError = Constants.AUTH.OTP_REQUIRED_MSG;
+      return;
+    }
+    this.isLoading = true;
+    this.loginError = null;
+    this.authService.verifyPasswordResetOtp(this.otpChallengeToken, code).subscribe({
+      next: data => {
+        this.isLoading = false;
+        this.clearOtpTimer();
+        this.resetToken = data.resetToken;
+        this.resetUsername = data.username || this.forgotIdentifier;
+        this.forgotStep = 'reset';
+        this.newPassword = '';
+        this.confirmNewPassword = '';
+        if (data.message) {
+          this.toastService.success(data.message);
+        }
+      },
+      error: err => {
+        this.isLoading = false;
+        this.loginError = err.error?.message || 'Invalid verification code. Please try again.';
+      }
+    });
+  }
+
+  onResendResetOtp(): void {
+    if (this.otpResendCooldown > 0 || !this.otpChallengeToken) {
+      return;
+    }
+    this.isLoading = true;
+    this.loginError = null;
+    this.authService.resendPasswordResetOtp(this.otpChallengeToken).subscribe({
+      next: data => {
+        this.isLoading = false;
+        this.enterForgotVerifyStep(data);
+        this.toastService.success(Constants.AUTH.OTP_RESENT_MSG);
+      },
+      error: err => {
+        this.isLoading = false;
+        this.loginError = err.error?.message || 'Could not resend verification code.';
+      }
+    });
+  }
+
+  onSubmitNewPassword(): void {
+    if (!this.isNewPasswordStrong) {
+      this.loginError = Constants.AUTH.RESET_PASSWORD_WEAK_MSG;
+      return;
+    }
+    if (!this.passwordsMatch) {
+      this.loginError = Constants.AUTH.RESET_PASSWORD_MISMATCH_MSG;
+      return;
+    }
+    this.isLoading = true;
+    this.loginError = null;
+    this.authService.resetPassword(this.resetToken, this.newPassword).subscribe({
+      next: data => {
+        this.isLoading = false;
+        this.forgotStep = 'success';
+        this.forgotSuccessMsg = data?.message || 'Password updated successfully! You can now sign in with your new password.';
+        this.username = data?.username || this.resetUsername || this.forgotIdentifier;
+        this.password = '';
+        this.resetToken = '';
+        this.toastService.success(this.forgotSuccessMsg);
+      },
+      error: err => {
+        this.isLoading = false;
+        this.loginError = err.error?.message || 'Failed to update password. Please try again.';
+      }
+    });
   }
 
   @HostListener('window:mousemove')
@@ -120,6 +287,9 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   checkAutofill() {
+    if (this.forgotStep !== 'none' || this.isOtpStep) {
+      return;
+    }
     if (this.usernameInput?.nativeElement?.value && this.username !== this.usernameInput.nativeElement.value) {
       this.username = this.usernameInput.nativeElement.value;
     }
@@ -149,7 +319,7 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
     this.isLoading = true;
     this.loginError = null;
     this.loginSuccess = false;
-    
+
     this.authService.login({ username: u, password: p }).subscribe({
       next: data => {
         this.isLoading = false;
@@ -250,6 +420,10 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   onVerifyOtp() {
+    if (this.forgotStep === 'verify') {
+      this.onVerifyResetOtp();
+      return;
+    }
     this.syncOtpCode();
     const code = (this.otpCode || '').replace(/\D/g, '').trim();
     if (code.length !== 6) {
@@ -272,6 +446,10 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   onResendOtp() {
+    if (this.forgotStep === 'verify') {
+      this.onResendResetOtp();
+      return;
+    }
     if (this.otpResendCooldown > 0 || !this.otpChallengeToken) {
       return;
     }
@@ -293,15 +471,21 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
   backToCredentials() {
     this.clearOtpTimer();
     this.isOtpStep = false;
+    this.forgotStep = 'none';
     this.otpChallengeToken = '';
     this.otpCode = '';
     this.otpDigits = ['', '', '', '', '', ''];
     this.otpMaskedEmail = '';
+    this.resetToken = '';
+    this.newPassword = '';
+    this.confirmNewPassword = '';
     this.loginError = null;
+    this.loginSuccess = false;
   }
 
   private enterOtpStep(data: any) {
     this.isOtpStep = true;
+    this.forgotStep = 'none';
     this.otpChallengeToken = data.challengeToken;
     this.otpMaskedEmail = data.emailMasked || 'your registered email';
     this.otpExpiryMinutes = Math.max(1, Math.round((Number(data.expiresInSeconds) || 600) / 60));
@@ -337,8 +521,9 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
     this.loginSuccess = true;
     const userTheme = data.theme || Constants.THEME.DEFAULT;
     const resolvedUsername = data.username || fallbackUsername;
+    this.authService.saveRememberedUsername(resolvedUsername, this.rememberMe);
     this.themeService.applyUserTheme(userTheme, resolvedUsername);
-    this.authService.saveToken(data.token);
+    this.authService.saveToken(data.token, this.rememberMe);
 
     const username = this.authService.getUsername();
     if (username && username !== resolvedUsername) {

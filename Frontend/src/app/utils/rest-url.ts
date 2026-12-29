@@ -31,7 +31,11 @@ export const RestUrl = {
   AUTH: {
     LOGIN: '/auth/login',
     VERIFY_OTP: '/auth/verify-otp',
-    RESEND_OTP: '/auth/resend-otp'
+    RESEND_OTP: '/auth/resend-otp',
+    FORGOT_PASSWORD_REQUEST: '/auth/forgot-password/request',
+    FORGOT_PASSWORD_VERIFY_OTP: '/auth/forgot-password/verify-otp',
+    FORGOT_PASSWORD_RESEND_OTP: '/auth/forgot-password/resend-otp',
+    FORGOT_PASSWORD_RESET: '/auth/forgot-password/reset'
   },
   PROJECTS: '/projects',
   PROJECTS_CONFIG: '/projects/config',

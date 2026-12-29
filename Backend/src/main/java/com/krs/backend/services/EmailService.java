@@ -2,9 +2,11 @@ package com.krs.backend.services;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.krs.backend.models.AppSettings;
 import com.krs.backend.models.EmailConfig;
 import com.krs.backend.models.EmailLog;
 import com.krs.backend.models.EmailTemplate;
+import com.krs.backend.repositories.AppSettingsRepository;
 import com.krs.backend.repositories.EmailConfigRepository;
 import com.krs.backend.repositories.EmailLogRepository;
 import com.krs.backend.repositories.EmailTemplateRepository;
@@ -47,9 +49,16 @@ public class EmailService {
     private final EmailConfigRepository emailConfigRepository;
     private final EmailTemplateRepository emailTemplateRepository;
     private final EmailLogRepository emailLogRepository;
+    private final AppSettingsRepository appSettingsRepository;
 
     @Value("${app.name:KRS Construction}")
     private String appName;
+
+    @Value("${app.settings.default-org-title:Gujarat PWD}")
+    private String defaultOrgTitle;
+
+    @Value("${app.public.backend-url:https://krs-backend-uv4l.onrender.com}")
+    private String publicBackendUrl;
 
     @Value("${brevo.api.key:}")
     private String brevoApiKey;
@@ -92,10 +101,12 @@ public class EmailService {
 
     public EmailService(EmailConfigRepository emailConfigRepository,
                         EmailTemplateRepository emailTemplateRepository,
-                        EmailLogRepository emailLogRepository) {
+                        EmailLogRepository emailLogRepository,
+                        AppSettingsRepository appSettingsRepository) {
         this.emailConfigRepository = emailConfigRepository;
         this.emailTemplateRepository = emailTemplateRepository;
         this.emailLogRepository = emailLogRepository;
+        this.appSettingsRepository = appSettingsRepository;
     }
 
     @Transactional
@@ -204,7 +215,9 @@ public class EmailService {
         // Redact live OTP values before storing in email_logs so audit viewers cannot bypass 2FA
         String logSubject = renderedSubject;
         String logHtml = renderedHtml;
-        if ("LOGIN_OTP".equalsIgnoreCase(template.getTemplateCode()) && mergedVars.containsKey("OTP_CODE")) {
+        if (("LOGIN_OTP".equalsIgnoreCase(template.getTemplateCode())
+                || "PASSWORD_RESET_OTP".equalsIgnoreCase(template.getTemplateCode()))
+                && mergedVars.containsKey("OTP_CODE")) {
             String rawOtp = mergedVars.get("OTP_CODE");
             if (hasText(rawOtp)) {
                 logSubject = logSubject.replace(rawOtp, "******");
@@ -354,14 +367,35 @@ public class EmailService {
     }
 
     private Map<String, String> buildMergedVariables(EmailConfig config, Map<String, String> variables) {
+        AppSettings liveSettings = appSettingsRepository.findById(1L).orElse(null);
+        String resolvedAppName = (liveSettings != null && hasText(liveSettings.getAppName()))
+                ? liveSettings.getAppName().trim()
+                : appName;
+        String resolvedOrgTitle = (liveSettings != null && hasText(liveSettings.getOrganizationTitle()))
+                ? liveSettings.getOrganizationTitle().trim()
+                : defaultOrgTitle;
+        String resolvedLogoUrl = resolveEmailLogoUrl(config, liveSettings);
+
         Map<String, String> merged = new HashMap<>();
-        merged.put("APP_NAME", appName);
-        merged.put("LOGO_URL", hasText(config.getLogoUrl()) ? config.getLogoUrl() : defaultLogoUrl);
+        merged.put("APP_NAME", resolvedAppName);
+        merged.put("ORG_TITLE", resolvedOrgTitle);
+        merged.put("LOGO_URL", resolvedLogoUrl);
         merged.put("YEAR", String.valueOf(Year.now(ZoneId.systemDefault()).getValue()));
         if (variables != null) {
             merged.putAll(variables);
         }
         return merged;
+    }
+
+    private String resolveEmailLogoUrl(EmailConfig config, AppSettings liveSettings) {
+        if (liveSettings != null && hasText(liveSettings.getLogoStoragePath()) && hasText(publicBackendUrl)) {
+            String base = publicBackendUrl.trim().replaceAll("/+$", "");
+            long version = liveSettings.getUpdatedAt() != null
+                    ? liveSettings.getUpdatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    : 1L;
+            return base + "/api/public/app-settings/logo?v=" + version;
+        }
+        return hasText(config.getLogoUrl()) ? config.getLogoUrl().trim() : defaultLogoUrl;
     }
 
     private String renderPlaceholders(String input, Map<String, String> variables, boolean escapeHtml) {
@@ -434,8 +468,10 @@ public class EmailService {
             target.setPlaceholders(incoming.getPlaceholders().trim());
         }
         if (incoming.getIsActive() != null) {
-            if ("LOGIN_OTP".equalsIgnoreCase(target.getTemplateCode()) && Boolean.FALSE.equals(incoming.getIsActive())) {
-                throw new IllegalArgumentException("The LOGIN_OTP system template cannot be disabled.");
+            if (("LOGIN_OTP".equalsIgnoreCase(target.getTemplateCode())
+                    || "PASSWORD_RESET_OTP".equalsIgnoreCase(target.getTemplateCode()))
+                    && Boolean.FALSE.equals(incoming.getIsActive())) {
+                throw new IllegalArgumentException("System OTP templates cannot be disabled.");
             }
             target.setIsActive(incoming.getIsActive());
         }
@@ -446,8 +482,9 @@ public class EmailService {
     public void deleteTemplate(Long id) {
         EmailTemplate target = emailTemplateRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Email template not found with id: " + id));
-        if ("LOGIN_OTP".equalsIgnoreCase(target.getTemplateCode())) {
-            throw new IllegalArgumentException("The LOGIN_OTP system template cannot be deleted.");
+        if ("LOGIN_OTP".equalsIgnoreCase(target.getTemplateCode())
+                || "PASSWORD_RESET_OTP".equalsIgnoreCase(target.getTemplateCode())) {
+            throw new IllegalArgumentException("System OTP templates cannot be deleted.");
         }
         emailTemplateRepository.delete(target);
     }

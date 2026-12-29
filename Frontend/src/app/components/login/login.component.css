@@ -340,12 +340,12 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-[data-theme="dark"] .form-container {
+:host-context([data-theme="dark"]) .form-container {
   background: #1e293b;
   border-color: #334155;
 }
 
-[data-theme="dark"] .form-group input {
+:host-context([data-theme="dark"]) .form-group input {
   background: #0f172a;
   color: #f8fafc;
 }
@@ -479,25 +479,25 @@
   opacity: 0.65;
 }
 
-[data-theme="dark"] .otp-email-pill {
+:host-context([data-theme="dark"]) .otp-email-pill {
   background: rgba(37, 99, 235, 0.18);
   border-color: rgba(96, 165, 250, 0.4);
   color: #93c5fd;
 }
 
-[data-theme="dark"] .form-group .otp-boxes-row input.otp-digit-box {
+:host-context([data-theme="dark"]) .form-group .otp-boxes-row input.otp-digit-box {
   background: #0f172a;
   border-color: #475569;
   color: #f8fafc;
 }
 
-[data-theme="dark"] .form-group .otp-boxes-row input.otp-digit-box:focus {
+:host-context([data-theme="dark"]) .form-group .otp-boxes-row input.otp-digit-box:focus {
   border-color: #60a5fa;
   background: #1e293b;
   box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.25);
 }
 
-[data-theme="dark"] .form-group .otp-boxes-row input.otp-digit-box.filled {
+:host-context([data-theme="dark"]) .form-group .otp-boxes-row input.otp-digit-box.filled {
   background: rgba(37, 99, 235, 0.22);
   border-color: #60a5fa;
   color: #dbeafe;
@@ -514,5 +514,80 @@
     height: 46px;
     line-height: 46px;
     font-size: 1.25rem;
+  }
+}
+
+/* Forgot Password & Remember Me Enhancements */
+.forgot-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.header-icon.reset-success-icon {
+  background: linear-gradient(135deg, #dcfce7, #ecfdf5);
+  color: #059669;
+  border: 1px solid #86efac;
+}
+
+.pwd-rules-list {
+  list-style: none;
+  padding: 10px 14px;
+  margin: 0 0 18px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.pwd-rules-list li.met {
+  color: #059669;
+  font-weight: 600;
+}
+
+:host-context([data-theme="dark"]) .pwd-rules-list {
+  background: #0f172a;
+  border-color: #334155;
+  color: #94a3b8; /* NOSONAR */
+}
+
+:host-context([data-theme="dark"]) .pwd-rules-list li.met {
+  color: #34d399; /* NOSONAR */
+}
+
+.reset-success-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  text-align: center;
+  padding-top: 4px;
+}
+
+.reset-success-text {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  border: 1px solid #86efac;
+  color: #065f46;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+:host-context([data-theme="dark"]) .reset-success-text {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.35);
+  color: #6ee7b7; /* NOSONAR */
+}
+
+@media (max-width: 460px) {
+  .pwd-rules-list {
+    grid-template-columns: 1fr;
   }
 }

@@ -38,6 +38,11 @@ public class AuthTokenFilter extends OncePerRequestFilter {
         try {
             String jwt = parseJwt(request);
             if (jwt != null && jwtUtils.validateJwtToken(jwt)) {
+                String purpose = jwtUtils.getPurposeFromJwtToken(jwt);
+                if ("PASSWORD_RESET".equalsIgnoreCase(purpose)) {
+                    filterChain.doFilter(request, response);
+                    return;
+                }
                 String username = jwtUtils.getUserNameFromJwtToken(jwt);
 
                 // Validate password fingerprint — reject token if password was changed

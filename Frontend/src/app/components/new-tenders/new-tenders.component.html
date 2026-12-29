@@ -40,7 +40,7 @@
     <div class="nt-kpi-label">Award %</div>
     <div class="nt-kpi-val">{{ summary.awardPercentage | number:'1.0-2' }}%</div>
   </div>
-  <div class="nt-kpi-card red" style="cursor: pointer;" (click)="resultFilter = 'Not Awarded'; emdFilter = 'Pending'" (keydown.enter)="resultFilter = 'Not Awarded'; emdFilter = 'Pending'" (keydown.space)="resultFilter = 'Not Awarded'; emdFilter = 'Pending'" tabindex="0" role="button" title="Click to view Not Awarded tenders with Pending EMD">
+  <div class="nt-kpi-card red" style="cursor: pointer;" (click)="resultFilter = 'Not Awarded'; emdFilter = 'Pending'" (keydown.enter)="resultFilter = 'Not Awarded'; emdFilter = 'Pending'" (keydown.space)="$event.preventDefault(); resultFilter = 'Not Awarded'; emdFilter = 'Pending'" tabindex="0" role="button" title="Click to view Not Awarded tenders with Pending EMD">
     <div class="nt-kpi-label">Not Awarded · EMD Pending</div>
     <div class="nt-kpi-val">{{ notAwardedEmdPendingCount }}</div>
     <div class="nt-sub" style="margin-top: 2px; font-weight: 700;">₹{{ notAwardedEmdPendingAmount | number:'1.0-0' }}</div>

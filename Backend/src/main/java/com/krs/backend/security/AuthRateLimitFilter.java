@@ -31,6 +31,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     @Value("${app.security.rate-limit.resend-otp-per-minute:5}")
     private int resendOtpPerMinute;
 
+    @Value("${app.security.rate-limit.forgot-password-per-minute:5}")
+    private int forgotPasswordPerMinute;
+
     @Value("${app.security.rate-limit.public-per-minute:60}")
     private int publicPerMinute;
 
@@ -127,6 +130,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if (path.startsWith("/api/auth/resend-otp")) {
             return resendOtpPerMinute;
         }
+        if (path.startsWith("/api/auth/forgot-password/")) {
+            return forgotPasswordPerMinute;
+        }
         if (path.startsWith("/api/public/")) {
             return publicPerMinute;
         }
@@ -137,6 +143,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if (path.startsWith("/api/auth/login")) return "login";
         if (path.startsWith("/api/auth/verify-otp")) return "otp";
         if (path.startsWith("/api/auth/resend-otp")) return "resend";
+        if (path.startsWith("/api/auth/forgot-password/")) return "forgot-pwd";
         return "public";
     }
 

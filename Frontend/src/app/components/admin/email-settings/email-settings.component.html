@@ -73,15 +73,15 @@
       </div>
 
       <div class="form-group" style="margin-top: 12px;">
-        <label for="cfgLogoUrl">Application Logo URL (embedded in all emails)</label>
+        <label for="cfgLogoUrl">Fallback Logo URL (used only if no custom logo is uploaded in Settings)</label>
         <input id="cfgLogoUrl" type="text" [(ngModel)]="config.logoUrl" [disabled]="!canEdit" placeholder="https://krs-construction.vercel.app/assets/logo.jpg">
-        <div class="email-brand-preview" *ngIf="config.logoUrl">
+        <div class="email-brand-preview">
           <div class="email-brand-logo-wrap">
-            <img [src]="config.logoUrl" alt="Application Logo Preview" class="logo-preview-img">
+            <img [src]="effectiveLogoUrl" alt="Application Logo Preview" class="logo-preview-img">
           </div>
           <div>
-            <div class="brand-name">{{ config.senderName || Constants.APP.NAME }}</div>
-            <div class="brand-sub">Two-Factor Security Verification</div>
+            <div class="brand-name">{{ effectiveAppName }}</div>
+            <div class="brand-sub">{{ hasCustomAppLogo ? 'Live custom logo synced from System Settings' : effectiveOrgTitle }}</div>
           </div>
         </div>
       </div>
@@ -124,7 +124,7 @@
         <div class="chk-row" [class.ok]="quota.apiKeyConfigured">{{ quota.apiKeyConfigured ? '✓' : '○' }} Brevo API key configured on server</div>
         <div class="chk-row" [class.ok]="quota.brevoEnabled">{{ quota.brevoEnabled ? '✓' : '○' }} Email service enabled</div>
         <div class="chk-row" [class.ok]="!!config.senderEmail">{{ config.senderEmail ? '✓' : '○' }} Sender email set ({{ config.senderEmail || 'missing' }})</div>
-        <div class="chk-row" [class.ok]="!!config.logoUrl">{{ config.logoUrl ? '✓' : '○' }} Logo URL configured</div>
+        <div class="chk-row" [class.ok]="!!effectiveLogoUrl">{{ hasCustomAppLogo ? '✓ Custom logo synced from System Settings' : (config.logoUrl ? '✓ Fallback logo URL configured' : '○ Logo URL missing') }}</div>
         <div class="chk-row" [class.ok]="quota.remainingToday > 0">{{ quota.remainingToday > 0 ? '✓' : '!' }} Daily quota remaining: {{ quota.remainingToday }}</div>
       </div>
 
@@ -136,7 +136,7 @@
         <button type="button" class="btn btn-primary" (click)="sendTestEmail()">Send Test Email</button>
       </div>
       <div class="info-note">
-        <strong>Tip:</strong> Verify <strong>{{ config.senderEmail || 'your sender email' }}</strong> under <em>Senders &amp; IP</em> in your Brevo dashboard before testing.
+        <strong>Tip:</strong> Verify <strong>{{ config.senderEmail || 'your sender email' }}</strong> under <em>Senders &amp; IP</em>&nbsp; in your Brevo dashboard before testing.
       </div>
     </div>
   </div>
@@ -164,7 +164,7 @@
           <div class="tpl-card-actions">
             <button type="button" class="btn btn-secondary btn-sm" (click)="openPreviewModal(tpl)">👁️ Preview</button>
             <button *ngIf="canEdit" type="button" class="btn btn-primary btn-sm" (click)="openEditTemplate(tpl)">✏️ Edit</button>
-            <button type="button" class="btn btn-secondary btn-sm btn-danger-outline" *ngIf="canDelete && tpl.templateCode !== 'LOGIN_OTP'" (click)="deleteTemplate(tpl)">Delete</button>
+            <button type="button" class="btn btn-secondary btn-sm btn-danger-outline" *ngIf="canDelete && !isSystemOtpTemplate(tpl.templateCode)" (click)="deleteTemplate(tpl)">Delete</button>
           </div>
         </div>
       </div>

@@ -136,7 +136,7 @@
               style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;">Filter
               Tender ID</label>
             <input id="filterTenderId" type="text" inputmode="numeric" (keypress)="onlyNumeric($event)" (keyup.enter)="applyFilters()" (ngModelChange)="onSearchInput()"
-              [(ngModel)]="filters['tenderId']" placeholder="🔍 Tender ID" class="col-filter">
+              [(ngModel)]="filters['tenderId']" placeholder="Tender ID" class="col-filter">
           </td>
           <td>
             <label for="filterNoticeNo" class="sr-only"
@@ -1042,7 +1042,7 @@
   <div *ngIf="activeTab === 'documents'">
     <div class="card">
       <div class="card-hdr" style="display: flex; justify-content: space-between; align-items: center;">
-        <span>📁 Project Documents Repository (Tracked in database & stored in local folder)</span>
+        <span>📁 Project Documents Repository (Tracked in database &amp; stored securely in cloud/server storage)</span>
         <button *ngIf="permissionService.can(PAGE_KEY, ACTION.UPLOAD)" type="button" class="btn btn-primary btn-sm" (click)="openUploadModal()" style="font-size: 12px; padding: 6px 14px;">
           + Upload New Document
         </button>

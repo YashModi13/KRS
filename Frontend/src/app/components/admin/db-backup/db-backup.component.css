@@ -399,12 +399,22 @@
 .dbb-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.8px;
+  font-size: 12px;
+  table-layout: auto;
+}
+
+.dbb-table th,
+.dbb-table td {
+  padding: 9px 10px;
 }
 
 .dbb-strong {
   font-weight: 700;
   color: var(--text);
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dbb-sub {

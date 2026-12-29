@@ -48,6 +48,28 @@ public class JwtUtils {
                 .compact();
     }
 
+    private static final long PASSWORD_RESET_TTL_MS = 10L * 60L * 1000L;
+
+    public String generatePasswordResetToken(String username, String passwordHash) {
+        String fingerprint = passwordHash != null && passwordHash.length() > 8
+                ? passwordHash.substring(passwordHash.length() - 8)
+                : "";
+        Instant now = Instant.now(Clock.systemUTC());
+        return Jwts.builder()
+                .setSubject(username)
+                .claim("purpose", "PASSWORD_RESET")
+                .claim("pwdfp", fingerprint)
+                .setIssuedAt(Date.from(now))
+                .setExpiration(Date.from(now.plusMillis(PASSWORD_RESET_TTL_MS)))
+                .signWith(key(), SignatureAlgorithm.HS256)
+                .compact();
+    }
+
+    public String getPurposeFromJwtToken(String token) {
+        return Jwts.parserBuilder().setSigningKey(key()).build()
+                .parseClaimsJws(token).getBody().get("purpose", String.class);
+    }
+
     public String getUserNameFromJwtToken(String token) {
         return Jwts.parserBuilder().setSigningKey(key()).build()
                 .parseClaimsJws(token).getBody().getSubject();
