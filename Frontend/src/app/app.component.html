@@ -188,71 +188,97 @@
             <span *ngIf="activeNotifFilter === 'read'">No read notifications yet</span>
           </div>
 
-          <div class="notif-item" *ngFor="let notif of filteredNotifications" [class.unread]="!notif.isRead"
-            [class.is-read]="notif.isRead" [class.expanded-card]="notif.isExpanded" [ngClass]="getNotifTypeClass(notif)"
+          <div class="notif-item notif-card-v2" *ngFor="let notif of filteredNotifications"
+            [class.unread]="!notif.isRead"
+            [class.is-read]="notif.isRead"
+            [class.expanded-card]="notif.isExpanded"
+            [ngClass]="getNotifTypeClass(notif)"
             role="button" tabindex="0"
             (click)="toggleNotification(notif)"
             (keydown.enter)="toggleNotification(notif)"
             (keydown.space)="$event.preventDefault(); toggleNotification(notif)">
-            <div class="notif-icon">
+            <div class="notif-icon notif-icon-v2" aria-hidden="true">
               <span>{{ getNotifIcon(notif) }}</span>
             </div>
             <div class="notif-content">
-              <div class="notif-header-row"
-                style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px;">
-                <div class="notif-type-pill" *ngIf="getNotifCategoryName(notif)">{{ getNotifCategoryName(notif) }}</div>
-                <div style="display: inline-flex; align-items: center; gap: 6px;">
+              <div class="notif-top-bar">
+                <div class="notif-badges-left">
+                  <span *ngIf="getNotificationAudit(notif) as topAudit" class="notif-diff-act" [ngClass]="'act-' + topAudit.action.toLowerCase()">
+                    {{ topAudit.action === 'CREATE' ? 'ADDED' : (topAudit.action === 'DELETE' ? 'DELETED' : 'UPDATED') }}
+                  </span>
+                  <span class="notif-type-pill" *ngIf="getNotifCategoryName(notif)">{{ getNotifCategoryName(notif) }}</span>
+                  <span class="notif-module-chip" *ngIf="getNotificationAudit(notif)?.module as modName">{{ modName }}</span>
+                </div>
+                <div class="notif-badges-right">
                   <button type="button" class="read-status-badge is-read-badge" *ngIf="notif.isRead"
-                    (click)="toggleSingleRead(notif, $event)" title="Click to mark as unread">
+                    (click)="toggleSingleRead(notif, $event)" title="Mark as unread">
                     ✓ Read
                   </button>
                   <button type="button" class="read-status-badge unread-badge" *ngIf="!notif.isRead"
-                    (click)="toggleSingleRead(notif, $event)" title="Click to mark as read">
+                    (click)="toggleSingleRead(notif, $event)" title="Mark as read">
                     ● New
                   </button>
-                  <button type="button" class="read-status-badge" (click)="archiveNotification(notif, $event)" title="Dismiss notification" aria-label="Dismiss notification">
+                  <button type="button" class="notif-dismiss-x" (click)="archiveNotification(notif, $event)" title="Dismiss notification" aria-label="Dismiss notification">
                     ✕
                   </button>
                 </div>
               </div>
-              <div *ngIf="notif.title" style="font-weight: 700; font-size: 12.5px; margin-bottom: 2px;">{{ notif.title }}</div>
-              <div class="notif-msg" [class.expanded]="notif.isExpanded">{{ displayNotificationMessage(notif.message) }}</div>
+
+              <div *ngIf="notif.title" class="notif-title-v2">{{ notif.title }}</div>
+              <div class="notif-msg notif-msg-v2" [class.expanded]="notif.isExpanded">{{ displayNotificationMessage(notif.message) }}</div>
+
+              <div class="notif-expand-hint" *ngIf="!notif.isExpanded && getNotificationAudit(notif)?.fields?.length as cnt">
+                ▸ Click to view {{ cnt }} detail{{ cnt === 1 ? '' : 's' }}
+              </div>
+
               <div class="notif-diff-box" *ngIf="notif.isExpanded && getNotificationAudit(notif) as audit"
                 (click)="$event.stopPropagation()"
                 (keydown.enter)="$event.stopPropagation()"
                 (keydown.space)="$event.stopPropagation()">
-                <div class="notif-diff-hdr" *ngIf="audit.fields.length">
-                  <span class="notif-diff-act" [ngClass]="'act-' + audit.action.toLowerCase()">
-                    {{ audit.action === 'CREATE' ? 'ADDED' : (audit.action === 'DELETE' ? 'DELETED' : 'UPDATED') }}
-                  </span>
-                  <span class="notif-diff-rec" *ngIf="audit.recordLabel">{{ audit.recordLabel }}</span>
+                <div class="notif-diff-hdr" *ngIf="audit.recordLabel">
+                  <span class="notif-diff-rec">{{ audit.recordLabel }}</span>
                 </div>
                 <div class="notif-diff-list" *ngIf="audit.fields.length">
-                  <div class="notif-diff-row" *ngFor="let f of audit.fields">
-                    <span class="notif-diff-key">{{ f.label }}</span>
-                    <span class="notif-diff-val" *ngIf="audit.action === 'UPDATE'">
-                      <span class="notif-val-old">{{ f.oldValue || '—' }}</span>
-                      <span class="notif-val-arrow">→</span>
-                      <span class="notif-val-new">{{ f.newValue || '—' }}</span>
-                    </span>
-                    <span class="notif-diff-val" *ngIf="audit.action === 'CREATE'">
-                      <span class="notif-val-new">{{ f.newValue || '—' }}</span>
-                    </span>
-                    <span class="notif-diff-val" *ngIf="audit.action === 'DELETE'">
-                      <span class="notif-val-old">{{ f.oldValue || '—' }}</span>
-                    </span>
-                  </div>
+                  <table class="notif-mini-table">
+                    <thead>
+                      <tr>
+                        <th>Field</th>
+                        <th *ngIf="audit.action === 'UPDATE'">Old → New</th>
+                        <th *ngIf="audit.action === 'CREATE'">Value</th>
+                        <th *ngIf="audit.action === 'DELETE'">Removed Value</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr *ngFor="let f of audit.fields">
+                        <td class="notif-mt-key">{{ f.label }}</td>
+                        <td class="notif-mt-val" *ngIf="audit.action === 'UPDATE'">
+                          <span class="notif-val-old">{{ f.oldValue || 'Not set' }}</span>
+                          <span class="notif-val-arrow">→</span>
+                          <span class="notif-val-new">{{ f.newValue || 'Not set' }}</span>
+                        </td>
+                        <td class="notif-mt-val" *ngIf="audit.action === 'CREATE'">
+                          <span class="notif-val-new">{{ f.newValue || 'Not set' }}</span>
+                        </td>
+                        <td class="notif-mt-val" *ngIf="audit.action === 'DELETE'">
+                          <span class="notif-val-old">{{ f.oldValue || 'Not set' }}</span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
               </div>
-              <div class="notif-meta" style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                <span [title]="notif.createdAt | localDateTime:'dd MMM yyyy, hh:mm:ss a'">
-                  {{ timeAgo(notif.createdAt) }} · {{ notif.createdAt | localDateTime:'dd MMM, hh:mm a' }}
+
+              <div class="notif-footer-v2">
+                <span class="notif-time-v2" [title]="notif.createdAt | localDateTime:'dd MMM yyyy, hh:mm:ss a'">
+                  <span *ngIf="notif.createdBy" class="notif-actor-tag">{{ notif.createdBy }}</span>
+                  <span>{{ timeAgo(notif.createdAt) }}</span>
+                  <span class="notif-dot-sep">·</span>
+                  <span>{{ notif.createdAt | localDateTime:'dd MMM, hh:mm a' }}</span>
                 </span>
                 <button
                   *ngIf="getNotificationTarget(notif) as target"
                   type="button"
-                  class="btn-text"
-                  style="font-size: 11px; padding: 0; font-weight: 700; white-space: nowrap;"
+                  class="notif-open-pill"
                   (click)="openNotificationTarget(notif, $event)"
                 >
                   {{ target.label }}
@@ -274,6 +300,7 @@
         [team]="myTeamData"
         (closeDrawer)="isMyTeamOpen = false"
         (refreshTeam)="loadMyTeam(false)"
+        (prefsModalChange)="isMyTeamPrefsOpen = $event"
       ></app-my-team-drawer>
 
       <!-- Sidebar -->

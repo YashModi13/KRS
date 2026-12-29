@@ -3,28 +3,21 @@ package com.krs.backend.services;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.krs.backend.models.AppSettings;
 import com.krs.backend.models.Approval;
 import com.krs.backend.models.DailyTask;
-import com.krs.backend.models.DbBackupConfig;
-import com.krs.backend.models.DepartmentMaster;
-import com.krs.backend.models.EmailConfig;
-import com.krs.backend.models.EmailTemplate;
 import com.krs.backend.models.NewTender;
+import com.krs.backend.models.NotificationModuleRule;
 import com.krs.backend.models.Project;
 import com.krs.backend.models.ProjectDeposit;
-import com.krs.backend.models.ProjectDocument;
 import com.krs.backend.models.ProjectLocation;
 import com.krs.backend.models.RaBill;
-import com.krs.backend.models.RaBillRateSettings;
-import com.krs.backend.models.RefPersonMaster;
-import com.krs.backend.models.RelatedToMaster;
 import com.krs.backend.models.Role;
-import com.krs.backend.models.Tender;
 import com.krs.backend.models.TodoGoal;
 import com.krs.backend.models.User;
+import com.krs.backend.repositories.NotificationModuleRuleRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.metamodel.EntityType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -68,8 +61,6 @@ public class AuditSnapshotService {
     private static final int MAX_FIELDS_IN_PAYLOAD = 40;
     private static final int MAX_VALUE_LENGTH = 200;
 
-    private static final Pattern LOCATION_ITEM_PATTERN = Pattern.compile("^/api/projects/\\d+/locations/(\\d+)(?:/completion)?/?$");
-    private static final Pattern DOCUMENT_ITEM_PATTERN = Pattern.compile("^/api/projects/\\d+/documents/(\\d+)/?$");
     private static final Pattern ID_AFTER_PREFIX_PATTERN = Pattern.compile("/(\\d+)(?:/|$)");
 
     private static final Set<String> SENSITIVE_FIELD_FRAGMENTS = Set.of(
@@ -191,31 +182,15 @@ public class AuditSnapshotService {
     public record AuditChangePayload(String action, String module, String recordLabel, String createdId,
                                      String metadataJson, String summaryText) {}
 
-    private record PrefixEntityMapping(String prefix, Class<?> entityClass, boolean singleton) {}
-
-    private static final List<PrefixEntityMapping> ENTITY_MAPPINGS = List.of(
-            new PrefixEntityMapping("/api/projects", Project.class, false),
-            new PrefixEntityMapping("/api/new-tenders", NewTender.class, false),
-            new PrefixEntityMapping("/api/ra-bills", RaBill.class, false),
-            new PrefixEntityMapping("/api/deposits", ProjectDeposit.class, false),
-            new PrefixEntityMapping("/api/approvals", Approval.class, false),
-            new PrefixEntityMapping("/api/tasks", DailyTask.class, false),
-            new PrefixEntityMapping("/api/todos", TodoGoal.class, false),
-            new PrefixEntityMapping("/api/users", User.class, false),
-            new PrefixEntityMapping("/api/roles", Role.class, false),
-            new PrefixEntityMapping("/api/department-masters", DepartmentMaster.class, false),
-            new PrefixEntityMapping("/api/ref-person-masters", RefPersonMaster.class, false),
-            new PrefixEntityMapping("/api/related-to-masters", RelatedToMaster.class, false),
-            new PrefixEntityMapping("/api/admin/email/templates", EmailTemplate.class, false),
-            new PrefixEntityMapping("/api/admin/email/config", EmailConfig.class, true),
-            new PrefixEntityMapping("/api/admin/db-backup/config", DbBackupConfig.class, true),
-            new PrefixEntityMapping("/api/settings/app", AppSettings.class, true),
-            new PrefixEntityMapping("/api/settings/ra-bill-rates", RaBillRateSettings.class, true),
-            new PrefixEntityMapping("/api/tenders", Tender.class, false)
-    );
+    private final NotificationModuleRuleRepository moduleRuleRepository;
+    private volatile Map<String, Class<?>> entityClassByName;
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    public AuditSnapshotService(NotificationModuleRuleRepository moduleRuleRepository) {
+        this.moduleRuleRepository = moduleRuleRepository;
+    }
 
     @Transactional(readOnly = true)
     public EntitySnapshot captureSnapshot(String path) {
@@ -319,29 +294,66 @@ public class AuditSnapshotService {
     private record EntityTarget(Class<?> entityClass, Long entityId, boolean singleton) {}
 
     private EntityTarget resolveEntityTarget(String path) {
-        Matcher locMatcher = LOCATION_ITEM_PATTERN.matcher(path);
-        if (locMatcher.matches()) {
-            return new EntityTarget(ProjectLocation.class, parseLong(locMatcher.group(1)), false);
-        }
-        Matcher docMatcher = DOCUMENT_ITEM_PATTERN.matcher(path);
-        if (docMatcher.matches()) {
-            return new EntityTarget(ProjectDocument.class, parseLong(docMatcher.group(1)), false);
-        }
-        for (PrefixEntityMapping mapping : ENTITY_MAPPINGS) {
-            if (!path.startsWith(mapping.prefix())) {
+        List<NotificationModuleRule> rules = new ArrayList<>(
+                moduleRuleRepository.findByIsEnabledTrueOrderBySortOrderAscIdAsc()
+        );
+        rules.sort((a, b) -> {
+            int ca = (a.getPathContains() != null && !a.getPathContains().isBlank()) ? 0 : 1;
+            int cb = (b.getPathContains() != null && !b.getPathContains().isBlank()) ? 0 : 1;
+            if (ca != cb) return Integer.compare(ca, cb);
+            int la = a.getApiPrefix() != null ? a.getApiPrefix().length() : 0;
+            int lb = b.getApiPrefix() != null ? b.getApiPrefix().length() : 0;
+            return Integer.compare(lb, la);
+        });
+        String lowerPath = path.toLowerCase(Locale.ENGLISH);
+        for (NotificationModuleRule rule : rules) {
+            if (rule.getEntityName() == null || rule.getEntityName().isBlank()) {
                 continue;
             }
-            if (mapping.singleton()) {
-                return new EntityTarget(mapping.entityClass(), null, true);
+            if (rule.getApiPrefix() == null || !path.startsWith(rule.getApiPrefix())) {
+                continue;
             }
-            String remainder = path.substring(mapping.prefix().length());
-            Matcher idMatcher = ID_AFTER_PREFIX_PATTERN.matcher(remainder);
-            if (idMatcher.find()) {
-                return new EntityTarget(mapping.entityClass(), parseLong(idMatcher.group(1)), false);
+            String contains = rule.getPathContains();
+            if (contains != null && !contains.isBlank() && !lowerPath.contains(contains.toLowerCase(Locale.ENGLISH))) {
+                continue;
             }
-            return null;
+            Class<?> entityClass = lookupEntityClass(rule.getEntityName());
+            if (entityClass == null) {
+                continue;
+            }
+            if (Boolean.TRUE.equals(rule.getIsSingleton())) {
+                return new EntityTarget(entityClass, null, true);
+            }
+            Long targetId = extractLastNumericId(path, rule.getApiPrefix());
+            return targetId != null ? new EntityTarget(entityClass, targetId, false) : null;
         }
         return null;
+    }
+
+    private Class<?> lookupEntityClass(String simpleName) {
+        Map<String, Class<?>> map = entityClassByName;
+        if (map == null) {
+            Map<String, Class<?>> built = new LinkedHashMap<>();
+            for (EntityType<?> entityType : entityManager.getMetamodel().getEntities()) {
+                Class<?> javaType = entityType.getJavaType();
+                if (javaType != null) {
+                    built.put(javaType.getSimpleName().toLowerCase(Locale.ENGLISH), javaType);
+                }
+            }
+            map = Map.copyOf(built);
+            entityClassByName = map;
+        }
+        return map.get(simpleName.trim().toLowerCase(Locale.ENGLISH));
+    }
+
+    private Long extractLastNumericId(String path, String prefix) {
+        String remainder = path.substring(prefix.length());
+        Matcher matcher = ID_AFTER_PREFIX_PATTERN.matcher(remainder);
+        String last = null;
+        while (matcher.find()) {
+            last = matcher.group(1);
+        }
+        return last != null ? parseLong(last) : null;
     }
 
     private Object findEntity(Class<?> entityClass, Long id, boolean singleton) {

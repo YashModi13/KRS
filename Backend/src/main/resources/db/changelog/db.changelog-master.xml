@@ -54,5 +54,8 @@
     <include file="db/changelog/changes/v47_add_email_log_body_html.sql" />
     <include file="db/changelog/changes/v48_add_user_last_seen_at.sql" />
     <include file="db/changelog/changes/v49_liability_period_months.sql" />
+    <include file="db/changelog/changes/v50_create_notification_module_rules.sql" />
+    <include file="db/changelog/changes/v51_fully_dynamic_notification_rules.sql" />
+    <include file="db/changelog/changes/v52_create_team_notification_preferences.sql" />
 
 </databaseChangeLog>

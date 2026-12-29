@@ -12,8 +12,6 @@ import org.springframework.web.util.ContentCachingRequestWrapper;
 import org.springframework.web.util.ContentCachingResponseWrapper;
 
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -24,30 +22,6 @@ public class RealtimeEventInterceptor implements HandlerInterceptor {
     private static final String ATTR_AUDIT_BEFORE = "KRS_AUDIT_BEFORE_SNAPSHOT";
     private static final Set<String> MUTATING_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
     private static final Set<String> SNAPSHOT_BEFORE_METHODS = Set.of("PUT", "PATCH", "DELETE");
-
-    private record TopicRule(String prefix, Set<String> topics) {}
-
-    private static final List<TopicRule> TOPIC_RULES = List.of(
-            new TopicRule("/api/admin/db-backup/restore", Set.of(RealtimeTopic.ALL)),
-            new TopicRule("/api/admin/db-backup", Set.of(RealtimeTopic.DB_BACKUP)),
-            new TopicRule("/api/admin/email", Set.of(RealtimeTopic.EMAIL_SETTINGS)),
-            new TopicRule("/api/admin/error-logs", Set.of(RealtimeTopic.ERROR_LOGS)),
-            new TopicRule("/api/new-tenders", Set.of(RealtimeTopic.NEW_TENDERS, RealtimeTopic.DASHBOARD, RealtimeTopic.PROJECTS, RealtimeTopic.DEPOSITS)),
-            new TopicRule("/api/projects", Set.of(RealtimeTopic.PROJECTS, RealtimeTopic.DASHBOARD, RealtimeTopic.DEPOSITS, RealtimeTopic.RA_BILLS, RealtimeTopic.APPROVALS)),
-            new TopicRule("/api/approvals", Set.of(RealtimeTopic.APPROVALS, RealtimeTopic.PROJECTS, RealtimeTopic.DASHBOARD, RealtimeTopic.RA_BILLS)),
-            new TopicRule("/api/ra-bills", Set.of(RealtimeTopic.RA_BILLS, RealtimeTopic.PROJECTS, RealtimeTopic.DEPOSITS, RealtimeTopic.DASHBOARD, RealtimeTopic.SETTINGS)),
-            new TopicRule("/api/deposits", Set.of(RealtimeTopic.DEPOSITS, RealtimeTopic.PROJECTS, RealtimeTopic.DASHBOARD)),
-            new TopicRule("/api/tasks", Set.of(RealtimeTopic.DAILY_TASKS, RealtimeTopic.DASHBOARD)),
-            new TopicRule("/api/todos", Set.of(RealtimeTopic.DASHBOARD)),
-            new TopicRule("/api/users", Set.of(RealtimeTopic.USERS, RealtimeTopic.PERMISSIONS)),
-            new TopicRule("/api/roles", Set.of(RealtimeTopic.ROLES, RealtimeTopic.PERMISSIONS)),
-            new TopicRule("/api/permissions", Set.of(RealtimeTopic.PERMISSIONS, RealtimeTopic.ROLES, RealtimeTopic.USERS)),
-            new TopicRule("/api/department-masters", Set.of(RealtimeTopic.MASTER_DATA, RealtimeTopic.PROJECTS, RealtimeTopic.NEW_TENDERS)),
-            new TopicRule("/api/ref-person-masters", Set.of(RealtimeTopic.MASTER_DATA, RealtimeTopic.PROJECTS, RealtimeTopic.NEW_TENDERS)),
-            new TopicRule("/api/related-to-masters", Set.of(RealtimeTopic.MASTER_DATA, RealtimeTopic.PROJECTS, RealtimeTopic.NEW_TENDERS)),
-            new TopicRule("/api/tenders", Set.of(RealtimeTopic.PROJECTS, RealtimeTopic.DASHBOARD)),
-            new TopicRule("/api/settings", Set.of(RealtimeTopic.APP_SETTINGS, RealtimeTopic.SETTINGS))
-    );
 
     private final RealtimeEventService realtimeEventService;
     private final ActivityHierarchyNotificationService hierarchyNotificationService;
@@ -165,12 +139,7 @@ public class RealtimeEventInterceptor implements HandlerInterceptor {
     }
 
     private Set<String> resolveTopics(String path) {
-        for (TopicRule rule : TOPIC_RULES) {
-            if (path.startsWith(rule.prefix())) {
-                return new LinkedHashSet<>(rule.topics());
-            }
-        }
-        return Set.of();
+        return hierarchyNotificationService.resolveWsTopics(path);
     }
 
     private String resolveCurrentActor() {

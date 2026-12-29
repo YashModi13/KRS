@@ -1,6 +1,12 @@
-import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject } from '@angular/core';
+import { Component, EventEmitter, HostListener, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { MyTeamResponse, TeamMemberNode } from '../../../services/my-team.service';
+import { FormsModule } from '@angular/forms';
+import {
+  MyTeamResponse,
+  MyTeamService,
+  TeamMemberNode,
+  TeamNotifPagePref
+} from '../../../services/my-team.service';
 import { AppSettingsService } from '../../../services/app-settings.service';
 import { LocalDateTimePipe } from '../../../pipes/local-date-time.pipe';
 import { parseServerTimestamp } from '../../../utils/date-time.util';
@@ -12,22 +18,31 @@ const AVATAR_PALETTE = [
 @Component({
   selector: 'app-my-team-drawer',
   standalone: true,
-  imports: [CommonModule, LocalDateTimePipe],
+  imports: [CommonModule, FormsModule, LocalDateTimePipe],
   templateUrl: './my-team-drawer.component.html',
   styleUrl: './my-team-drawer.component.css'
 })
 export class MyTeamDrawerComponent implements OnChanges, OnDestroy {
   private readonly appSettingsService = inject(AppSettingsService);
+  private readonly myTeamService = inject(MyTeamService);
 
   @Input() open = false;
   @Input() loading = false;
   @Input() team: MyTeamResponse | null = null;
   @Output() closeDrawer = new EventEmitter<void>();
   @Output() refreshTeam = new EventEmitter<void>();
+  @Output() prefsModalChange = new EventEmitter<boolean>();
 
   collapsedIds = new Set<number>();
   private tick = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
+
+  // Per-member notification preference modal state
+  editingMember: TeamMemberNode | null = null;
+  isPrefsLoading = false;
+  isPrefsSaving = false;
+  prefMuteAll = false;
+  prefPages: TeamNotifPagePref[] = [];
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['open']) {
@@ -41,6 +56,13 @@ export class MyTeamDrawerComponent implements OnChanges, OnDestroy {
 
   ngOnDestroy(): void {
     this.stopTicker();
+  }
+
+  @HostListener('document:keydown.escape')
+  onEsc(): void {
+    if (this.editingMember) {
+      this.closePrefsModal();
+    }
   }
 
   get allExpanded(): boolean {
@@ -90,6 +112,96 @@ export class MyTeamDrawerComponent implements OnChanges, OnDestroy {
 
   isExpanded(nodeId: number): boolean {
     return !this.collapsedIds.has(nodeId);
+  }
+
+  openPrefsModal(node: TeamMemberNode, event: Event): void {
+    event.stopPropagation();
+    this.editingMember = node;
+    this.prefsModalChange.emit(true);
+    this.isPrefsLoading = true;
+    this.prefMuteAll = false;
+    this.prefPages = [];
+
+    this.myTeamService.getMemberPrefs(node.id).subscribe({
+      next: res => {
+        this.prefMuteAll = !!res.muteAll;
+        this.prefPages = (res.pages || []).map(p => ({ ...p }));
+        this.isPrefsLoading = false;
+      },
+      error: () => {
+        this.isPrefsLoading = false;
+        this.editingMember = null;
+      }
+    });
+  }
+
+  closePrefsModal(): void {
+    this.editingMember = null;
+    this.prefPages = [];
+    this.prefMuteAll = false;
+    this.prefsModalChange.emit(false);
+  }
+
+  enableAllPrefs(): void {
+    this.prefMuteAll = false;
+    this.prefPages.forEach(p => {
+      p.allowCreate = true;
+      p.allowUpdate = true;
+      p.allowDelete = true;
+    });
+  }
+
+  muteAllMatrix(): void {
+    this.prefPages.forEach(p => {
+      p.allowCreate = false;
+      p.allowUpdate = false;
+      p.allowDelete = false;
+    });
+  }
+
+  isRowAllEnabled(row: TeamNotifPagePref): boolean {
+    return row.allowCreate && row.allowUpdate && row.allowDelete;
+  }
+
+  toggleRow(row: TeamNotifPagePref): void {
+    const next = !this.isRowAllEnabled(row);
+    row.allowCreate = next;
+    row.allowUpdate = next;
+    row.allowDelete = next;
+  }
+
+  savePrefs(): void {
+    if (!this.editingMember) {
+      return;
+    }
+    const disabledRules: Array<{ pageKey: string; actionType: 'CREATE' | 'UPDATE' | 'DELETE' | 'ALL' }> = [];
+    if (!this.prefMuteAll) {
+      for (const row of this.prefPages) {
+        if (!row.allowCreate && !row.allowUpdate && !row.allowDelete) {
+          disabledRules.push({ pageKey: row.pageKey, actionType: 'ALL' });
+        } else {
+          if (!row.allowCreate) disabledRules.push({ pageKey: row.pageKey, actionType: 'CREATE' });
+          if (!row.allowUpdate) disabledRules.push({ pageKey: row.pageKey, actionType: 'UPDATE' });
+          if (!row.allowDelete) disabledRules.push({ pageKey: row.pageKey, actionType: 'DELETE' });
+        }
+      }
+    }
+
+    const memberId = this.editingMember.id;
+    this.isPrefsSaving = true;
+    this.myTeamService.saveMemberPrefs(memberId, {
+      muteAll: this.prefMuteAll,
+      disabledRules
+    }).subscribe({
+      next: () => {
+        this.isPrefsSaving = false;
+        this.closePrefsModal();
+        this.refreshTeam.emit();
+      },
+      error: () => {
+        this.isPrefsSaving = false;
+      }
+    });
   }
 
   getInitials(username: string): string {

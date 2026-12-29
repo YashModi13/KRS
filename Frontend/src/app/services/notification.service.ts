@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, BehaviorSubject, tap, map } from 'rxjs';
 import { KrsService } from './krs.service';
 import { RestUrl } from '../utils/rest-url';
+import { NotificationModuleRuleMeta, setDynamicNotificationRules } from '../utils/notification-route.util';
 
 export interface Notification {
   id: number;
@@ -47,6 +48,15 @@ export class NotificationService {
       next: count => this.unreadCount$.next(Number(count || 0)),
       error: () => {
         // Keep current unread count if silent refresh fails
+      }
+    });
+  }
+
+  loadModuleRulesMeta(): void {
+    this.krsService.get<NotificationModuleRuleMeta[]>(RestUrl.NOTIFICATIONS.MODULE_RULES_META).subscribe({
+      next: rules => setDynamicNotificationRules(rules || []),
+      error: () => {
+        // Fall back safely if rules endpoint is temporarily unavailable
       }
     });
   }

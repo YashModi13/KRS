@@ -11,6 +11,7 @@ export const RestUrl = {
 
   USERS: '/users',
   USERS_MY_TEAM: '/users/my-team',
+  USERS_MY_TEAM_NOTIF_PREFS: (memberId: number | string) => `/users/my-team/${memberId}/notification-prefs`,
   USERS_MANAGERS: '/users/managers',
   USER_THEME: '/users/theme',
   USER_VALIDATION: {
@@ -79,6 +80,7 @@ export const RestUrl = {
     BASE: '/notifications',
     UNREAD_COUNT: '/notifications/unread-count',
     READ_ALL: '/notifications/read-all',
+    MODULE_RULES_META: '/notifications/module-rules/meta',
     READ_SINGLE: (id: number | string) => `/notifications/${id}/read`,
     UNREAD_SINGLE: (id: number | string) => `/notifications/${id}/unread`,
     ARCHIVE_SINGLE: (id: number | string) => `/notifications/${id}/archive`

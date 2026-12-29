@@ -21,6 +21,7 @@ import { parseServerTimestamp } from './utils/date-time.util';
 import {
   formatNotificationMessage,
   parseAuditMetadata,
+  resolveDynamicNotificationIcon,
   resolveNotificationTarget,
   AuditMetadata,
   NotificationTarget
@@ -52,6 +53,7 @@ export class AppComponent implements OnInit {
 
   isMyTeamOpen = false;
   isMyTeamLoading = false;
+  isMyTeamPrefsOpen = false;
   myTeamData: MyTeamResponse | null = null;
   logoUrl = Constants.SETTINGS.DEFAULT_LOGO_PATH;
   wsState: WsConnectionState = 'disconnected';
@@ -178,6 +180,7 @@ export class AppComponent implements OnInit {
       this.ensureRealtimeSubscriptions();
 
       this.notificationService.fetchUnreadCount();
+      this.notificationService.loadModuleRulesMeta();
       this.loadMyTeam(true);
       
       if (this.notifications.length === 0) {
@@ -603,6 +606,10 @@ export class AppComponent implements OnInit {
   }
 
   getNotifIcon(notif: Notification): string {
+    const dynamicIcon = resolveDynamicNotificationIcon(notif);
+    if (dynamicIcon) {
+      return dynamicIcon;
+    }
     const cls = this.getNotifTypeClass(notif);
     switch (cls) {
       case 'notif-type-overdue': return '🚨';
@@ -620,6 +627,9 @@ export class AppComponent implements OnInit {
   onEscapeKey() {
     if (this.confirmState?.visible) {
       this.confirmDialogService.respond(false);
+    } else if (this.isMyTeamPrefsOpen) {
+      // Let MyTeamDrawerComponent close its inner modal on Escape first
+      return;
     } else if (this.isMyTeamOpen) {
       this.isMyTeamOpen = false;
     } else if (this.isNotifOpen) {

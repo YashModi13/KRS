@@ -94,14 +94,30 @@
         </div>
       </div>
 
-      <span
-        class="mt-presence-pill"
-        [class.live]="node.online"
-        [class.has-time]="!node.online && !!node.lastSeenAt"
-        [title]="node.online ? 'Currently online' : (node.lastSeenAt ? ('Last live: ' + (node.lastSeenAt | localDateTime:'dd MMM yyyy, hh:mm:ss a')) : 'User has not connected since presence tracking was enabled')"
-      >
-        {{ formatLastSeenBadge(node) }}
-      </span>
+      <div class="mt-node-actions">
+        <span
+          class="mt-presence-pill"
+          [class.live]="node.online"
+          [class.has-time]="!node.online && !!node.lastSeenAt"
+          [title]="node.online ? 'Currently online' : (node.lastSeenAt ? ('Last live: ' + (node.lastSeenAt | localDateTime:'dd MMM yyyy, hh:mm:ss a')) : 'User has not connected since presence tracking was enabled')"
+        >
+          {{ formatLastSeenBadge(node) }}
+        </span>
+        <button
+          *ngIf="!node.isSelf"
+          type="button"
+          class="mt-alert-cfg-btn"
+          [class.muted]="node.notifStatus === 'MUTED'"
+          [class.filtered]="node.notifStatus === 'FILTERED'"
+          (click)="openPrefsModal(node, $event)"
+          [title]="node.notifStatus === 'MUTED' ? ('All alerts muted for ' + node.username + ' — click to edit') : (node.notifStatus === 'FILTERED' ? ('Custom alert filter for ' + node.username + ' — click to edit') : ('Manage notification alerts from ' + node.username))"
+          [attr.aria-label]="'Notification preferences for ' + node.username"
+        >
+          <span *ngIf="node.notifStatus === 'MUTED'">🔕</span>
+          <span *ngIf="node.notifStatus === 'FILTERED'">⚙️</span>
+          <span *ngIf="!node.notifStatus || node.notifStatus === 'ALL'">🔔</span>
+        </button>
+      </div>
     </div>
 
     <div class="mt-children" *ngIf="node.directCount > 0 && isExpanded(node.id)">
@@ -111,3 +127,89 @@
     </div>
   </div>
 </ng-template>
+
+<!-- Per-Member Notification Preferences Modal -->
+<div *ngIf="editingMember" class="mt-pref-overlay" (click)="closePrefsModal()" (keydown.escape)="closePrefsModal()">
+  <div class="mt-pref-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <div class="mt-pref-hdr">
+      <div class="mt-pref-hdr-left">
+        <div class="mt-avatar sm" [style.background]="getAvatarColor(editingMember.username)" aria-hidden="true">
+          {{ getInitials(editingMember.username) }}
+        </div>
+        <div>
+          <h4>Alerts from {{ editingMember.username }}</h4>
+          <p>Only affects <strong>your</strong> notifications — other managers keep their own settings.</p>
+        </div>
+      </div>
+      <button type="button" class="mt-close-btn" (click)="closePrefsModal()" aria-label="Close">✕</button>
+    </div>
+
+    <div class="mt-pref-body">
+      <div *ngIf="isPrefsLoading" class="mt-empty">
+        <div class="spinner"></div>
+        <span>Loading alert settings...</span>
+      </div>
+
+      <ng-container *ngIf="!isPrefsLoading">
+        <label class="mt-mute-all-card" for="mtMuteAllToggle" [class.active]="prefMuteAll">
+          <div>
+            <strong>🔕 Mute all notifications from {{ editingMember.username }}</strong>
+            <span>Turn off every added, updated, and deleted alert from this user only for you.</span>
+          </div>
+          <input id="mtMuteAllToggle" type="checkbox" [(ngModel)]="prefMuteAll" class="mt-mute-check">
+        </label>
+
+        <div class="mt-matrix-toolbar" [class.disabled]="prefMuteAll">
+          <span class="mt-matrix-title">Page &amp; Action Alerts (default: all ON)</span>
+          <div class="mt-matrix-quick-btns">
+            <button type="button" class="mt-text-btn" [disabled]="prefMuteAll" (click)="enableAllPrefs()">Enable All</button>
+            <button type="button" class="mt-text-btn" [disabled]="prefMuteAll" (click)="muteAllMatrix()">Mute All</button>
+          </div>
+        </div>
+
+        <div class="mt-matrix-wrap" [class.disabled]="prefMuteAll">
+          <table class="mt-matrix-table">
+            <thead>
+              <tr>
+                <th>Page / Module</th>
+                <th class="text-center">Added</th>
+                <th class="text-center">Updated</th>
+                <th class="text-center">Deleted</th>
+                <th class="text-center">Row</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let row of prefPages">
+                <td class="mt-mp-name">
+                  <span class="mt-mp-icon" aria-hidden="true">{{ row.icon }}</span>
+                  <span>{{ row.label }}</span>
+                </td>
+                <td class="text-center">
+                  <input type="checkbox" [(ngModel)]="row.allowCreate" [disabled]="prefMuteAll" [attr.aria-label]="row.label + ' Added'">
+                </td>
+                <td class="text-center">
+                  <input type="checkbox" [(ngModel)]="row.allowUpdate" [disabled]="prefMuteAll" [attr.aria-label]="row.label + ' Updated'">
+                </td>
+                <td class="text-center">
+                  <input type="checkbox" [(ngModel)]="row.allowDelete" [disabled]="prefMuteAll" [attr.aria-label]="row.label + ' Deleted'">
+                </td>
+                <td class="text-center">
+                  <button type="button" class="mt-row-toggle" [disabled]="prefMuteAll" (click)="toggleRow(row)">
+                    {{ isRowAllEnabled(row) ? 'Off' : 'On' }}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </ng-container>
+    </div>
+
+    <div class="mt-pref-ftr">
+      <button type="button" class="btn btn-secondary" (click)="closePrefsModal()">Cancel</button>
+      <button type="button" class="btn btn-primary" [disabled]="isPrefsLoading || isPrefsSaving" (click)="savePrefs()">
+        {{ isPrefsSaving ? 'Saving...' : 'Save Preferences' }}
+      </button>
+    </div>
+  </div>
+</div>

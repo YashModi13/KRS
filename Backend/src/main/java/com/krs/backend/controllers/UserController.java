@@ -9,6 +9,7 @@ import com.krs.backend.repositories.UserRepository;
 import com.krs.backend.services.ActivityHierarchyNotificationService;
 import com.krs.backend.services.AuditSnapshotService;
 import com.krs.backend.services.NotificationService;
+import com.krs.backend.services.TeamNotificationPreferenceService;
 import com.krs.backend.websocket.RealtimeEventInterceptor;
 import com.krs.backend.websocket.RealtimeEventService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -50,6 +51,7 @@ public class UserController {
     private final AuditSnapshotService auditSnapshotService;
     private final RealtimeEventService realtimeEventService;
     private final ActivityHierarchyNotificationService hierarchyNotificationService;
+    private final TeamNotificationPreferenceService teamPrefService;
 
     @Value("${app.messages.auth.user-email-required-for-2fa:A valid email address is required to enable 2FA.}")
     private String emailRequiredFor2faMsg;
@@ -76,7 +78,8 @@ public class UserController {
             NotificationService notificationService,
             AuditSnapshotService auditSnapshotService,
             RealtimeEventService realtimeEventService,
-            ActivityHierarchyNotificationService hierarchyNotificationService
+            ActivityHierarchyNotificationService hierarchyNotificationService,
+            TeamNotificationPreferenceService teamPrefService
     ) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
@@ -85,6 +88,7 @@ public class UserController {
         this.auditSnapshotService = auditSnapshotService;
         this.realtimeEventService = realtimeEventService;
         this.hierarchyNotificationService = hierarchyNotificationService;
+        this.teamPrefService = teamPrefService;
     }
 
     @GetMapping
@@ -145,7 +149,8 @@ public class UserController {
 
         int[] counters = new int[3]; // [totalDescendants, onlineDescendants, offlineDescendants]
         Set<Long> visited = new HashSet<>();
-        Map<String, Object> rootNode = buildTeamNode(me, childrenByManager, visited, counters, true);
+        Map<Long, String> notifStatusMap = teamPrefService.getStatusByMemberForManager(me.getId());
+        Map<String, Object> rootNode = buildTeamNode(me, childrenByManager, visited, counters, notifStatusMap, true);
 
         Map<String, Object> response = new HashMap<>();
         response.put("root", rootNode);
@@ -155,11 +160,71 @@ public class UserController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/my-team/{memberId}/notification-prefs")
+    public ResponseEntity<Object> getMemberNotificationPrefs(@PathVariable Long memberId, Principal principal) {
+        User me = resolveCurrentUserFromPrincipal(principal);
+        if (me == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        if (!isMemberUnderManager(me.getId(), memberId)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "This user is not in your reporting team."));
+        }
+        return ResponseEntity.ok(teamPrefService.getMemberPreferenceMatrix(me.getId(), memberId));
+    }
+
+    @SuppressWarnings("unchecked")
+    @PutMapping("/my-team/{memberId}/notification-prefs")
+    public ResponseEntity<Object> saveMemberNotificationPrefs(
+            @PathVariable Long memberId,
+            @RequestBody Map<String, Object> body,
+            Principal principal
+    ) {
+        User me = resolveCurrentUserFromPrincipal(principal);
+        if (me == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        if (!isMemberUnderManager(me.getId(), memberId)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "This user is not in your reporting team."));
+        }
+        boolean muteAll = Boolean.TRUE.equals(body.get("muteAll"));
+        Object disabledObj = body.get("disabledRules");
+        List<Map<String, Object>> disabledRules = disabledObj instanceof List<?> list
+                ? list.stream().filter(Map.class::isInstance).map(m -> (Map<String, Object>) m).toList()
+                : List.of();
+        return ResponseEntity.ok(teamPrefService.saveMemberPreferences(me.getId(), memberId, muteAll, disabledRules));
+    }
+
+    private User resolveCurrentUserFromPrincipal(Principal principal) {
+        if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
+            return null;
+        }
+        return userRepository.findUserByUsername(principal.getName());
+    }
+
+    private boolean isMemberUnderManager(Long managerId, Long targetMemberId) {
+        if (managerId == null || targetMemberId == null || managerId.equals(targetMemberId)) {
+            return false;
+        }
+        Map<Long, User> byId = userRepository.findAll().stream()
+                .filter(u -> u.getId() != null)
+                .collect(Collectors.toMap(User::getId, u -> u, (a, b) -> a));
+        User current = byId.get(targetMemberId);
+        Set<Long> visited = new HashSet<>();
+        while (current != null && current.getReportedToUserId() != null && visited.add(current.getId())) {
+            if (managerId.equals(current.getReportedToUserId())) {
+                return true;
+            }
+            current = byId.get(current.getReportedToUserId());
+        }
+        return false;
+    }
+
     private Map<String, Object> buildTeamNode(
             User user,
             Map<Long, List<User>> childrenByManager,
             Set<Long> visited,
             int[] counters,
+            Map<Long, String> notifStatusMap,
             boolean isRoot
     ) {
         visited.add(user.getId());
@@ -180,7 +245,7 @@ public class UserController {
         int descendantTotal = 0;
         for (User child : directReports) {
             if (child.getId() != null && !visited.contains(child.getId())) {
-                Map<String, Object> childNode = buildTeamNode(child, childrenByManager, visited, counters, false);
+                Map<String, Object> childNode = buildTeamNode(child, childrenByManager, visited, counters, notifStatusMap, false);
                 childNodes.add(childNode);
                 descendantTotal += 1 + (int) childNode.get("totalDescendants");
             }
@@ -195,6 +260,7 @@ public class UserController {
         node.put("directCount", childNodes.size());
         node.put("totalDescendants", descendantTotal);
         node.put("isSelf", isRoot);
+        node.put("notifStatus", isRoot ? null : notifStatusMap.getOrDefault(user.getId(), "ALL"));
         node.put("children", childNodes);
         return node;
     }
@@ -405,7 +471,9 @@ public class UserController {
                 String metaJson = auditSnapshotService.buildCustomMetadataJson(
                         "CREATE", "User", created.getUsername(), createdFields
                 );
-                List<User> chain = hierarchyNotificationService.collectReportingChain(created);
+                List<User> chain = hierarchyNotificationService.collectReportingChain(created).stream()
+                        .filter(mgr -> teamPrefService.shouldNotify(mgr.getId(), created.getId(), "CREATE", "USER_MANAGEMENT"))
+                        .toList();
                 if (!chain.isEmpty()) {
                     Notification mgrNotif = Notification.builder()
                             .title("New Team Member Added by " + actorName)
@@ -471,7 +539,11 @@ public class UserController {
         notificationService.notifyUsers(userNotif, List.of(updated), actorName);
 
         // 2. Notify full new reporting chain (direct manager + all ancestor managers up to root)
-        List<User> newChain = hierarchyNotificationService.collectReportingChain(updated);
+        List<User> rawNewChain = hierarchyNotificationService.collectReportingChain(updated);
+        Set<Long> rawNewChainIds = rawNewChain.stream().map(User::getId).collect(Collectors.toSet());
+        List<User> newChain = rawNewChain.stream()
+                .filter(mgr -> teamPrefService.shouldNotify(mgr.getId(), updated.getId(), "UPDATE", "USER_MANAGEMENT"))
+                .toList();
         if (!newChain.isEmpty()) {
             Notification newMgrNotif = Notification.builder()
                     .title("Team Member Updated: " + updated.getUsername())
@@ -490,13 +562,14 @@ public class UserController {
         // 3. Notify previous reporting chain if reporting manager changed
         if (reportedToChanged && oldManager != null
                 && (newManager == null || !oldManager.getId().equals(newManager.getId()))) {
-            Set<Long> newChainIds = newChain.stream().map(User::getId).collect(Collectors.toSet());
             List<User> oldChainRecipients = new ArrayList<>();
-            if (!newChainIds.contains(oldManager.getId())) {
+            if (!rawNewChainIds.contains(oldManager.getId())
+                    && teamPrefService.shouldNotify(oldManager.getId(), updated.getId(), "UPDATE", "USER_MANAGEMENT")) {
                 oldChainRecipients.add(oldManager);
             }
             for (User ancestor : hierarchyNotificationService.collectReportingChain(oldManager)) {
-                if (!newChainIds.contains(ancestor.getId())) {
+                if (!rawNewChainIds.contains(ancestor.getId())
+                        && teamPrefService.shouldNotify(ancestor.getId(), updated.getId(), "UPDATE", "USER_MANAGEMENT")) {
                     oldChainRecipients.add(ancestor);
                 }
             }
