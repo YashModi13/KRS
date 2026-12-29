@@ -446,7 +446,14 @@ public class NewTenderExcelService {
     }
 
     private String str(String s) {
-        return s != null ? s : "";
+        if (s == null || s.isEmpty()) {
+            return "";
+        }
+        char first = s.charAt(0);
+        if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+            return "'" + s;
+        }
+        return s;
     }
 
     private String defaultIfBlank(String s, String fallback) {

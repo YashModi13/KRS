@@ -9,5 +9,5 @@ import java.util.Optional;
 public interface NotificationModuleRuleRepository extends JpaRepository<NotificationModuleRule, Long> {
     List<NotificationModuleRule> findAllByOrderBySortOrderAscIdAsc();
     List<NotificationModuleRule> findByIsEnabledTrueOrderBySortOrderAscIdAsc();
-    Optional<NotificationModuleRule> findByApiPrefix(String apiPrefix);
+    List<NotificationModuleRule> findByApiPrefix(String apiPrefix);
 }

@@ -428,7 +428,7 @@
         <button class="btn-secondary" (click)="cancelAdd()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;">Cancel</button>
         <button class="btn-primary" (click)="createUser()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;" 
                 [disabled]="!isPasswordValid || usernameError || emailError || isUsernameValidating || isEmailValidating || !addingUser.username || !addingUser.email || isReportedToMissing(addingUser)" 
-                [style.opacity]="(!isPasswordValid || usernameError || emailError || isUsernameValidating || isEmailValidating || !addingUser.username || !addingUser.email) ? '0.5' : '1'" 
+                [style.opacity]="(!isPasswordValid || usernameError || emailError || isUsernameValidating || isEmailValidating || !addingUser.username || !addingUser.email || isReportedToMissing(addingUser)) ? '0.5' : '1'" 
                 [style.cursor]="(!isPasswordValid || usernameError || emailError || isUsernameValidating || isEmailValidating || !addingUser.username || !addingUser.email) ? 'not-allowed' : 'pointer'">Create User</button>
       </div>
     </div>

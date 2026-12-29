@@ -60,6 +60,7 @@ public class ProjectDocumentService {
 
         String rawName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "document";
         String originalFilename = extractBaseFilename(rawName);
+        validateAllowedExtension(originalFilename);
         String finalDocName = (documentName != null && !documentName.trim().isEmpty())
                 ? documentName.trim()
                 : originalFilename;
@@ -109,6 +110,20 @@ public class ProjectDocumentService {
         Path targetLocation = storageDirectory.resolve(candidateFileName);
         Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);
         return targetLocation.toString();
+    }
+
+    private static final java.util.Set<String> ALLOWED_EXTENSIONS = java.util.Set.of(
+            "pdf", "png", "jpg", "jpeg", "webp", "doc", "docx", "xls", "xlsx", "txt", "csv"
+    );
+
+    private void validateAllowedExtension(String filename) {
+        int dot = filename.lastIndexOf('.');
+        String ext = (dot >= 0 && dot < filename.length() - 1)
+                ? filename.substring(dot + 1).toLowerCase(java.util.Locale.ROOT)
+                : "";
+        if (!ALLOWED_EXTENSIONS.contains(ext)) {
+            throw new IllegalArgumentException("Unsupported file type. Allowed: PDF, images, Office documents, TXT, CSV.");
+        }
     }
 
     private String extractBaseFilename(String rawName) {

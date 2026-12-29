@@ -45,15 +45,33 @@ export class AuthService {
   }
 
   isLoggedIn(): boolean {
-    return !!this.getToken();
+    const token = this.getToken();
+    if (!token) {
+      return false;
+    }
+    const decoded = this.getDecodedToken();
+    if (!decoded) {
+      return false;
+    }
+    if (decoded.exp && typeof decoded.exp === 'number') {
+      return decoded.exp * 1000 > Date.now();
+    }
+    return true;
   }
 
   getDecodedToken(): any {
     const token = this.getToken();
     if (token) {
       try {
-        return JSON.parse(atob(token.split('.')[1]));
+        const parts = token.split('.');
+        if (parts.length < 2) {
+          return null;
+        }
+        const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+        return JSON.parse(atob(padded));
       } catch (e) {
+        // Invalid or malformed JWT payload
         return null;
       }
     }
@@ -73,10 +91,8 @@ export class AuthService {
   }
 
   logout() {
-    // Clear all Local Storage
-    localStorage.clear();
-    
-    // Clear all Session Storage
+    // Clear auth token only so per-user theme and sound mute preferences are preserved
+    localStorage.removeItem('auth-token');
     sessionStorage.clear();
     
     // Clear all Cookies

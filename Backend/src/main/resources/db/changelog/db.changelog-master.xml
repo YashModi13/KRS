@@ -57,5 +57,6 @@
     <include file="db/changelog/changes/v50_create_notification_module_rules.sql" />
     <include file="db/changelog/changes/v51_fully_dynamic_notification_rules.sql" />
     <include file="db/changelog/changes/v52_create_team_notification_preferences.sql" />
+    <include file="db/changelog/changes/v53_performance_indexes.sql" />
 
 </databaseChangeLog>

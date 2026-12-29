@@ -43,7 +43,7 @@ public class RoleController {
             @RequestParam(required = false, defaultValue = "id") String sortBy,
             @RequestParam(required = false, defaultValue = "asc") String sortDir) {
         
-        int safeLimit = Math.max(1, limit);
+        int safeLimit = Math.min(Math.max(1, limit), 200);
         int page = Math.max(0, offset) / safeLimit;
         String safeSortBy = ALLOWED_SORT_FIELDS.contains(sortBy) ? sortBy : "id";
 
@@ -52,7 +52,7 @@ public class RoleController {
             safeSortBy
         );
         
-        Page<Role> rolePage = roleRepository.searchRoles(name, description, status, PageRequest.of(page, limit, sort));
+        Page<Role> rolePage = roleRepository.searchRoles(name, description, status, PageRequest.of(page, safeLimit, sort));
         
         Map<String, Object> response = new HashMap<>();
         response.put("data", rolePage.getContent());
@@ -76,9 +76,11 @@ public class RoleController {
             return ResponseEntity.badRequest().body(Map.of("message", "Role name is required."));
         }
         String trimmed = role.getName().trim();
-        if (SUPER_ADMIN_ROLE.equalsIgnoreCase(trimmed) || roleRepository.findByNameIgnoreCase(trimmed).isPresent()) {
+        String normalized = trimmed.toUpperCase().replaceFirst("^ROLE_", "");
+        if (SUPER_ADMIN_ROLE.equals(normalized) || roleRepository.findByNameIgnoreCase(trimmed).isPresent()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Role already exists or name is reserved."));
         }
+        role.setId(null);
         role.setName(trimmed);
         return ResponseEntity.ok(roleRepository.save(role));
     }
@@ -94,7 +96,21 @@ public class RoleController {
                     return ResponseEntity.badRequest().body((Object) Map.of("message", superAdminProtectedMsg));
                 }
             }
-            if (roleDetails.getName() != null) role.setName(roleDetails.getName());
+            if (roleDetails.getName() != null) {
+                String trimmed = roleDetails.getName().trim();
+                if (trimmed.isEmpty()) {
+                    return ResponseEntity.badRequest().body((Object) Map.of("message", "Role name is required."));
+                }
+                String normalized = trimmed.toUpperCase().replaceFirst("^ROLE_", "");
+                if (SUPER_ADMIN_ROLE.equals(normalized) && !SUPER_ADMIN_ROLE.equalsIgnoreCase(role.getName())) {
+                    return ResponseEntity.badRequest().body((Object) Map.of("message", "Role name SUPER_ADMIN is reserved."));
+                }
+                Optional<Role> dup = roleRepository.findByNameIgnoreCase(trimmed);
+                if (dup.isPresent() && !dup.get().getId().equals(id)) {
+                    return ResponseEntity.badRequest().body((Object) Map.of("message", "Another role with this name already exists."));
+                }
+                role.setName(trimmed);
+            }
             if (roleDetails.getDescription() != null) role.setDescription(roleDetails.getDescription());
             if (roleDetails.getIsActive() != null) role.setIsActive(roleDetails.getIsActive());
             return ResponseEntity.ok((Object) roleRepository.save(role));

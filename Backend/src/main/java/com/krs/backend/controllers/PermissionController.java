@@ -55,7 +55,7 @@ public class PermissionController {
     }
 
     @PutMapping("/roles/matrix")
-    @PreAuthorize("@rbac.can('ROLE_MANAGEMENT', 'EDIT')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Object> saveAllRolesPermissionMatrix(
             @RequestBody Map<String, List<Long>> rolePermissions
     ) {
@@ -77,7 +77,7 @@ public class PermissionController {
     }
 
     @PutMapping("/role/{roleId}")
-    @PreAuthorize("@rbac.can('ROLE_MANAGEMENT', 'EDIT')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Object> updateRolePermissions(
             @PathVariable Long roleId,
             @RequestBody List<Long> grantedPageActionIds
@@ -100,7 +100,7 @@ public class PermissionController {
     }
 
     @PutMapping("/user/{userId}")
-    @PreAuthorize("@rbac.can('USER_MANAGEMENT', 'EDIT')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Object> updateUserPermissions(
             @PathVariable Long userId,
             @RequestBody List<Map<String, Object>> overrides

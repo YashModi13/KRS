@@ -127,7 +127,11 @@ public class OtpAuthService {
 
         token.setIsUsed(Boolean.TRUE);
         otpTokenRepository.save(token);
-        return token.getUser();
+        User verifiedUser = token.getUser();
+        if (verifiedUser == null || Boolean.FALSE.equals(verifiedUser.getIsActive())) {
+            throw new IllegalArgumentException(otpExpiredMsg);
+        }
+        return verifiedUser;
     }
 
     private void validateTokenState(EmailOtpToken token) {
@@ -149,6 +153,12 @@ public class OtpAuthService {
         }
         EmailOtpToken existing = otpTokenRepository.findByChallengeToken(challengeToken.trim())
                 .orElseThrow(() -> new IllegalArgumentException(otpExpiredMsg));
+        if (Boolean.TRUE.equals(existing.getIsUsed())) {
+            throw new IllegalArgumentException(otpExpiredMsg);
+        }
+        if (existing.getUser() == null || Boolean.FALSE.equals(existing.getUser().getIsActive())) {
+            throw new IllegalArgumentException(otpExpiredMsg);
+        }
 
         EmailConfig config = emailService.getConfig();
         int cooldown = config.getResendCooldownSeconds() != null ? config.getResendCooldownSeconds() : 60;

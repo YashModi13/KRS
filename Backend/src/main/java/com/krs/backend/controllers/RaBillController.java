@@ -143,13 +143,25 @@ public class RaBillController {
             RaBill bill = raBillService.getRaBillById(id);
             Resource resource = raBillService.loadBillCopyAsResource(id);
             String filename = bill.getBillFileName() != null ? bill.getBillFileName() : "ra-bill-copy.pdf";
-            String safeFilename = filename.replace("\"", "'");
+            String safeFilename = filename.replaceAll("[\\r\\n\"\\\\]", "_");
             String contentType = bill.getBillFileContentType() != null && !bill.getBillFileContentType().isBlank()
                     ? bill.getBillFileContentType()
                     : MediaType.APPLICATION_OCTET_STREAM_VALUE;
-            String disposition = (inline ? "inline" : "attachment") + "; filename=\"" + safeFilename + "\"";
+            MediaType mediaType;
+            try {
+                mediaType = MediaType.parseMediaType(contentType);
+            } catch (IllegalArgumentException ignored) {
+                // Fallback safely when stored content type is invalid
+                mediaType = MediaType.APPLICATION_OCTET_STREAM;
+            }
+            String resolvedMime = mediaType.getType() + "/" + mediaType.getSubtype();
+            boolean safeInline = inline && (resolvedMime.equalsIgnoreCase("application/pdf")
+                    || resolvedMime.equalsIgnoreCase("image/png")
+                    || resolvedMime.equalsIgnoreCase("image/jpeg")
+                    || resolvedMime.equalsIgnoreCase("image/webp"));
+            String disposition = (safeInline ? "inline" : "attachment") + "; filename=\"" + safeFilename + "\"";
             return ResponseEntity.ok()
-                    .contentType(MediaType.parseMediaType(contentType))
+                    .contentType(mediaType)
                     .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
                     .body(resource);
         } catch (IOException | IllegalArgumentException e) {

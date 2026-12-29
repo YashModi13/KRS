@@ -33,6 +33,7 @@ export const Constants = {
     SHOW_DELAY_MS: 120,
     EXCLUDED_URL_PATTERNS: [
       '/notifications/unread-count',
+      '/notifications/module-rules/meta',
       '/public/app-settings',
       '/projects/check-tender-id',
       '/users/check-username',
@@ -200,11 +201,11 @@ export const Constants = {
     PAGE_ICONS: {
       DASHBOARD: '📊',
       NEW_TENDERS: '📝',
-      PROJECTS: '🏗',
+      PROJECTS: '🏗️',
       RA_BILLS: '💰',
       DEPOSITS: '🏦',
       APPROVALS: '✅',
-      TIME_EXTENSIONS: '⏱',
+      TIME_EXTENSIONS: '⏱️',
       DAILY_TASKS: '📋',
       COMPLETION: '🎓',
       USER_MANAGEMENT: '👥',

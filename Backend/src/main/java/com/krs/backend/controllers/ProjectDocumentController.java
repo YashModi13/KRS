@@ -67,14 +67,25 @@ public class ProjectDocumentController {
             String downloadName = (doc.getFileName() != null && !doc.getFileName().isBlank())
                     ? doc.getFileName()
                     : doc.getDocumentName();
-            String safeFilename = (downloadName != null ? downloadName : "document").replace("\"", "'");
+            String safeFilename = (downloadName != null ? downloadName : "document").replaceAll("[\\r\\n\"\\\\]", "_");
             String guessedType = URLConnection.guessContentTypeFromName(safeFilename);
             String contentType = (guessedType != null && !guessedType.isBlank())
                     ? guessedType
                     : MediaType.APPLICATION_OCTET_STREAM_VALUE;
-            String disposition = (inline ? "inline" : "attachment") + "; filename=\"" + safeFilename + "\"";
+            boolean safeInline = inline && (contentType.equalsIgnoreCase("application/pdf")
+                    || contentType.equalsIgnoreCase("image/png")
+                    || contentType.equalsIgnoreCase("image/jpeg")
+                    || contentType.equalsIgnoreCase("image/webp"));
+            String disposition = (safeInline ? "inline" : "attachment") + "; filename=\"" + safeFilename + "\"";
+            MediaType mediaType;
+            try {
+                mediaType = MediaType.parseMediaType(contentType);
+            } catch (IllegalArgumentException ignored) {
+                // Fallback safely when guessed MIME type is malformed
+                mediaType = MediaType.APPLICATION_OCTET_STREAM;
+            }
             return ResponseEntity.ok()
-                    .contentType(MediaType.parseMediaType(contentType))
+                    .contentType(mediaType)
                     .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
                     .body(resource);
         } catch (IOException | IllegalArgumentException e) {

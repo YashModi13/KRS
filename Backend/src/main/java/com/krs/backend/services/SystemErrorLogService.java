@@ -123,7 +123,9 @@ public class SystemErrorLogService {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        return errorLogRepository.findAll(spec, PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "timestamp")));
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 200);
+        return errorLogRepository.findAll(spec, PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "timestamp")));
     }
 
     @Transactional

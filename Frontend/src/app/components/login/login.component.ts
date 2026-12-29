@@ -1,4 +1,5 @@
-import { Component, ElementRef, QueryList, ViewChild, ViewChildren, OnInit, AfterViewInit, HostListener } from '@angular/core';
+import { Component, ElementRef, QueryList, ViewChild, ViewChildren, OnInit, AfterViewInit, OnDestroy, HostListener } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -17,7 +18,10 @@ import { Constants } from '../../utils/constant';
   templateUrl: './login.component.html',
   styleUrl: './login.component.css'
 })
-export class LoginComponent implements OnInit, AfterViewInit {
+export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
+  private settingsSub?: Subscription;
+  private autofillInterval?: ReturnType<typeof setInterval>;
+  private autofillTimeout?: ReturnType<typeof setTimeout>;
   username = '';
   password = '';
   isLoading = false;
@@ -55,7 +59,7 @@ export class LoginComponent implements OnInit, AfterViewInit {
   ) {}
 
   ngOnInit() {
-    this.appSettingsService.settings$.subscribe(cfg => {
+    this.settingsSub = this.appSettingsService.settings$.subscribe(cfg => {
       this.appName = cfg.appName;
       this.loginTagline = cfg.loginTagline;
       this.loginFooter = cfg.loginFooter;
@@ -80,15 +84,32 @@ export class LoginComponent implements OnInit, AfterViewInit {
 
   ngAfterViewInit() {
     // Periodically check for browser autofill on page load
-    const checkInterval = setInterval(() => {
+    this.autofillInterval = setInterval(() => {
       this.checkAutofill();
-      if (this.username && this.password) {
-        clearInterval(checkInterval);
+      if (this.username && this.password && this.autofillInterval) {
+        clearInterval(this.autofillInterval);
+        this.autofillInterval = undefined;
       }
     }, 200);
 
     // Stop interval after 3 seconds
-    setTimeout(() => clearInterval(checkInterval), 3000);
+    this.autofillTimeout = setTimeout(() => {
+      if (this.autofillInterval) {
+        clearInterval(this.autofillInterval);
+        this.autofillInterval = undefined;
+      }
+    }, 3000);
+  }
+
+  ngOnDestroy(): void {
+    this.settingsSub?.unsubscribe();
+    if (this.autofillInterval) clearInterval(this.autofillInterval);
+    if (this.autofillTimeout) clearTimeout(this.autofillTimeout);
+    if (this.otpCooldownTimer) clearInterval(this.otpCooldownTimer);
+  }
+
+  onForgotPassword(): void {
+    this.toastService.info('Please contact your Super Administrator to reset your password.');
   }
 
   @HostListener('window:mousemove')

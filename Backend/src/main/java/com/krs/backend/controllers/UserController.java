@@ -104,7 +104,7 @@ public class UserController {
             @RequestParam(required = false, defaultValue = "id") String sortBy,
             @RequestParam(required = false, defaultValue = "asc") String sortDir) {
 
-        int safeLimit = Math.max(1, limit);
+        int safeLimit = Math.min(Math.max(1, limit), 200);
         int page = Math.max(0, offset) / safeLimit;
         Long safeRoleId = (roleId == null) ? -1L : roleId;
         Long safeReportedToId = (reportedToUserId == null) ? -1L : reportedToUserId;
@@ -346,6 +346,7 @@ public class UserController {
             return ResponseEntity.badRequest().body(Map.of("message", hierarchyError));
         }
 
+        userDetails.setId(null);
         userDetails.setRoles(resolvedRoles);
         if (userDetails.getPassword() != null && !userDetails.getPassword().isEmpty()) {
             userDetails.setPassword(passwordEncoder.encode(userDetails.getPassword()));
@@ -378,6 +379,13 @@ public class UserController {
     }
 
     private ResponseEntity<Object> applyUserUpdates(User user, User userDetails, String actorName, HttpServletRequest request) {
+        boolean actorIsSuperAdmin = isUsernameSuperAdmin(actorName);
+        boolean targetIsSuperAdmin = user.getRoles() != null && user.getRoles().stream()
+                .anyMatch(r -> r != null && r.getName() != null && SUPER_ADMIN_ROLE.equalsIgnoreCase(r.getName()));
+        if (targetIsSuperAdmin && !actorIsSuperAdmin) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", superAdminOnlyRoleHierarchyMsg));
+        }
+
         if (userDetails.getUsername() != null && !userDetails.getUsername().isEmpty()) {
             user.setUsername(userDetails.getUsername());
         }

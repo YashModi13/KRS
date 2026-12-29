@@ -529,7 +529,7 @@ public class ProjectExcelService {
                 populateUploadDataRow(row, p);
 
                 row.createCell(33).setCellValue(Boolean.TRUE.equals(p.getIsFailed()) ? STATUS_FAILED : STATUS_SUCCESS);
-                row.createCell(34).setCellValue(p.getFailedReason() != null ? p.getFailedReason() : "");
+                row.createCell(34).setCellValue(sanitizeExcelText(p.getFailedReason()));
 
                 entityManager.detach(p);
             }
@@ -545,8 +545,19 @@ public class ProjectExcelService {
 
     // --- Private Helper Methods ---
 
+    private static String sanitizeExcelText(String val) {
+        if (val == null || val.isEmpty()) {
+            return "";
+        }
+        char first = val.charAt(0);
+        if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+            return "'" + val;
+        }
+        return val;
+    }
+
     private static void setCellString(Row row, int colIndex, String val) {
-        row.createCell(colIndex).setCellValue(val != null ? val : "");
+        row.createCell(colIndex).setCellValue(sanitizeExcelText(val));
     }
 
     private static void setCellDouble(Row row, int colIndex, BigDecimal val) {

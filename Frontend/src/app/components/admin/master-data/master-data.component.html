@@ -144,16 +144,16 @@
         Showing {{ totalElements === 0 ? 0 : page * pageSize + 1 }} to {{ (page + 1) * pageSize > totalElements ? totalElements : (page + 1) * pageSize }} of {{ totalElements }} records
       </div>
       <div class="pagination-controls">
-        <button class="page-btn" [disabled]="page === 0" (click)="prevPage()">Previous</button>
+        <button type="button" class="page-btn" [disabled]="page === 0" (click)="prevPage()">Previous</button>
         <span class="page-indicator">Page {{ totalPages === 0 ? 1 : page + 1 }} of {{ totalPages === 0 ? 1 : totalPages }}</span>
-        <button class="page-btn" [disabled]="page >= totalPages - 1" (click)="nextPage()">Next</button>
+        <button type="button" class="page-btn" [disabled]="page >= totalPages - 1" (click)="nextPage()">Next</button>
       </div>
     </div>
   </div>
 </div>
 
 <!-- Modal Dialog -->
-<div class="modal-backdrop" *ngIf="isModalOpen" (click)="closeModal()" (keydown)="closeModal()">
+<div class="modal-backdrop" *ngIf="isModalOpen" (click)="closeModal()" (keydown.escape)="closeModal()" role="dialog" aria-modal="true">
   <div class="modal-card" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
     <div class="modal-hdr">
       <h3>
@@ -161,12 +161,12 @@
         <span *ngIf="activeTab === 'ref_person'">👤 {{ isEditMode ? 'Edit Ref Person Master' : 'Add Ref Person Master' }}</span>
         <span *ngIf="activeTab === 'related_to'">🤝 {{ isEditMode ? 'Edit Related To Master' : 'Add Related To Master' }}</span>
       </h3>
-      <button class="modal-close-btn" (click)="closeModal()">✕</button>
+      <button type="button" class="modal-close-btn" aria-label="Close modal" (click)="closeModal()">✕</button>
     </div>
     <div class="modal-bdy">
       <div class="form-group">
         <label for="masterModalName">Name <span class="req">*</span></label>
-        <input id="masterModalName" type="text" [(ngModel)]="modalName" placeholder="Enter name..." class="form-ctrl" autofocus>
+        <input id="masterModalName" type="text" [(ngModel)]="modalName" placeholder="Enter name..." class="form-ctrl">
       </div>
 
       <ng-container *ngIf="activeTab === 'department'">
@@ -181,8 +181,8 @@
       </ng-container>
     </div>
     <div class="modal-ftr">
-      <button class="btn btn-secondary" (click)="closeModal()">Cancel</button>
-      <button class="btn btn-primary" (click)="saveMasterRecord()">{{ isEditMode ? 'Update Record' : 'Save Record' }}</button>
+      <button type="button" class="btn btn-secondary" (click)="closeModal()">Cancel</button>
+      <button type="button" class="btn btn-primary" (click)="saveMasterRecord()">{{ isEditMode ? 'Update Record' : 'Save Record' }}</button>
     </div>
   </div>
 </div>

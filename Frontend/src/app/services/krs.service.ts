@@ -81,10 +81,12 @@ export class KrsService {
     }
     if (status === 401) {
       const url = String(err?.url || '');
-      if (url.includes(RestUrl.AUTH.LOGIN)) {
+      if (url.includes(RestUrl.AUTH.LOGIN)
+        || url.includes(RestUrl.AUTH.VERIFY_OTP)
+        || url.includes(RestUrl.AUTH.RESEND_OTP)) {
         return err?.error?.message || Constants.MESSAGES.HTTP_ERRORS.DEFAULT_ERROR;
       }
-      localStorage.clear();
+      localStorage.removeItem('auth-token');
       sessionStorage.clear();
       this.router.navigate(['/login']);
       return Constants.MESSAGES.HTTP_ERRORS.STATUS_401;

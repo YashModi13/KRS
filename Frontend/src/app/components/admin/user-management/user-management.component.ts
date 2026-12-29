@@ -427,17 +427,30 @@ export class UserManagementComponent implements OnInit, OnDestroy {
     const special = '!@#$%^&*()_+';
     const all = upper + lower + num + special;
     
-    let pass = '';
-    pass += upper[Math.floor(Math.random() * upper.length)];
-    pass += lower[Math.floor(Math.random() * lower.length)];
-    pass += num[Math.floor(Math.random() * num.length)];
-    pass += special[Math.floor(Math.random() * special.length)];
-    
-    for (let i = 0; i < 6; i++) {
-      pass += all[Math.floor(Math.random() * all.length)];
+    const randIndex = (max: number): number => {
+      const arr = new Uint32Array(1);
+      crypto.getRandomValues(arr);
+      return arr[0] % max;
+    };
+
+    const chars: string[] = [
+      upper[randIndex(upper.length)],
+      lower[randIndex(lower.length)],
+      num[randIndex(num.length)],
+      special[randIndex(special.length)]
+    ];
+
+    for (let i = 0; i < 8; i++) {
+      chars.push(all[randIndex(all.length)]);
     }
-    
-    pass = pass.split('').sort(() => 0.5 - Math.random()).join('');
+
+    // Fisher-Yates shuffle using CSPRNG
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = randIndex(i + 1);
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+
+    const pass = chars.join('');
     
     if (this.changingPasswordUser) {
       this.changingPasswordUser.password = pass;
@@ -492,7 +505,9 @@ export class UserManagementComponent implements OnInit, OnDestroy {
     textArea.select();
     try {
       document.execCommand('copy');
-    } catch (err) {}
+    } catch (err) {
+      // Clipboard fallback unavailable in restricted browser contexts
+    }
     document.body.removeChild(textArea);
   }
 

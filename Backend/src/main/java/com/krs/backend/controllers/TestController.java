@@ -47,7 +47,7 @@ public class TestController {
      * Test endpoint to verify Neon Object Storage (S3) upload and URL generation
      */
     @GetMapping("/s3")
-    @PreAuthorize("@rbac.can('DB_BACKUP', 'VIEW')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> testS3() {
         Map<String, Object> response = new HashMap<>();
         if (s3StorageService == null || !s3StorageService.isEnabled()) {
@@ -55,26 +55,25 @@ public class TestController {
             response.put("message", "S3 Storage is currently disabled (aws.s3.enabled=false)");
             return ResponseEntity.ok(response);
         }
+        String key = "uploads/test_" + System.currentTimeMillis() + ".txt";
         try {
             String testContent = "KRS Construction Neon S3 Storage Test - " + System.currentTimeMillis();
             byte[] bytes = testContent.getBytes(StandardCharsets.UTF_8);
-            String key = "uploads/test_" + System.currentTimeMillis() + ".txt";
 
-            String presignedUrl = s3StorageService.uploadFile(
+            s3StorageService.uploadFile(
                     key,
                     new ByteArrayInputStream(bytes),
                     bytes.length,
                     "text/plain"
             );
+            s3StorageService.deleteObject(key);
 
             response.put("status", "SUCCESS");
-            response.put("bucket", s3StorageService.getBucketName());
-            response.put("fileKey", key);
-            response.put("presignedUrl", presignedUrl);
+            response.put("message", "S3 upload and cleanup verified successfully.");
             return ResponseEntity.ok(response);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             response.put("status", "ERROR");
-            response.put("error", e.getMessage());
+            response.put("error", "S3 storage check failed.");
             return ResponseEntity.internalServerError().body(response);
         }
     }

@@ -228,18 +228,18 @@
               <td>
                 <strong style="color: var(--text); font-size: 12.5px;">{{ p.packageNo || p.noticeNo || p.nameOfWork || ('Package #' + p.id) }}</strong>
                 <div style="font-size: 10.5px; color: var(--muted); margin-top: 2px; font-weight: 500;">
-                  WO: {{ p.workOrderNumber || 'WO-2026-' + p.id }} · {{ (p.locations && p.locations.length > 0 ? p.locations[0].villageName : 'Site Location') }}
+                  WO: {{ p.workOrderNumber || '—' }} · {{ (p.locations && p.locations.length > 0 ? p.locations[0].villageName : 'No sub-sites') }}
                 </div>
               </td>
               <td>
-                <span style="font-size: 11.5px; font-weight: 600; color: var(--text);">{{ p.departmentName || 'Gujarat PWD' }}</span>
+                <span style="font-size: 11.5px; font-weight: 600; color: var(--text);">{{ p.departmentName || '—' }}</span>
               </td>
               <td>
-                <span style="font-size: 11.5px; font-weight: 600; color: var(--text);">{{ p.refPerson || 'Project Engineer' }}</span>
+                <span style="font-size: 11.5px; font-weight: 600; color: var(--text);">{{ p.refPerson || '—' }}</span>
               </td>
               <td>
-                <span style="font-size: 12px; font-weight: 700; color: #10b981; font-family: 'Space Grotesk', sans-serif;">
-                  {{ (p.tenderedCost || p.estimatedTenderCost) ? ('₹' + (p.tenderedCost || p.estimatedTenderCost).toLocaleString('en-IN')) : '₹3,50,00,000' }}
+                <span style="font-size: 12px; font-weight: 700; color: #10b981;">
+                  {{ (p.tenderedCost || p.estimatedTenderCost) ? ('₹' + (p.tenderedCost || p.estimatedTenderCost).toLocaleString('en-IN')) : '₹0' }}
                 </span>
               </td>
               <td>

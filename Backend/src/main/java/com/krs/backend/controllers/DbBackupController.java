@@ -79,6 +79,11 @@ public class DbBackupController {
         }
     }
 
+    private String sanitizeHeaderFilename(String name) {
+        String base = (name != null && !name.isBlank()) ? name : "krs_backup.sql";
+        return base.replaceAll("[\\r\\n\"\\\\]", "_");
+    }
+
     @GetMapping("/download")
     @PreAuthorize("@rbac.can('DB_BACKUP', 'EXPORT')")
     public ResponseEntity<Object> downloadFullBackup(Principal principal) {
@@ -89,10 +94,10 @@ public class DbBackupController {
             return ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType("application/sql"))
                     .contentLength(backup.bytes().length)
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + backup.fileName() + "\"")
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + sanitizeHeaderFilename(backup.fileName()) + "\"")
                     .body(resource);
         } catch (SQLException | IOException ex) {
-            return ResponseEntity.internalServerError().body(Map.of("message", ex.getMessage(), "error", ex.getMessage()));
+            return ResponseEntity.internalServerError().body(Map.of("message", "Failed to generate database backup."));
         }
     }
 
@@ -102,7 +107,7 @@ public class DbBackupController {
         try {
             DbBackupHistory history = dbBackupService.getHistoryById(id);
             Resource resource = dbBackupService.loadBackupFile(id);
-            String safeName = (history.getFileName() != null ? history.getFileName() : "krs_backup.sql").replace("\"", "'");
+            String safeName = sanitizeHeaderFilename(history.getFileName());
             return ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType("application/sql"))
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + safeName + "\"")
@@ -113,7 +118,7 @@ public class DbBackupController {
     }
 
     @PostMapping("/restore")
-    @PreAuthorize("@rbac.can('DB_BACKUP', 'UPLOAD')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Object> restoreBackup(
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "createSafetyBackup", defaultValue = "true") boolean createSafetyBackup,

@@ -83,8 +83,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 
     private boolean allowRequest(String bucketKey, int limit) {
         long now = System.currentTimeMillis();
-        if (counters.size() > maxTrackedIps && !counters.containsKey(bucketKey)) {
+        if (counters.size() >= maxTrackedIps && !counters.containsKey(bucketKey)) {
             purgeExpired(now);
+            if (counters.size() >= maxTrackedIps) {
+                return false;
+            }
         }
         WindowCounter counter = counters.computeIfAbsent(bucketKey, k -> new WindowCounter(now));
         synchronized (counter) {

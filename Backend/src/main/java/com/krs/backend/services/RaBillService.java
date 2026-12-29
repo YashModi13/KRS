@@ -550,6 +550,13 @@ public class RaBillService {
 
         String rawName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "ra_bill_copy.pdf";
         String originalFilename = extractBaseFilename(rawName);
+        int dotIdx = originalFilename.lastIndexOf('.');
+        String ext = (dotIdx >= 0 && dotIdx < originalFilename.length() - 1)
+                ? originalFilename.substring(dotIdx + 1).toLowerCase(java.util.Locale.ROOT)
+                : "";
+        if (!java.util.Set.of("pdf", "png", "jpg", "jpeg", "webp", "doc", "docx", "xls", "xlsx").contains(ext)) {
+            throw new IllegalArgumentException("Unsupported RA bill copy file type. Allowed: PDF, PNG, JPG, WEBP, DOC/DOCX, XLS/XLSX.");
+        }
         String sanitized = originalFilename.replaceAll("[^a-zA-Z0-9._-]", "_");
         long projectId = bill.getProject() != null && bill.getProject().getId() != null ? bill.getProject().getId() : 0L;
         String storedName = "project_" + projectId + "_bill_" + id + "_" + System.currentTimeMillis() + "_" + sanitized;

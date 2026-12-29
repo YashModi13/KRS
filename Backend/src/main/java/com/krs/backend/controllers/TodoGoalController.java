@@ -46,6 +46,7 @@ public class TodoGoalController {
     public ResponseEntity<TodoGoal> createTodo(@RequestBody TodoGoal todo) {
         User currentUser = getCurrentUser();
         ZoneId zone = ZoneId.systemDefault();
+        todo.setId(null);
         todo.setCreatedBy(currentUser);
         todo.setUpdatedAt(LocalDateTime.now(zone));
         todo.setUpdatedBy(currentUser);

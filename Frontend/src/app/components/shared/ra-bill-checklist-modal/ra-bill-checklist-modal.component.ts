@@ -517,7 +517,10 @@ export class RaBillChecklistModalComponent implements OnChanges {
           : blob;
         const blobUrl = URL.createObjectURL(typedBlob);
         if (inline) {
-          window.open(blobUrl, '_blank');
+          const opened = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+          if (!opened) {
+            this.toastService.info('Popup blocked — please allow popups to preview this file.');
+          }
           setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
           return;
         }
@@ -700,6 +703,8 @@ export class RaBillChecklistModalComponent implements OnChanges {
       printWin.document.close();
       printWin.focus();
       setTimeout(() => printWin.print(), 250);
+    } else {
+      this.toastService.info('Popup blocked — please allow popups to print the checklist.');
     }
   }
 

@@ -127,7 +127,12 @@ public class EmailService {
             config.setBrevoEnabled(incoming.getBrevoEnabled());
         }
         if (hasText(incoming.getBrevoApiUrl())) {
-            config.setBrevoApiUrl(incoming.getBrevoApiUrl().trim());
+            String candidateUrl = incoming.getBrevoApiUrl().trim();
+            if (isAllowedBrevoApiUrl(candidateUrl)) {
+                config.setBrevoApiUrl(candidateUrl);
+            } else {
+                throw new IllegalArgumentException("Brevo API URL must use HTTPS and point to api.brevo.com.");
+            }
         }
         if (hasText(incoming.getSenderName())) {
             config.setSenderName(incoming.getSenderName().trim());
@@ -135,17 +140,17 @@ public class EmailService {
         if (hasText(incoming.getSenderEmail())) {
             config.setSenderEmail(incoming.getSenderEmail().trim());
         }
-        if (incoming.getDailyLimit() != null && incoming.getDailyLimit() > 0) {
-            config.setDailyLimit(incoming.getDailyLimit());
+        if (incoming.getDailyLimit() != null) {
+            config.setDailyLimit(Math.min(Math.max(1, incoming.getDailyLimit()), 5000));
         }
-        if (incoming.getOtpExpiryMinutes() != null && incoming.getOtpExpiryMinutes() > 0) {
-            config.setOtpExpiryMinutes(incoming.getOtpExpiryMinutes());
+        if (incoming.getOtpExpiryMinutes() != null) {
+            config.setOtpExpiryMinutes(Math.min(Math.max(1, incoming.getOtpExpiryMinutes()), 30));
         }
-        if (incoming.getOtpMaxAttempts() != null && incoming.getOtpMaxAttempts() > 0) {
-            config.setOtpMaxAttempts(incoming.getOtpMaxAttempts());
+        if (incoming.getOtpMaxAttempts() != null) {
+            config.setOtpMaxAttempts(Math.min(Math.max(1, incoming.getOtpMaxAttempts()), 10));
         }
-        if (incoming.getResendCooldownSeconds() != null && incoming.getResendCooldownSeconds() >= 0) {
-            config.setResendCooldownSeconds(incoming.getResendCooldownSeconds());
+        if (incoming.getResendCooldownSeconds() != null) {
+            config.setResendCooldownSeconds(Math.min(Math.max(15, incoming.getResendCooldownSeconds()), 600));
         }
         if (hasText(incoming.getLogoUrl())) {
             config.setLogoUrl(incoming.getLogoUrl().trim());
@@ -193,17 +198,28 @@ public class EmailService {
         int dailyLimit = config.getDailyLimit() != null ? config.getDailyLimit() : defaultDailyLimit;
 
         Map<String, String> mergedVars = buildMergedVariables(config, variables);
-        String renderedSubject = renderPlaceholders(template.getSubject(), mergedVars);
-        String renderedHtml = renderPlaceholders(template.getHtmlBody(), mergedVars);
+        String renderedSubject = renderPlaceholders(template.getSubject(), mergedVars, false);
+        String renderedHtml = renderPlaceholders(template.getHtmlBody(), mergedVars, true);
+
+        // Redact live OTP values before storing in email_logs so audit viewers cannot bypass 2FA
+        String logSubject = renderedSubject;
+        String logHtml = renderedHtml;
+        if ("LOGIN_OTP".equalsIgnoreCase(template.getTemplateCode()) && mergedVars.containsKey("OTP_CODE")) {
+            String rawOtp = mergedVars.get("OTP_CODE");
+            if (hasText(rawOtp)) {
+                logSubject = logSubject.replace(rawOtp, "******");
+                logHtml = logHtml.replace(rawOtp, "******");
+            }
+        }
 
         if (sentToday >= dailyLimit) {
             String limitMsg = String.format(dailyLimitReachedMsg, dailyLimit);
-            saveEmailLog(template.getTemplateCode(), recipientEmail, renderedSubject, renderedHtml,
+            saveEmailLog(template.getTemplateCode(), recipientEmail, logSubject, logHtml,
                     STATUS_LIMIT_REACHED, limitMsg, null, triggeredBy);
             throw new IllegalStateException(limitMsg);
         }
 
-        dispatchViaBrevo(config, template.getTemplateCode(), recipientEmail, renderedSubject, renderedHtml, triggeredBy);
+        dispatchViaBrevo(config, template.getTemplateCode(), recipientEmail, renderedSubject, renderedHtml, logSubject, logHtml, triggeredBy);
     }
 
     private void validateEmailDispatchAllowed(EmailConfig config, String recipientEmail) {
@@ -217,16 +233,32 @@ public class EmailService {
         }
     }
 
+    private boolean isAllowedBrevoApiUrl(String url) {
+        try {
+            URI uri = URI.create(url);
+            return "https".equalsIgnoreCase(uri.getScheme())
+                    && "api.brevo.com".equalsIgnoreCase(uri.getHost());
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     private void dispatchViaBrevo(EmailConfig config,
                                   String templateCode,
                                   String recipientEmail,
                                   String subject,
                                   String htmlContent,
+                                  String logSubject,
+                                  String logHtml,
                                   String triggeredBy) {
         try {
+            String targetUrl = config.getBrevoApiUrl();
+            if (!isAllowedBrevoApiUrl(targetUrl)) {
+                throw new IllegalArgumentException("Blocked untrusted Brevo API URL host.");
+            }
             String payloadJson = buildBrevoPayload(config, recipientEmail, subject, htmlContent);
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(config.getBrevoApiUrl()))
+                    .uri(URI.create(targetUrl))
                     .timeout(Duration.ofSeconds(15))
                     .header("accept", "application/json")
                     .header("content-type", "application/json")
@@ -235,14 +267,14 @@ public class EmailService {
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            handleBrevoResponse(response, templateCode, recipientEmail, subject, htmlContent, triggeredBy);
+            handleBrevoResponse(response, templateCode, recipientEmail, logSubject, logHtml, triggeredBy);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            saveEmailLog(templateCode, recipientEmail, subject, htmlContent, STATUS_FAILED, e.getMessage(), null, triggeredBy);
+            saveEmailLog(templateCode, recipientEmail, logSubject, logHtml, STATUS_FAILED, e.getMessage(), null, triggeredBy);
             throw new IllegalStateException("Email request was interrupted.", e);
         } catch (IOException | IllegalArgumentException e) {
             logger.error("Brevo email dispatch failed for {}: {}", recipientEmail, e.getMessage());
-            saveEmailLog(templateCode, recipientEmail, subject, htmlContent, STATUS_FAILED, e.getMessage(), null, triggeredBy);
+            saveEmailLog(templateCode, recipientEmail, logSubject, logHtml, STATUS_FAILED, e.getMessage(), null, triggeredBy);
             throw new IllegalStateException("Failed to send email via Brevo: " + e.getMessage(), e);
         }
     }
@@ -332,27 +364,27 @@ public class EmailService {
         return merged;
     }
 
-    private String renderPlaceholders(String input, Map<String, String> variables) {
+    private String renderPlaceholders(String input, Map<String, String> variables, boolean escapeHtml) {
         if (input == null) {
             return "";
         }
         String result = input;
         for (Map.Entry<String, String> entry : variables.entrySet()) {
             String value = entry.getValue() != null ? entry.getValue() : "";
+            if (escapeHtml) {
+                value = value.replace("&", "&amp;")
+                        .replace("<", "&lt;")
+                        .replace(">", "&gt;")
+                        .replace("\"", "&quot;")
+                        .replace("'", "&#39;");
+            }
             result = result.replace("{{" + entry.getKey() + "}}", value);
         }
         return result;
     }
 
     private String maskApiKey(String key) {
-        if (!hasText(key)) {
-            return "Not Configured";
-        }
-        String trimmed = key.trim();
-        if (trimmed.length() <= 8) {
-            return "****";
-        }
-        return "****" + trimmed.substring(trimmed.length() - 6);
+        return hasText(key) ? "Configured" : "Not Configured";
     }
 
     private boolean hasText(String value) {
@@ -402,6 +434,9 @@ public class EmailService {
             target.setPlaceholders(incoming.getPlaceholders().trim());
         }
         if (incoming.getIsActive() != null) {
+            if ("LOGIN_OTP".equalsIgnoreCase(target.getTemplateCode()) && Boolean.FALSE.equals(incoming.getIsActive())) {
+                throw new IllegalArgumentException("The LOGIN_OTP system template cannot be disabled.");
+            }
             target.setIsActive(incoming.getIsActive());
         }
         return emailTemplateRepository.save(target);

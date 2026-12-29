@@ -525,7 +525,10 @@ export class RaBillsComponent implements OnInit, OnDestroy {
           ? new Blob([blob], { type: bill.billFileContentType })
           : blob;
         const blobUrl = URL.createObjectURL(typedBlob);
-        window.open(blobUrl, '_blank');
+        const opened = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+        if (!opened) {
+          this.toastService.info('Popup blocked — please allow popups to preview this file.');
+        }
         setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
       },
       error: () => this.toastService.error(Constants.FILE_UPLOAD.DOWNLOAD_FAILED_MSG)

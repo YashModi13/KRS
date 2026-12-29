@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import jakarta.persistence.EntityManager;
 
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -209,16 +210,18 @@ public class ProjectController {
             @RequestParam(defaultValue = "ALL") String type,
             HttpServletRequest request) {
 
+        String safeType = "SUCCESS".equalsIgnoreCase(type) ? "SUCCESS"
+                : ("FAILED".equalsIgnoreCase(type) ? "FAILED" : "ALL");
         StreamingResponseBody responseBody = outputStream -> {
             try {
-                projectExcelService.exportUploadHistoryDataToExcel(id, type, outputStream);
+                projectExcelService.exportUploadHistoryDataToExcel(id, safeType, outputStream);
             } catch (Exception e) {
                 systemErrorLogService.logError(e.getClass().getSimpleName(), "Excel Export Failed: " + e.getMessage(), e, request, HttpStatus.INTERNAL_SERVER_ERROR.value());
                 throw new RuntimeException("Failed to export upload history data", e);
             }
         };
 
-        String filename = String.format("Upload_History_%d_%s.xlsx", id, type.toUpperCase());
+        String filename = String.format("Upload_History_%d_%s.xlsx", id, safeType);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
                 .contentType(MediaType.parseMediaType(EXCEL_MEDIA_TYPE))
@@ -483,8 +486,10 @@ public class ProjectController {
         String sortField = (sortBy != null && SORTABLE_FIELDS.contains(sortBy)) ? sortBy : null;
         boolean ascending = "asc".equalsIgnoreCase(sortDir);
 
+        int safeLimit = Math.min(Math.max(1, limit), 200);
+        int safeOffset = Math.max(0, offset);
         // Ordering is applied inside the Specification, so the PageRequest stays unsorted
-        PageRequest pageRequest = PageRequest.of(offset / limit, limit, Sort.unsorted());
+        PageRequest pageRequest = PageRequest.of(safeOffset / safeLimit, safeLimit, Sort.unsorted());
         
         Specification<Project> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -507,8 +512,9 @@ public class ProjectController {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        long total = projectRepository.count(spec);
-        List<Project> projects = projectRepository.findAll(spec, pageRequest).getContent();
+        Page<Project> projectPage = projectRepository.findAll(spec, pageRequest);
+        long total = projectPage.getTotalElements();
+        List<Project> projects = projectPage.getContent();
         
         for (Project p : projects) {
             entityManager.detach(p);
@@ -646,9 +652,6 @@ public class ProjectController {
     }
 
     private void addStatusPredicates(Map<String, String> allParams, Root<Project> root, CriteriaBuilder cb, List<Predicate> predicates) {
-        if (allParams.containsKey(PARAM_VILLAGE_NAME) && !allParams.get(PARAM_VILLAGE_NAME).trim().isEmpty()) {
-            predicates.add(cb.like(cb.lower(root.get(PARAM_VILLAGE_NAME)), "%" + allParams.get(PARAM_VILLAGE_NAME).trim().toLowerCase() + "%"));
-        }
         if (allParams.containsKey(PARAM_RELATED_TO) && !allParams.get(PARAM_RELATED_TO).trim().isEmpty()) {
             String val = "%" + allParams.get(PARAM_RELATED_TO).trim().toLowerCase() + "%";
             predicates.add(cb.or(

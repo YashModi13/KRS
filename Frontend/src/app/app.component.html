@@ -154,14 +154,14 @@
 
     <div class="app-body">
       <!-- Notification Right Sidebar -->
-      <aside class="notif-sidebar" [class.open]="isNotifOpen">
+      <aside class="notif-sidebar" [class.open]="isNotifOpen" aria-label="Notifications">
         <div class="notif-hdr">
           <div style="display: flex; align-items: center; gap: 8px;">
             <h3>Notifications</h3>
             <span class="notif-count-badge" *ngIf="computedUnreadCount > 0">{{ computedUnreadCount }}</span>
           </div>
           <div style="display: flex; align-items: center; gap: 10px;">
-            <button type="button" class="btn-text" (click)="markAllAsRead()" *ngIf="unreadCount > 0">Mark all read</button>
+            <button type="button" class="btn-text" (click)="markAllAsRead()" *ngIf="computedUnreadCount > 0">Mark all read</button>
             <button type="button" class="notif-close-btn" (click)="toggleNotifications()" title="Close Notifications" aria-label="Close Notifications">✕</button>
           </div>
         </div>
@@ -318,7 +318,7 @@
             <span class="nav-icon">📝</span> <span class="nav-text">New Tender</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.PROJECTS)" routerLink="/projects" routerLinkActive="active" class="nav-item" title="Projects">
-            <span class="nav-icon">🏗</span> <span class="nav-text">Projects</span>
+            <span class="nav-icon">🏗️</span> <span class="nav-text">Projects</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.RA_BILLS)" routerLink="/ra-bills" routerLinkActive="active" class="nav-item" title="RA Bills">
             <span class="nav-icon">💰</span> <span class="nav-text">RA Bills</span>
@@ -330,7 +330,7 @@
             <span class="nav-icon">✅</span> <span class="nav-text">Approvals</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.TIME_EXTENSIONS)" routerLink="/eot" routerLinkActive="active" class="nav-item" title="Time Extensions">
-            <span class="nav-icon">⏱</span> <span class="nav-text">Time Extensions</span>
+            <span class="nav-icon">⏱️</span> <span class="nav-text">Time Extensions</span>
           </a>
         </ng-container>
 

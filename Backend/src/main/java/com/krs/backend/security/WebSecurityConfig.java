@@ -90,7 +90,6 @@ public class WebSecurityConfig {
             )
             .exceptionHandling(exception -> exception
                 .authenticationEntryPoint((request, response, authException) -> {
-                    systemErrorLogService.logError("AuthenticationException", authException.getMessage(), authException, request, 401);
                     if (!response.isCommitted()) {
                         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                         response.setContentType("application/json");

@@ -43,7 +43,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                 // Validate password fingerprint — reject token if password was changed
                 String tokenFingerprint = jwtUtils.getPasswordFingerprintFromJwtToken(jwt);
                 User dbUser = userRepository.findUserByUsername(username);
-                if (dbUser == null) {
+                if (dbUser == null || Boolean.FALSE.equals(dbUser.getIsActive())) {
                     filterChain.doFilter(request, response);
                     return;
                 }

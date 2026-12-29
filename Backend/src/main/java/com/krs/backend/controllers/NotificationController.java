@@ -138,6 +138,14 @@ public class NotificationController {
         return ResponseEntity.ok(hierarchyNotificationService.getAllRules());
     }
 
+    private boolean isSafeRelativeRoute(String route) {
+        if (route == null || route.isBlank()) {
+            return true;
+        }
+        String trimmed = route.trim();
+        return trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.contains("://");
+    }
+
     @PostMapping("/module-rules")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Object> createModuleRule(@RequestBody NotificationModuleRule rule) {
@@ -146,11 +154,22 @@ public class NotificationController {
                 || rule.getTargetRoute() == null || rule.getTargetRoute().isBlank()) {
             return ResponseEntity.badRequest().body(java.util.Map.of("message", "apiPrefix, label, and targetRoute are required."));
         }
+        rule.setId(null);
         rule.setApiPrefix(rule.getApiPrefix().trim());
         rule.setLabel(rule.getLabel().trim());
         rule.setTargetRoute(rule.getTargetRoute().trim());
-        if (moduleRuleRepository.findByApiPrefix(rule.getApiPrefix()).isPresent()) {
-            return ResponseEntity.badRequest().body(java.util.Map.of("message", "A rule for this API prefix already exists."));
+        String subPath = rule.getPathContains() != null ? rule.getPathContains().trim() : "";
+        rule.setPathContains(subPath.isEmpty() ? null : subPath);
+        if (!isSafeRelativeRoute(rule.getTargetRoute()) || !isSafeRelativeRoute(rule.getTargetRouteTemplate())) {
+            return ResponseEntity.badRequest().body(java.util.Map.of("message", "targetRoute and targetRouteTemplate must be safe relative paths starting with '/'."));
+        }
+        boolean duplicate = moduleRuleRepository.findByApiPrefix(rule.getApiPrefix()).stream()
+                .anyMatch(r -> {
+                    String existingSub = r.getPathContains() != null ? r.getPathContains().trim() : "";
+                    return existingSub.equalsIgnoreCase(subPath);
+                });
+        if (duplicate) {
+            return ResponseEntity.badRequest().body(java.util.Map.of("message", "A rule for this API prefix and path match already exists."));
         }
         NotificationModuleRule saved = moduleRuleRepository.save(rule);
         hierarchyNotificationService.refreshRules();
@@ -159,10 +178,14 @@ public class NotificationController {
 
     @PutMapping("/module-rules/{id}")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    public ResponseEntity<NotificationModuleRule> updateModuleRule(
+    public ResponseEntity<Object> updateModuleRule(
             @PathVariable Long id,
             @RequestBody NotificationModuleRule payload
     ) {
+        if ((payload.getTargetRoute() != null && !isSafeRelativeRoute(payload.getTargetRoute()))
+                || (payload.getTargetRouteTemplate() != null && !isSafeRelativeRoute(payload.getTargetRouteTemplate()))) {
+            return ResponseEntity.badRequest().body(java.util.Map.of("message", "targetRoute and targetRouteTemplate must be safe relative paths starting with '/'."));
+        }
         return moduleRuleRepository.findById(id).map(existing -> {
             if (payload.getLabel() != null && !payload.getLabel().isBlank()) {
                 existing.setLabel(payload.getLabel().trim());
@@ -197,7 +220,7 @@ public class NotificationController {
             }
             NotificationModuleRule saved = moduleRuleRepository.save(existing);
             hierarchyNotificationService.refreshRules();
-            return ResponseEntity.ok(saved);
+            return ResponseEntity.<Object>ok(saved);
         }).orElse(ResponseEntity.notFound().build());
     }
 }

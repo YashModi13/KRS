@@ -130,7 +130,7 @@ export class MyTeamDrawerComponent implements OnChanges, OnDestroy {
       },
       error: () => {
         this.isPrefsLoading = false;
-        this.editingMember = null;
+        this.closePrefsModal();
       }
     });
   }

@@ -103,7 +103,9 @@ public class AppSettingsService {
     }
 
     public Map<String, Object> getPublicSettingsDto() {
-        return toDto(getOrCreateInternal());
+        Map<String, Object> dto = toDto(getOrCreateInternal());
+        dto.remove("updatedBy");
+        return dto;
     }
 
     public Map<String, Object> updateSettings(AppSettings incoming, String actor) {
