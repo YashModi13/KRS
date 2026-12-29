@@ -25,7 +25,7 @@ export class NotificationContextBannerComponent {
 
   getActionLabel(ctx: FocusedNotificationContext): string {
     const action = (ctx.metadata?.action || '').toUpperCase();
-    if (action === 'CREATE') return 'CREATED';
+    if (action === 'CREATE') return 'ADDED';
     if (action === 'DELETE') return 'DELETED';
     if (action === 'UPDATE') return 'UPDATED';
     return 'UPDATE';

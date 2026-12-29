@@ -222,7 +222,9 @@
                 (keydown.enter)="$event.stopPropagation()"
                 (keydown.space)="$event.stopPropagation()">
                 <div class="notif-diff-hdr" *ngIf="audit.fields.length">
-                  <span class="notif-diff-act" [ngClass]="'act-' + audit.action.toLowerCase()">{{ audit.action }}</span>
+                  <span class="notif-diff-act" [ngClass]="'act-' + audit.action.toLowerCase()">
+                    {{ audit.action === 'CREATE' ? 'ADDED' : (audit.action === 'DELETE' ? 'DELETED' : 'UPDATED') }}
+                  </span>
                   <span class="notif-diff-rec" *ngIf="audit.recordLabel">{{ audit.recordLabel }}</span>
                 </div>
                 <div class="notif-diff-list" *ngIf="audit.fields.length">

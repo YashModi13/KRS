@@ -6,6 +6,7 @@ import com.krs.backend.models.ThemeMode;
 import com.krs.backend.models.User;
 import com.krs.backend.repositories.RoleRepository;
 import com.krs.backend.repositories.UserRepository;
+import com.krs.backend.services.ActivityHierarchyNotificationService;
 import com.krs.backend.services.AuditSnapshotService;
 import com.krs.backend.services.NotificationService;
 import com.krs.backend.websocket.RealtimeEventInterceptor;
@@ -48,6 +49,7 @@ public class UserController {
     private final NotificationService notificationService;
     private final AuditSnapshotService auditSnapshotService;
     private final RealtimeEventService realtimeEventService;
+    private final ActivityHierarchyNotificationService hierarchyNotificationService;
 
     @Value("${app.messages.auth.user-email-required-for-2fa:A valid email address is required to enable 2FA.}")
     private String emailRequiredFor2faMsg;
@@ -73,7 +75,8 @@ public class UserController {
             PasswordEncoder passwordEncoder,
             NotificationService notificationService,
             AuditSnapshotService auditSnapshotService,
-            RealtimeEventService realtimeEventService
+            RealtimeEventService realtimeEventService,
+            ActivityHierarchyNotificationService hierarchyNotificationService
     ) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
@@ -81,6 +84,7 @@ public class UserController {
         this.notificationService = notificationService;
         this.auditSnapshotService = auditSnapshotService;
         this.realtimeEventService = realtimeEventService;
+        this.hierarchyNotificationService = hierarchyNotificationService;
     }
 
     @GetMapping
@@ -393,26 +397,29 @@ public class UserController {
             userRepository.findById(created.getReportedToUserId()).ifPresent(manager -> {
                 List<AuditSnapshotService.AuditFieldChange> createdFields = List.of(
                         new AuditSnapshotService.AuditFieldChange("username", "Username", null, created.getUsername()),
-                        new AuditSnapshotService.AuditFieldChange("email", "Email", null, created.getEmail() != null ? created.getEmail() : "—"),
+                        new AuditSnapshotService.AuditFieldChange("email", "Email", null, created.getEmail() != null ? created.getEmail() : "Not set"),
                         new AuditSnapshotService.AuditFieldChange("roles", "Roles", null, roleText),
                         new AuditSnapshotService.AuditFieldChange("reportedToUserId", "Reports To", null, manager.getUsername()),
-                        new AuditSnapshotService.AuditFieldChange("twoFactorEnabled", "2FA Enabled", null, String.valueOf(Boolean.TRUE.equals(created.getTwoFactorEnabled())))
+                        new AuditSnapshotService.AuditFieldChange("twoFactorEnabled", "2FA Enabled", null, Boolean.TRUE.equals(created.getTwoFactorEnabled()) ? "Yes" : "No")
                 );
                 String metaJson = auditSnapshotService.buildCustomMetadataJson(
-                        "CREATE", "User Management", created.getUsername(), createdFields
+                        "CREATE", "User", created.getUsername(), createdFields
                 );
-                Notification mgrNotif = Notification.builder()
-                        .title("New Team Member Assigned")
-                        .message(created.getUsername() + " (" + roleText + ") has been added and assigned to report to you by " + actorName + ".")
-                        .type("GENERAL")
-                        .priority("NORMAL")
-                        .targetRoute("/admin/users?editId=" + created.getId())
-                        .entityType("USER")
-                        .entityId(String.valueOf(created.getId()))
-                        .metadataJson(metaJson)
-                        .createdBy(actorName)
-                        .build();
-                notificationService.notifyUsers(mgrNotif, List.of(manager), actorName);
+                List<User> chain = hierarchyNotificationService.collectReportingChain(created);
+                if (!chain.isEmpty()) {
+                    Notification mgrNotif = Notification.builder()
+                            .title("New Team Member Added by " + actorName)
+                            .message(actorName + " added " + created.getUsername() + " (" + roleText + ") reporting to " + manager.getUsername() + ".")
+                            .type("GENERAL")
+                            .priority("NORMAL")
+                            .targetRoute("/admin/users?editId=" + created.getId())
+                            .entityType("USER")
+                            .entityId(String.valueOf(created.getId()))
+                            .metadataJson(metaJson)
+                            .createdBy(actorName)
+                            .build();
+                    notificationService.notifyUsers(mgrNotif, chain, actorName);
+                }
             });
         }
     }
@@ -463,10 +470,11 @@ public class UserController {
                 .build();
         notificationService.notifyUsers(userNotif, List.of(updated), actorName);
 
-        // 2. Notify new reporting manager (if present)
-        if (newManager != null) {
+        // 2. Notify full new reporting chain (direct manager + all ancestor managers up to root)
+        List<User> newChain = hierarchyNotificationService.collectReportingChain(updated);
+        if (!newChain.isEmpty()) {
             Notification newMgrNotif = Notification.builder()
-                    .title("Team Member Update: " + updated.getUsername())
+                    .title("Team Member Updated: " + updated.getUsername())
                     .message(updated.getUsername() + " (" + newRoleNames + ") — " + summary + " (by " + actorName + ").")
                     .type("GENERAL")
                     .priority("NORMAL")
@@ -476,24 +484,36 @@ public class UserController {
                     .metadataJson(metaJson)
                     .createdBy(actorName)
                     .build();
-            notificationService.notifyUsers(newMgrNotif, List.of(newManager), actorName);
+            notificationService.notifyUsers(newMgrNotif, newChain, actorName);
         }
 
-        // 3. Notify previous reporting manager if different from new manager
+        // 3. Notify previous reporting chain if reporting manager changed
         if (reportedToChanged && oldManager != null
                 && (newManager == null || !oldManager.getId().equals(newManager.getId()))) {
-            Notification oldMgrNotif = Notification.builder()
-                    .title("Team Member Reassigned: " + updated.getUsername())
-                    .message(updated.getUsername() + " has been moved from your reporting team to " + newMgrName + " by " + actorName + ".")
-                    .type("GENERAL")
-                    .priority("NORMAL")
-                    .targetRoute("/admin/users?editId=" + updated.getId())
-                    .entityType("USER")
-                    .entityId(String.valueOf(updated.getId()))
-                    .metadataJson(metaJson)
-                    .createdBy(actorName)
-                    .build();
-            notificationService.notifyUsers(oldMgrNotif, List.of(oldManager), actorName);
+            Set<Long> newChainIds = newChain.stream().map(User::getId).collect(Collectors.toSet());
+            List<User> oldChainRecipients = new ArrayList<>();
+            if (!newChainIds.contains(oldManager.getId())) {
+                oldChainRecipients.add(oldManager);
+            }
+            for (User ancestor : hierarchyNotificationService.collectReportingChain(oldManager)) {
+                if (!newChainIds.contains(ancestor.getId())) {
+                    oldChainRecipients.add(ancestor);
+                }
+            }
+            if (!oldChainRecipients.isEmpty()) {
+                Notification oldMgrNotif = Notification.builder()
+                        .title("Team Member Moved: " + updated.getUsername())
+                        .message(updated.getUsername() + " was moved from " + oldMgrName + "'s team to " + newMgrName + " by " + actorName + ".")
+                        .type("GENERAL")
+                        .priority("NORMAL")
+                        .targetRoute("/admin/users?editId=" + updated.getId())
+                        .entityType("USER")
+                        .entityId(String.valueOf(updated.getId()))
+                        .metadataJson(metaJson)
+                        .createdBy(actorName)
+                        .build();
+                notificationService.notifyUsers(oldMgrNotif, oldChainRecipients, actorName);
+            }
         }
     }
 

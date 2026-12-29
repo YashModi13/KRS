@@ -34,21 +34,21 @@ public class ActivityHierarchyNotificationService {
             new ModuleMeta("/api/admin/db-backup", "Database Backup", "/admin/db-backup", "DB_BACKUP"),
             new ModuleMeta("/api/admin/email", "Email & 2FA Settings", "/admin/email-settings", "GENERAL"),
             new ModuleMeta("/api/admin/error-logs", "System Error Logs", "/admin/error-logs", "GENERAL"),
-            new ModuleMeta("/api/new-tenders", "New Tender", "/new-tenders", "APPROVAL"),
-            new ModuleMeta("/api/projects", "Projects", "/projects", "GENERAL"),
-            new ModuleMeta("/api/approvals", "Approvals", "/approvals", "APPROVAL"),
-            new ModuleMeta("/api/ra-bills", "RA Bills", "/ra-bills", "APPROVAL"),
-            new ModuleMeta("/api/deposits", "Deposits", "/deposits", "RM_SD"),
-            new ModuleMeta("/api/tasks", "Daily Tasks", "/daily-tasks", "GENERAL"),
-            new ModuleMeta("/api/todos", "Dashboard Tasks", "/dashboard", "GENERAL"),
-            new ModuleMeta("/api/users", "User Management", "/admin/users", "GENERAL"),
-            new ModuleMeta("/api/roles", "Role Management", "/admin/roles", "GENERAL"),
+            new ModuleMeta("/api/new-tenders", "Tender", "/new-tenders", "APPROVAL"),
+            new ModuleMeta("/api/projects", "Project", "/projects", "GENERAL"),
+            new ModuleMeta("/api/approvals", "Approval", "/approvals", "APPROVAL"),
+            new ModuleMeta("/api/ra-bills", "RA Bill", "/ra-bills", "APPROVAL"),
+            new ModuleMeta("/api/deposits", "Deposit", "/deposits", "RM_SD"),
+            new ModuleMeta("/api/tasks", "Task", "/daily-tasks", "GENERAL"),
+            new ModuleMeta("/api/todos", "Task", "/daily-tasks", "GENERAL"),
+            new ModuleMeta("/api/users", "User", "/admin/users", "GENERAL"),
+            new ModuleMeta("/api/roles", "Role", "/admin/roles", "GENERAL"),
             new ModuleMeta("/api/permissions", "Permissions", "/admin/roles", "GENERAL"),
-            new ModuleMeta("/api/department-masters", "Department Master", "/admin/master-data?tab=department", "GENERAL"),
-            new ModuleMeta("/api/ref-person-masters", "Ref Person Master", "/admin/master-data?tab=ref_person", "GENERAL"),
-            new ModuleMeta("/api/related-to-masters", "Related To Master", "/admin/master-data?tab=related_to", "GENERAL"),
-            new ModuleMeta("/api/settings", "System Settings", "/settings", "GENERAL"),
-            new ModuleMeta("/api/tenders", "Projects", "/projects", "GENERAL")
+            new ModuleMeta("/api/department-masters", "Department", "/admin/master-data?tab=department", "GENERAL"),
+            new ModuleMeta("/api/ref-person-masters", "Reference Person", "/admin/master-data?tab=ref_person", "GENERAL"),
+            new ModuleMeta("/api/related-to-masters", "Related To", "/admin/master-data?tab=related_to", "GENERAL"),
+            new ModuleMeta("/api/settings", "Settings", "/settings", "GENERAL"),
+            new ModuleMeta("/api/tenders", "Project", "/projects", "GENERAL")
     );
 
     private final UserRepository userRepository;
@@ -116,7 +116,7 @@ public class ActivityHierarchyNotificationService {
             String subSection = resolveSubSectionLabel(path, module.prefix());
             String targetRoute = buildDeepLinkRoute(method, path, module, primaryId);
             String title = buildTitle(module.label(), subSection, actionVerb, actor.getUsername());
-            String baseMessage = buildMessage(actor.getUsername(), actionVerb, module.label(), subSection, primaryId);
+            String baseMessage = buildMessage(actor.getUsername(), actionVerb, module.label(), subSection, primaryId, auditPayload);
             String message = appendSummary(baseMessage, auditPayload);
             String priority = resolvePriority(method, path);
 
@@ -144,6 +144,10 @@ public class ActivityHierarchyNotificationService {
             return baseMessage;
         }
         return baseMessage + " " + auditPayload.summaryText();
+    }
+
+    public List<User> collectReportingChain(User actor) {
+        return collectReportingManagers(actor);
     }
 
     private List<User> collectReportingManagers(User actor) {
@@ -266,10 +270,14 @@ public class ActivityHierarchyNotificationService {
     }
 
     private String buildTitle(String moduleLabel, String subSection, String actionVerb, String actorName) {
-        if (subSection != null) {
-            return subSection + " " + actionVerb + " by " + actorName;
+        String subject = subSection != null ? subSection : moduleLabel;
+        if ("Added".equals(actionVerb)) {
+            return "New " + subject + " Added by " + actorName;
         }
-        return moduleLabel + " " + actionVerb + " by " + actorName;
+        if ("Status Toggled".equals(actionVerb)) {
+            return subject + " Status Changed by " + actorName;
+        }
+        return subject + " " + actionVerb + " by " + actorName;
     }
 
     private String resolveEffectiveTargetId(String path, ModuleMeta module, AuditSnapshotService.AuditChangePayload auditPayload) {
@@ -284,16 +292,30 @@ public class ActivityHierarchyNotificationService {
         return primaryId;
     }
 
-    private String buildMessage(String actorName, String actionVerb, String moduleLabel, String subSection, String entityId) {
-        String ref = entityId != null ? " #" + entityId : "";
+    private String buildMessage(
+            String actorName,
+            String actionVerb,
+            String moduleLabel,
+            String subSection,
+            String entityId,
+            AuditSnapshotService.AuditChangePayload auditPayload
+    ) {
+        String friendlyName = (auditPayload != null && auditPayload.recordLabel() != null && !auditPayload.recordLabel().isBlank())
+                ? ("\"" + auditPayload.recordLabel() + "\"")
+                : (entityId != null ? ("#" + entityId) : "");
+
         if ("Completion Updated".equals(actionVerb)) {
-            String target = subSection != null ? (subSection + " in Project" + ref) : (moduleLabel + ref);
-            return actorName + " updated completion of " + target + ".";
+            String target = subSection != null ? (subSection.toLowerCase(Locale.ENGLISH) + " " + friendlyName) : (moduleLabel.toLowerCase(Locale.ENGLISH) + " " + friendlyName);
+            return actorName + " updated completion status of " + target.trim() + ".";
+        }
+        if ("Status Toggled".equals(actionVerb)) {
+            return actorName + " changed completion status of " + moduleLabel.toLowerCase(Locale.ENGLISH) + (friendlyName.isEmpty() ? "." : (" " + friendlyName + "."));
         }
         if (subSection != null) {
-            return actorName + " " + actionVerb.toLowerCase(Locale.ENGLISH) + " " + subSection + " in Project" + ref + ".";
+            return actorName + " " + actionVerb.toLowerCase(Locale.ENGLISH) + " " + subSection.toLowerCase(Locale.ENGLISH) + (friendlyName.isEmpty() ? "." : (" " + friendlyName + "."));
         }
-        return actorName + " " + actionVerb.toLowerCase(Locale.ENGLISH) + " " + moduleLabel + ref + ".";
+        String article = "Added".equals(actionVerb) ? "a new " : "the ";
+        return actorName + " " + actionVerb.toLowerCase(Locale.ENGLISH) + " " + article + moduleLabel.toLowerCase(Locale.ENGLISH) + (friendlyName.isEmpty() ? "." : (" " + friendlyName + "."));
     }
 
     private String extractPrimaryEntityId(String path, String prefix) {

@@ -141,8 +141,11 @@ function inferBestRouteUrl(notif: NotificationRouteSource): string | null {
   if (entityType === 'PROJECTS' || entityType === 'PROJECT') {
     return id ? `/projects?openId=${id}` : '/projects';
   }
-  if (entityType === 'NEW_TENDER' || entityType === 'NEW_TENDERS') {
+  if (entityType === 'NEW_TENDER' || entityType === 'NEW_TENDERS' || entityType === 'TENDER') {
     return id ? `/new-tenders?editId=${id}` : '/new-tenders';
+  }
+  if (entityType === 'TASK' || entityType === 'DAILY_TASKS' || entityType === 'DASHBOARD_TASKS') {
+    return '/daily-tasks';
   }
   if (entityType === 'RA_BILLS' || entityType === 'RA_BILL') {
     return id ? `/ra-bills?billId=${id}` : '/ra-bills';
@@ -244,7 +247,7 @@ function buildActionLabel(url: string): string {
   if (path === '/ra-bills') return query.includes('billId=') ? 'Open RA Bill →' : 'View RA Bills →';
   if (path === '/deposits') return 'View Deposits →';
   if (path === '/approvals') return 'View Approvals →';
-  if (path === '/daily-tasks') return 'View Tasks →';
+  if (path === '/daily-tasks') return 'Open Tasks →';
   if (path === '/admin/users') return query.includes('editId=') ? 'Open User →' : 'View Users →';
   if (path === '/admin/roles') return query.includes('editId=') ? 'Open Role →' : 'View Roles →';
   if (path === '/admin/master-data') return 'View Master Data →';
