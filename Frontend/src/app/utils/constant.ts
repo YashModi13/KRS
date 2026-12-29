@@ -38,6 +38,7 @@ export const Constants = {
       '/users/theme',
       '/ai/status',
       '/ai/chat',
+      '/ai/sessions',
       '/public/app-settings',
       '/projects/check-tender-id',
       '/users/check-username',

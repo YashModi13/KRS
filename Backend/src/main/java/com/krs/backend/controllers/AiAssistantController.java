@@ -4,7 +4,9 @@ import com.krs.backend.services.AiAssistantService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -36,6 +38,48 @@ public class AiAssistantController {
         return ResponseEntity.ok(aiAssistantService.getStatusDtoForUser(principal.getName()));
     }
 
+    @GetMapping("/sessions")
+    public ResponseEntity<Object> getSessions(Principal principal) {
+        if (principal == null || principal.getName() == null) {
+            return ResponseEntity.status(401).build();
+        }
+        return ResponseEntity.ok(aiAssistantService.listUserSessions(principal.getName()));
+    }
+
+    @GetMapping("/sessions/{sessionId}/messages")
+    public ResponseEntity<Object> getSessionMessages(@PathVariable Long sessionId, Principal principal) {
+        if (principal == null || principal.getName() == null) {
+            return ResponseEntity.status(401).build();
+        }
+        try {
+            return ResponseEntity.ok(aiAssistantService.getSessionMessages(sessionId, principal.getName()));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @DeleteMapping("/sessions/{sessionId}")
+    public ResponseEntity<Object> deleteSession(@PathVariable Long sessionId, Principal principal) {
+        if (principal == null || principal.getName() == null) {
+            return ResponseEntity.status(401).build();
+        }
+        try {
+            aiAssistantService.deleteSession(sessionId, principal.getName());
+            return ResponseEntity.ok(Map.of("deleted", true));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @DeleteMapping("/sessions")
+    public ResponseEntity<Object> deleteAllSessions(Principal principal) {
+        if (principal == null || principal.getName() == null) {
+            return ResponseEntity.status(401).build();
+        }
+        aiAssistantService.deleteAllSessions(principal.getName());
+        return ResponseEntity.ok(Map.of("deleted", true));
+    }
+
     @PostMapping("/chat")
     @SuppressWarnings("unchecked")
     public ResponseEntity<Object> chat(@RequestBody Map<String, Object> body, Principal principal) {
@@ -44,11 +88,15 @@ public class AiAssistantController {
         }
         try {
             String message = body != null && body.get("message") != null ? String.valueOf(body.get("message")) : "";
+            Long sessionId = null;
+            if (body != null && body.get("sessionId") instanceof Number num) {
+                sessionId = num.longValue();
+            }
             List<Map<String, String>> history = null;
             if (body != null && body.get("history") instanceof List<?> rawList) {
                 history = (List<Map<String, String>>) rawList;
             }
-            return ResponseEntity.ok(aiAssistantService.chat(message, history, principal.getName()));
+            return ResponseEntity.ok(aiAssistantService.chat(sessionId, message, history, principal.getName()));
         } catch (IllegalArgumentException | IllegalStateException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         }

@@ -44,11 +44,31 @@ export interface AiChatTurn {
 }
 
 export interface AiChatResponse {
+  sessionId?: number;
+  sessionTitle?: string;
   reply: string;
   provider: string;
   model: string;
   usedFallback: boolean;
   allowedModules: string[];
+  timestamp?: string;
+}
+
+export interface AiChatSession {
+  id: number;
+  title: string;
+  messageCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiChatHistoryMessage {
+  id: number;
+  role: 'user' | 'assistant';
+  content: string;
+  provider?: string;
+  model?: string;
+  usedFallback?: boolean;
   timestamp?: string;
 }
 
@@ -71,8 +91,28 @@ export class AiAssistantService {
     return this.krsService.get<AiStatus>(RestUrl.AI.STATUS);
   }
 
-  chat(message: string, history: AiChatTurn[]): Observable<AiChatResponse> {
-    return this.krsService.post<AiChatResponse>(RestUrl.AI.CHAT, { message, history }, null);
+  chat(message: string, history: AiChatTurn[], sessionId?: number | null): Observable<AiChatResponse> {
+    const body: Record<string, unknown> = { message, history };
+    if (sessionId) {
+      body['sessionId'] = sessionId;
+    }
+    return this.krsService.post<AiChatResponse>(RestUrl.AI.CHAT, body, null);
+  }
+
+  getSessions(): Observable<AiChatSession[]> {
+    return this.krsService.get<AiChatSession[]>(RestUrl.AI.SESSIONS);
+  }
+
+  getSessionMessages(sessionId: number): Observable<AiChatHistoryMessage[]> {
+    return this.krsService.get<AiChatHistoryMessage[]>(RestUrl.AI.SESSION_MESSAGES(sessionId));
+  }
+
+  deleteSession(sessionId: number): Observable<{ deleted: boolean }> {
+    return this.krsService.delete<{ deleted: boolean }>(RestUrl.AI.SESSION_DETAIL(sessionId), 'Chat deleted');
+  }
+
+  deleteAllSessions(): Observable<{ deleted: boolean }> {
+    return this.krsService.delete<{ deleted: boolean }>(RestUrl.AI.SESSIONS, 'All chat history cleared');
   }
 
   getSettings(): Observable<AiSettings> {

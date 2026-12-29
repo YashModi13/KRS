@@ -1,6 +1,7 @@
 <div class="ai-backdrop" *ngIf="isOpen" (click)="close()" (keydown.escape)="close()" role="presentation"></div>
 
-<aside class="ai-drawer" [class.open]="isOpen" role="dialog" aria-modal="true" [attr.aria-label]="assistantTitle">
+<aside class="ai-drawer" [class.open]="isOpen" [class.expanded]="isExpanded" role="dialog" aria-modal="true" [attr.aria-label]="assistantTitle">
+  <!-- Header -->
   <div class="ai-hdr">
     <div class="ai-hdr-left">
       <div class="ai-avatar" aria-hidden="true">✨</div>
@@ -8,13 +9,16 @@
         <div class="ai-hdr-title">{{ assistantTitle }}</div>
         <div class="ai-hdr-sub">
           <span class="ai-dot" aria-hidden="true"></span>
-          <span>{{ activeProviderLabel }} · RBAC-Filtered Live DB</span>
+          <span>{{ activeProviderLabel }} · Role-Permission Protected</span>
         </div>
       </div>
     </div>
     <div class="ai-hdr-actions">
-      <button type="button" class="ai-icon-btn" (click)="clearChat()" title="Clear conversation" aria-label="Clear conversation">
-        ↺
+      <button type="button" class="ai-hdr-pill-btn" (click)="startNewChat()" title="Start new conversation" aria-label="Start new conversation">
+        ＋ New
+      </button>
+      <button type="button" class="ai-icon-btn" (click)="toggleExpand()" [title]="isExpanded ? 'Restore width' : 'Expand width'" [attr.aria-label]="isExpanded ? 'Restore width' : 'Expand width'">
+        {{ isExpanded ? '⤡' : '⤢' }}
       </button>
       <button type="button" class="ai-icon-btn" (click)="close()" title="Close assistant" aria-label="Close assistant">
         ✕
@@ -22,82 +26,216 @@
     </div>
   </div>
 
-  <!-- Transparent Access Scope Strip -->
-  <div class="ai-scope-bar">
+  <!-- View Switcher & Access Scope -->
+  <div class="ai-subbar">
+    <div class="ai-view-tabs" role="tablist" aria-label="AI Assistant views">
+      <button type="button" role="tab" class="ai-view-tab" [class.active]="activeView === 'chat'" [attr.aria-selected]="activeView === 'chat'" (click)="switchView('chat')">
+        💬 Chat
+      </button>
+      <button type="button" role="tab" class="ai-view-tab" [class.active]="activeView === 'history'" [attr.aria-selected]="activeView === 'history'" (click)="switchView('history')">
+        🕘 History <span class="ai-tab-count" *ngIf="sessions.length > 0">{{ sessions.length }}</span>
+      </button>
+    </div>
     <button type="button" class="ai-scope-toggle" (click)="showModules = !showModules">
-      <span>🔒 Reading from <strong>{{ allowedModuleNames.length }}</strong> permitted module(s)</span>
+      <span>🔒 {{ allowedModuleNames.length }} module(s)</span>
       <span>{{ showModules ? '▲' : '▼' }}</span>
     </button>
-    <div class="ai-scope-chips" *ngIf="showModules">
-      <span class="ai-scope-chip" *ngFor="let mod of allowedModuleNames">{{ mod }}</span>
-      <span class="ai-scope-empty" *ngIf="allowedModuleNames.length === 0">No VIEW permissions assigned</span>
-    </div>
   </div>
 
-  <!-- Messages Feed -->
-  <div class="ai-messages" #messagesContainer>
-    <div *ngFor="let msg of messages" class="ai-msg-row" [class.user]="msg.role === 'user'" [class.assistant]="msg.role === 'assistant'">
-      <div class="ai-bubble" [class.user]="msg.role === 'user'" [class.assistant]="msg.role === 'assistant'">
-        <div class="ai-bubble-text">
-          <div *ngFor="let line of getLines(msg.content)" class="ai-line" [class.empty]="!line.trim()">
-            <ng-container *ngFor="let part of formatTextParts(line)">
-              <strong *ngIf="part.bold">{{ part.text }}</strong>
-              <span *ngIf="!part.bold">{{ part.text }}</span>
-            </ng-container>
+  <div class="ai-scope-chips" *ngIf="showModules">
+    <span class="ai-scope-chip" *ngFor="let mod of allowedModuleNames">{{ mod }}</span>
+    <span class="ai-scope-empty" *ngIf="allowedModuleNames.length === 0">No VIEW permissions assigned</span>
+  </div>
+
+  <!-- HISTORY VIEW -->
+  <div class="ai-history-panel" *ngIf="activeView === 'history'">
+    <div class="ai-history-toolbar">
+      <input
+        type="text"
+        [(ngModel)]="historySearch"
+        placeholder="Search saved conversations..."
+        aria-label="Search saved conversations"
+        class="ai-history-search"
+      >
+      <button
+        *ngIf="sessions.length > 0"
+        type="button"
+        class="ai-clear-all-btn"
+        (click)="clearAllHistory()"
+      >
+        🗑️ Clear All
+      </button>
+    </div>
+
+    <div class="ai-history-list">
+      <div *ngIf="isLoadingSessions" class="ai-history-empty">Loading saved conversations...</div>
+      <div *ngIf="!isLoadingSessions && filteredSessions.length === 0" class="ai-history-empty">
+        <div class="ai-empty-icon" aria-hidden="true">🗂️</div>
+        <div class="ai-empty-title">No saved chat history yet</div>
+        <div class="ai-empty-sub">Every conversation you start is saved privately here so you can reopen or delete it anytime.</div>
+      </div>
+
+      <div
+        *ngFor="let s of filteredSessions"
+        class="ai-history-card"
+        [class.active]="s.id === currentSessionId"
+        role="button"
+        tabindex="0"
+        (click)="openSession(s)"
+        (keydown.enter)="openSession(s)"
+        (keydown.space)="$event.preventDefault(); openSession(s)"
+      >
+        <div class="ai-history-card-body">
+          <div class="ai-history-title">{{ s.title }}</div>
+          <div class="ai-history-meta">
+            <span>{{ s.messageCount }} msg{{ s.messageCount === 1 ? '' : 's' }}</span>
+            <span>·</span>
+            <span>{{ s.updatedAt | localDateTime:'dd MMM, hh:mm a' }}</span>
           </div>
         </div>
-        <div class="ai-bubble-meta" *ngIf="msg.role === 'assistant' && msg.provider && msg.provider !== 'ERROR'">
-          <span>{{ msg.usedFallback ? 'Live DB Fallback' : (msg.provider === 'BUILT_IN' ? 'Live DB' : msg.provider) }}</span>
-          <span *ngIf="msg.model && msg.provider !== 'BUILT_IN'"> · {{ msg.model }}</span>
+        <button
+          type="button"
+          class="ai-history-del-btn"
+          title="Delete conversation"
+          aria-label="Delete conversation"
+          (click)="deleteSession(s, $event)"
+        >
+          🗑️
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHAT VIEW -->
+  <ng-container *ngIf="activeView === 'chat'">
+    <div class="ai-active-session-bar" *ngIf="currentSessionTitle">
+      <span class="ai-active-session-label">Saved Chat: <strong>{{ currentSessionTitle }}</strong></span>
+    </div>
+
+    <div class="ai-messages" #messagesContainer>
+      <div *ngIf="isLoadingSessionMessages" class="ai-history-empty">Loading conversation...</div>
+
+      <div
+        *ngFor="let msg of messages; let idx = index; trackBy: trackByIndex"
+        class="ai-msg-row"
+        [class.user]="msg.role === 'user'"
+        [class.assistant]="msg.role === 'assistant'"
+      >
+        <div class="ai-msg-avatar" *ngIf="msg.role === 'assistant'" aria-hidden="true">✨</div>
+        <div class="ai-bubble" [class.user]="msg.role === 'user'" [class.assistant]="msg.role === 'assistant'" [class.error]="msg.provider === 'ERROR'">
+          <div class="ai-rich-content">
+            <ng-container *ngFor="let block of msg.blocks; trackBy: trackByIndex">
+              <div *ngIf="block.type === 'spacer'" class="ai-spacer"></div>
+              <h4 *ngIf="block.type === 'heading'" class="ai-md-heading">
+                <ng-container *ngFor="let part of formatInline(block.text)">
+                  <strong *ngIf="part.bold">{{ part.text }}</strong>
+                  <code *ngIf="part.code" class="ai-inline-code">{{ part.text }}</code>
+                  <span *ngIf="!part.bold && !part.code">{{ part.text }}</span>
+                </ng-container>
+              </h4>
+              <div *ngIf="block.type === 'bullet'" class="ai-md-bullet">
+                <span class="ai-bullet-dot" aria-hidden="true">•</span>
+                <span>
+                  <ng-container *ngFor="let part of formatInline(block.text)">
+                    <strong *ngIf="part.bold">{{ part.text }}</strong>
+                    <code *ngIf="part.code" class="ai-inline-code">{{ part.text }}</code>
+                    <span *ngIf="!part.bold && !part.code">{{ part.text }}</span>
+                  </ng-container>
+                </span>
+              </div>
+              <p *ngIf="block.type === 'paragraph'" class="ai-md-para">
+                <ng-container *ngFor="let part of formatInline(block.text)">
+                  <strong *ngIf="part.bold">{{ part.text }}</strong>
+                  <code *ngIf="part.code" class="ai-inline-code">{{ part.text }}</code>
+                  <span *ngIf="!part.bold && !part.code">{{ part.text }}</span>
+                </ng-container>
+              </p>
+              <div *ngIf="block.type === 'table'" class="ai-md-table-wrap">
+                <table class="ai-md-table">
+                  <thead>
+                    <tr>
+                      <th *ngFor="let h of block.headers">{{ h }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let row of block.rows">
+                      <td *ngFor="let cell of row">
+                        <ng-container *ngFor="let part of formatInline(cell)">
+                          <strong *ngIf="part.bold">{{ part.text }}</strong>
+                          <span *ngIf="!part.bold">{{ part.text }}</span>
+                        </ng-container>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </ng-container>
+          </div>
+
+          <div class="ai-bubble-footer" *ngIf="msg.role === 'assistant' && msg.provider !== 'ERROR'">
+            <div class="ai-bubble-meta">
+              <span class="ai-source-pill" [class.fallback]="msg.usedFallback">
+                {{ msg.usedFallback ? 'Live DB Fallback' : (msg.provider === 'BUILT_IN' ? 'Live DB' : msg.provider) }}
+              </span>
+              <span *ngIf="msg.model && msg.provider !== 'BUILT_IN'" class="ai-model-tag">{{ msg.model }}</span>
+              <span class="ai-time-tag">{{ msg.timestamp | localDateTime:'hh:mm a' }}</span>
+            </div>
+            <button type="button" class="ai-copy-btn" (click)="copyMessage(msg.content, idx)" [title]="copiedIndex === idx ? 'Copied!' : 'Copy answer'">
+              {{ copiedIndex === idx ? '✓ Copied' : '📋 Copy' }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div *ngIf="isSending" class="ai-msg-row assistant">
+        <div class="ai-msg-avatar" aria-hidden="true">✨</div>
+        <div class="ai-bubble assistant ai-typing-bubble" aria-live="polite" aria-label="Thinking">
+          <span class="ai-typing-dot"></span>
+          <span class="ai-typing-dot"></span>
+          <span class="ai-typing-dot"></span>
+          <span class="ai-typing-label">Reading live DB &amp; composing answer...</span>
         </div>
       </div>
     </div>
 
-    <div *ngIf="isSending" class="ai-msg-row assistant">
-      <div class="ai-bubble assistant ai-typing-bubble" aria-live="polite" aria-label="Thinking">
-        <span class="ai-typing-dot"></span>
-        <span class="ai-typing-dot"></span>
-        <span class="ai-typing-dot"></span>
-      </div>
+    <!-- Clean Wrapped Quick Prompt Pills (no ugly scrollbar!) -->
+    <div class="ai-quick-prompts" *ngIf="!isSending">
+      <button
+        *ngFor="let qp of quickPrompts"
+        type="button"
+        class="ai-prompt-chip"
+        (click)="sendQuickPrompt(qp)"
+      >
+        {{ qp }}
+      </button>
     </div>
-  </div>
 
-  <!-- Quick Prompts -->
-  <div class="ai-quick-prompts" *ngIf="!isSending">
-    <button
-      *ngFor="let qp of quickPrompts"
-      type="button"
-      class="ai-prompt-chip"
-      (click)="sendQuickPrompt(qp)"
-    >
-      {{ qp }}
-    </button>
-  </div>
-
-  <!-- Composer -->
-  <form class="ai-composer" (ngSubmit)="sendMessage()">
-    <textarea
-      #chatInput
-      id="aiChatInput"
-      rows="1"
-      [(ngModel)]="inputText"
-      name="aiInput"
-      placeholder="Ask about projects, tenders, RA bills, deposits, tasks..."
-      maxlength="1500"
-      [disabled]="isSending"
-      (keydown)="onKeyDown($event)"
-    ></textarea>
-    <button
-      type="submit"
-      class="ai-send-btn"
-      [disabled]="isSending || !inputText.trim()"
-      title="Send message"
-      aria-label="Send message"
-    >
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <line x1="22" y1="2" x2="11" y2="13"></line>
-        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-      </svg>
-    </button>
-  </form>
+    <!-- Composer -->
+    <form class="ai-composer" (ngSubmit)="sendMessage()">
+      <textarea
+        #chatInput
+        id="aiChatInput"
+        rows="2"
+        [(ngModel)]="inputText"
+        name="aiInput"
+        placeholder="Ask anything about your permitted projects, tenders, RA bills, deposits, or tasks..."
+        maxlength="1500"
+        [disabled]="isSending"
+        (keydown)="onKeyDown($event)"
+      ></textarea>
+      <button
+        type="submit"
+        class="ai-send-btn"
+        [disabled]="isSending || !inputText.trim()"
+        title="Send message (Enter)"
+        aria-label="Send message"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="22" y1="2" x2="11" y2="13"></line>
+          <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+        </svg>
+      </button>
+    </form>
+    <div class="ai-composer-hint">Press <strong>Enter</strong> to send · <strong>Shift + Enter</strong> for new line · Saved privately in your History</div>
+  </ng-container>
 </aside>

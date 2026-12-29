@@ -118,6 +118,9 @@ export const RestUrl = {
   AI: {
     STATUS: '/ai/status',
     CHAT: '/ai/chat',
+    SESSIONS: '/ai/sessions',
+    SESSION_MESSAGES: (id: number | string) => `/ai/sessions/${id}/messages`,
+    SESSION_DETAIL: (id: number | string) => `/ai/sessions/${id}`,
     SETTINGS: '/ai/settings',
     TEST: '/ai/settings/test',
     MODELS: '/ai/settings/models'

@@ -3,8 +3,14 @@ package com.krs.backend.services;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krs.backend.dto.PermissionDTO;
+import com.krs.backend.models.AiChatMessage;
+import com.krs.backend.models.AiChatSession;
 import com.krs.backend.models.AiSettings;
+import com.krs.backend.models.User;
+import com.krs.backend.repositories.AiChatMessageRepository;
+import com.krs.backend.repositories.AiChatSessionRepository;
 import com.krs.backend.repositories.AiSettingsRepository;
+import com.krs.backend.repositories.UserRepository;
 import com.krs.backend.websocket.RealtimeEventService;
 import com.krs.backend.websocket.RealtimeTopic;
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +56,9 @@ public class AiAssistantService {
             .build();
 
     private final AiSettingsRepository repository;
+    private final AiChatSessionRepository chatSessionRepository;
+    private final AiChatMessageRepository chatMessageRepository;
+    private final UserRepository userRepository;
     private final AiDbContextService dbContextService;
     private final PermissionService permissionService;
     private final RealtimeEventService realtimeEventService;
@@ -107,11 +116,17 @@ public class AiAssistantService {
 
     public AiAssistantService(
             AiSettingsRepository repository,
+            AiChatSessionRepository chatSessionRepository,
+            AiChatMessageRepository chatMessageRepository,
+            UserRepository userRepository,
             AiDbContextService dbContextService,
             PermissionService permissionService,
             RealtimeEventService realtimeEventService
     ) {
         this.repository = repository;
+        this.chatSessionRepository = chatSessionRepository;
+        this.chatMessageRepository = chatMessageRepository;
+        this.userRepository = userRepository;
         this.dbContextService = dbContextService;
         this.permissionService = permissionService;
         this.realtimeEventService = realtimeEventService;
@@ -270,7 +285,59 @@ public class AiAssistantService {
         }
     }
 
-    public Map<String, Object> chat(String rawMessage, List<Map<String, String>> history, String username) {
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listUserSessions(String username) {
+        User user = requireUser(username);
+        return chatSessionRepository.findByUserIdOrderByUpdatedAtDescIdDesc(user.getId()).stream()
+                .map(s -> {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("id", s.getId());
+                    item.put("title", s.getTitle());
+                    item.put("messageCount", chatMessageRepository.countBySessionId(s.getId()));
+                    item.put("createdAt", s.getCreatedAt());
+                    item.put("updatedAt", s.getUpdatedAt());
+                    return item;
+                })
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getSessionMessages(Long sessionId, String username) {
+        User user = requireUser(username);
+        AiChatSession session = chatSessionRepository.findByIdAndUserId(sessionId, user.getId())
+                .orElseThrow(() -> new IllegalArgumentException("Chat session not found."));
+        return chatMessageRepository.findBySessionIdOrderByIdAsc(session.getId()).stream()
+                .map(m -> {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("id", m.getId());
+                    item.put("role", m.getRole());
+                    item.put("content", m.getContent());
+                    item.put("provider", m.getProvider());
+                    item.put("model", m.getModelName());
+                    item.put("usedFallback", Boolean.TRUE.equals(m.getUsedFallback()));
+                    item.put("timestamp", m.getCreatedAt());
+                    return item;
+                })
+                .toList();
+    }
+
+    @Transactional
+    public void deleteSession(Long sessionId, String username) {
+        User user = requireUser(username);
+        AiChatSession session = chatSessionRepository.findByIdAndUserId(sessionId, user.getId())
+                .orElseThrow(() -> new IllegalArgumentException("Chat session not found."));
+        chatMessageRepository.deleteBySessionId(session.getId());
+        chatSessionRepository.delete(session);
+    }
+
+    @Transactional
+    public void deleteAllSessions(String username) {
+        User user = requireUser(username);
+        chatSessionRepository.deleteByUserId(user.getId());
+    }
+
+    @Transactional
+    public Map<String, Object> chat(Long requestedSessionId, String rawMessage, List<Map<String, String>> history, String username) {
         AiSettings cfg = getOrCreateInternal();
         if (!Boolean.TRUE.equals(cfg.getEnabled())) {
             throw new IllegalStateException(disabledMsg);
@@ -283,34 +350,101 @@ public class AiAssistantService {
             message = message.substring(0, maxMessageLength);
         }
 
+        User user = requireUser(username);
+        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        AiChatSession session = resolveOrCreateSession(user.getId(), requestedSessionId, message, now);
+        chatMessageRepository.save(AiChatMessage.builder()
+                .sessionId(session.getId())
+                .role("user")
+                .content(message)
+                .usedFallback(Boolean.FALSE)
+                .createdAt(now)
+                .build());
+
         Set<String> allowedPages = resolveAllowedViewPages(username);
         String apiKey = resolveEffectiveApiKey(cfg);
         String provider = resolveEffectiveProvider(cfg.getProvider(), apiKey, cfg.getCustomBaseUrl());
         String model = resolveEffectiveModel(provider, cfg.getModelName());
 
+        String reply;
+        String usedProvider;
+        String usedModel;
+        boolean usedFallback = false;
+
         if ("BUILT_IN".equals(provider) || !hasText(apiKey)) {
-            String answer = dbContextService.answerBuiltIn(message, username, allowedPages);
-            return buildChatResponse(answer, "BUILT_IN", "Live DB Assistant", false, allowedPages);
+            reply = dbContextService.answerBuiltIn(message, username, allowedPages);
+            usedProvider = "BUILT_IN";
+            usedModel = "Live DB Assistant";
+        } else {
+            String context = dbContextService.buildContextForUser(username, allowedPages);
+            String systemPrompt = (hasText(cfg.getSystemPrompt()) ? cfg.getSystemPrompt() : DEFAULT_SYSTEM_PROMPT)
+                    + "\n\nUse clean Markdown (### headings, **bold**, bullet points, and Markdown tables when showing lists). Format all rupee values in Indian numbering (e.g. ₹8,14,52,205.16)."
+                    + "\n\n--- LIVE DATABASE CONTEXT (ONLY MODULES THIS USER MAY VIEW) ---\n"
+                    + context;
+            try {
+                reply = callExternalProvider(cfg, provider, model, apiKey, systemPrompt, message, history);
+                usedProvider = provider;
+                usedModel = model;
+            } catch (IllegalStateException | IOException | InterruptedException ex) {
+                if (ex instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                log.warn("AI provider '{}' call failed for user '{}': {}", provider, username, ex.getMessage());
+                if (Boolean.TRUE.equals(cfg.getFallbackToBuiltin())) {
+                    reply = dbContextService.answerBuiltIn(message, username, allowedPages);
+                    usedProvider = "BUILT_IN";
+                    usedModel = "Live DB Fallback";
+                    usedFallback = true;
+                } else {
+                    throw new IllegalStateException("AI provider is temporarily unavailable. Please try again shortly.");
+                }
+            }
         }
 
-        String context = dbContextService.buildContextForUser(username, allowedPages);
-        String systemPrompt = (hasText(cfg.getSystemPrompt()) ? cfg.getSystemPrompt() : DEFAULT_SYSTEM_PROMPT)
-                + "\n\n--- LIVE DATABASE CONTEXT (ONLY MODULES THIS USER MAY VIEW) ---\n"
-                + context;
-        try {
-            String answer = callExternalProvider(cfg, provider, model, apiKey, systemPrompt, message, history);
-            return buildChatResponse(answer, provider, model, false, allowedPages);
-        } catch (IllegalStateException | IOException | InterruptedException ex) {
-            if (ex instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            log.warn("AI provider '{}' call failed for user '{}': {}", provider, username, ex.getMessage());
-            if (Boolean.TRUE.equals(cfg.getFallbackToBuiltin())) {
-                String fallback = dbContextService.answerBuiltIn(message, username, allowedPages);
-                return buildChatResponse(fallback, "BUILT_IN", "Live DB Fallback", true, allowedPages);
-            }
-            throw new IllegalStateException("AI provider is temporarily unavailable. Please try again shortly.");
+        LocalDateTime replyTime = LocalDateTime.now(ZoneId.systemDefault());
+        chatMessageRepository.save(AiChatMessage.builder()
+                .sessionId(session.getId())
+                .role("assistant")
+                .content(reply)
+                .provider(usedProvider)
+                .modelName(usedModel)
+                .usedFallback(usedFallback)
+                .createdAt(replyTime)
+                .build());
+        session.setUpdatedAt(replyTime);
+        chatSessionRepository.save(session);
+
+        Map<String, Object> res = buildChatResponse(reply, usedProvider, usedModel, usedFallback, allowedPages);
+        res.put("sessionId", session.getId());
+        res.put("sessionTitle", session.getTitle());
+        return res;
+    }
+
+    private AiChatSession resolveOrCreateSession(Long userId, Long sessionId, String firstPrompt, LocalDateTime now) {
+        if (sessionId != null && sessionId > 0) {
+            return chatSessionRepository.findByIdAndUserId(sessionId, userId)
+                    .orElseGet(() -> createNewSession(userId, firstPrompt, now));
         }
+        return createNewSession(userId, firstPrompt, now);
+    }
+
+    private AiChatSession createNewSession(Long userId, String firstPrompt, LocalDateTime now) {
+        String clean = firstPrompt.replaceAll("\\s+", " ").trim();
+        String title = clean.length() > 72 ? clean.substring(0, 69) + "..." : clean;
+        return chatSessionRepository.save(AiChatSession.builder()
+                .userId(userId)
+                .title(title.isEmpty() ? "New Chat" : title)
+                .createdAt(now)
+                .updatedAt(now)
+                .build());
+    }
+
+    private User requireUser(String username) {
+        User user = userRepository.findUserByUsername(username);
+        if (user == null || Boolean.FALSE.equals(user.getIsActive())) {
+            throw new IllegalStateException("Authenticated user not found or inactive.");
+        }
+        return user;
     }
 
     private String callExternalProvider(

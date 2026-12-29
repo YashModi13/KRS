@@ -61,5 +61,6 @@
     <include file="db/changelog/changes/v54_password_reset_otp_template.sql" />
     <include file="db/changelog/changes/v55_create_ai_assistant_settings.sql" />
     <include file="db/changelog/changes/v56_ai_settings_dynamic_provider.sql" />
+    <include file="db/changelog/changes/v57_create_ai_chat_history.sql" />
 
 </databaseChangeLog>
