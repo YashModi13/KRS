@@ -36,10 +36,15 @@
         🕘 History <span class="ai-tab-count" *ngIf="sessions.length > 0">{{ sessions.length }}</span>
       </button>
     </div>
-    <button type="button" class="ai-scope-toggle" (click)="showModules = !showModules">
-      <span>🔒 {{ allowedModuleNames.length }} module(s)</span>
-      <span>{{ showModules ? '▲' : '▼' }}</span>
-    </button>
+    <div class="ai-subbar-right">
+      <span class="ai-tz-pill" [title]="'Dates and deadlines use your system timezone: ' + browserTimeZone">
+        🕒 {{ browserTimeZone }}
+      </span>
+      <button type="button" class="ai-scope-toggle" (click)="showModules = !showModules">
+        <span>🔒 {{ allowedModuleNames.length }} module(s)</span>
+        <span>{{ showModules ? '▲' : '▼' }}</span>
+      </button>
+    </div>
   </div>
 
   <div class="ai-scope-chips" *ngIf="showModules">
@@ -130,7 +135,8 @@
                 <ng-container *ngFor="let part of formatInline(block.text)">
                   <strong *ngIf="part.bold">{{ part.text }}</strong>
                   <code *ngIf="part.code" class="ai-inline-code">{{ part.text }}</code>
-                  <span *ngIf="!part.bold && !part.code">{{ part.text }}</span>
+                  <em *ngIf="part.italic" class="ai-inline-italic">{{ part.text }}</em>
+                  <span *ngIf="!part.bold && !part.code && !part.italic">{{ part.text }}</span>
                 </ng-container>
               </h4>
               <div *ngIf="block.type === 'bullet'" class="ai-md-bullet">
@@ -139,7 +145,8 @@
                   <ng-container *ngFor="let part of formatInline(block.text)">
                     <strong *ngIf="part.bold">{{ part.text }}</strong>
                     <code *ngIf="part.code" class="ai-inline-code">{{ part.text }}</code>
-                    <span *ngIf="!part.bold && !part.code">{{ part.text }}</span>
+                    <em *ngIf="part.italic" class="ai-inline-italic">{{ part.text }}</em>
+                    <span *ngIf="!part.bold && !part.code && !part.italic">{{ part.text }}</span>
                   </ng-container>
                 </span>
               </div>
@@ -147,7 +154,8 @@
                 <ng-container *ngFor="let part of formatInline(block.text)">
                   <strong *ngIf="part.bold">{{ part.text }}</strong>
                   <code *ngIf="part.code" class="ai-inline-code">{{ part.text }}</code>
-                  <span *ngIf="!part.bold && !part.code">{{ part.text }}</span>
+                  <em *ngIf="part.italic" class="ai-inline-italic">{{ part.text }}</em>
+                  <span *ngIf="!part.bold && !part.code && !part.italic">{{ part.text }}</span>
                 </ng-container>
               </p>
               <div *ngIf="block.type === 'table'" class="ai-md-table-wrap">
@@ -178,12 +186,32 @@
                 {{ msg.usedFallback ? 'Live DB Fallback' : (msg.provider === 'BUILT_IN' ? 'Live DB' : msg.provider) }}
               </span>
               <span *ngIf="msg.model && msg.provider !== 'BUILT_IN'" class="ai-model-tag">{{ msg.model }}</span>
+              <span *ngIf="msg.timeZoneLabel" class="ai-model-tag">{{ msg.timeZoneLabel }}</span>
               <span class="ai-time-tag">{{ msg.timestamp | localDateTime:'hh:mm a' }}</span>
             </div>
             <button type="button" class="ai-copy-btn" (click)="copyMessage(msg.content, idx)" [title]="copiedIndex === idx ? 'Copied!' : 'Copy answer'">
               {{ copiedIndex === idx ? '✓ Copied' : '📋 Copy' }}
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- Permission-Filtered Starter Cards on New Chat -->
+      <div *ngIf="showStarterHero && visibleStarterCards.length > 0" class="ai-starter-section">
+        <div class="ai-starter-label">Quick Ask — Trained on your KRS tables</div>
+        <div class="ai-starter-grid">
+          <button
+            *ngFor="let card of visibleStarterCards"
+            type="button"
+            class="ai-starter-card"
+            (click)="sendQuickPrompt(card.prompt)"
+          >
+            <span class="ai-starter-icon" aria-hidden="true">{{ card.icon }}</span>
+            <span class="ai-starter-text">
+              <strong>{{ card.title }}</strong>
+              <small>{{ card.desc }}</small>
+            </span>
+          </button>
         </div>
       </div>
 
@@ -198,8 +226,8 @@
       </div>
     </div>
 
-    <!-- Clean Wrapped Quick Prompt Pills (no ugly scrollbar!) -->
-    <div class="ai-quick-prompts" *ngIf="!isSending">
+    <!-- Clean Wrapped Quick Prompt Pills (hidden when starter cards are visible) -->
+    <div class="ai-quick-prompts" *ngIf="!isSending && !showStarterHero">
       <button
         *ngFor="let qp of quickPrompts"
         type="button"
@@ -218,7 +246,7 @@
         rows="2"
         [(ngModel)]="inputText"
         name="aiInput"
-        placeholder="Ask anything about your permitted projects, tenders, RA bills, deposits, or tasks..."
+        placeholder="Ask anything — e.g. Tender ID, project name, deadlines, SD/RM alerts, RA bills, tasks..."
         maxlength="1500"
         [disabled]="isSending"
         (keydown)="onKeyDown($event)"
@@ -236,6 +264,9 @@
         </svg>
       </button>
     </form>
-    <div class="ai-composer-hint">Press <strong>Enter</strong> to send · <strong>Shift + Enter</strong> for new line · Saved privately in your History</div>
+    <div class="ai-composer-hint">
+      <span><strong>Enter</strong> to send · <strong>Shift+Enter</strong> newline · Saved in History</span>
+      <span *ngIf="inputText.length > 0" class="ai-char-count">{{ inputText.length }}/1500</span>
+    </div>
   </ng-container>
 </aside>

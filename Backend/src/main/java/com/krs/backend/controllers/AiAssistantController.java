@@ -88,6 +88,7 @@ public class AiAssistantController {
         }
         try {
             String message = body != null && body.get("message") != null ? String.valueOf(body.get("message")) : "";
+            String timeZone = body != null && body.get("timeZone") != null ? String.valueOf(body.get("timeZone")) : null;
             Long sessionId = null;
             if (body != null && body.get("sessionId") instanceof Number num) {
                 sessionId = num.longValue();
@@ -96,7 +97,7 @@ public class AiAssistantController {
             if (body != null && body.get("history") instanceof List<?> rawList) {
                 history = (List<Map<String, String>>) rawList;
             }
-            return ResponseEntity.ok(aiAssistantService.chat(sessionId, message, history, principal.getName()));
+            return ResponseEntity.ok(aiAssistantService.chat(sessionId, message, history, principal.getName(), timeZone));
         } catch (IllegalArgumentException | IllegalStateException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         }

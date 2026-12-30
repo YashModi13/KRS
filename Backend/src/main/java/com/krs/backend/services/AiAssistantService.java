@@ -26,6 +26,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -338,6 +339,11 @@ public class AiAssistantService {
 
     @Transactional
     public Map<String, Object> chat(Long requestedSessionId, String rawMessage, List<Map<String, String>> history, String username) {
+        return chat(requestedSessionId, rawMessage, history, username, null);
+    }
+
+    @Transactional
+    public Map<String, Object> chat(Long requestedSessionId, String rawMessage, List<Map<String, String>> history, String username, String requestedTimeZone) {
         AiSettings cfg = getOrCreateInternal();
         if (!Boolean.TRUE.equals(cfg.getEnabled())) {
             throw new IllegalStateException(disabledMsg);
@@ -350,6 +356,7 @@ public class AiAssistantService {
             message = message.substring(0, maxMessageLength);
         }
 
+        ZoneId userZone = resolveUserZone(requestedTimeZone);
         User user = requireUser(username);
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
         AiChatSession session = resolveOrCreateSession(user.getId(), requestedSessionId, message, now);
@@ -372,13 +379,14 @@ public class AiAssistantService {
         boolean usedFallback = false;
 
         if ("BUILT_IN".equals(provider) || !hasText(apiKey)) {
-            reply = dbContextService.answerBuiltIn(message, username, allowedPages);
+            reply = dbContextService.answerBuiltIn(message, username, allowedPages, userZone);
             usedProvider = "BUILT_IN";
             usedModel = "Live DB Assistant";
         } else {
-            String context = dbContextService.buildContextForUser(username, allowedPages);
+            String context = dbContextService.buildContextForUser(username, allowedPages, userZone);
             String systemPrompt = (hasText(cfg.getSystemPrompt()) ? cfg.getSystemPrompt() : DEFAULT_SYSTEM_PROMPT)
-                    + "\n\nUse clean Markdown (### headings, **bold**, bullet points, and Markdown tables when showing lists). Format all rupee values in Indian numbering (e.g. ₹8,14,52,205.16)."
+                    + "\n\nUse clean Markdown (### headings, **bold**, bullet points, and Markdown tables when showing lists). Format all rupee values in Indian numbering (e.g. ₹8,14,52,205.16). Always interpret dates, times, today, overdue, and countdowns in the user's system timezone: "
+                    + AiDbContextService.formatZoneLabel(userZone) + "."
                     + "\n\n--- LIVE DATABASE CONTEXT (ONLY MODULES THIS USER MAY VIEW) ---\n"
                     + context;
             try {
@@ -391,7 +399,7 @@ public class AiAssistantService {
                 }
                 log.warn("AI provider '{}' call failed for user '{}': {}", provider, username, ex.getMessage());
                 if (Boolean.TRUE.equals(cfg.getFallbackToBuiltin())) {
-                    reply = dbContextService.answerBuiltIn(message, username, allowedPages);
+                    reply = dbContextService.answerBuiltIn(message, username, allowedPages, userZone);
                     usedProvider = "BUILT_IN";
                     usedModel = "Live DB Fallback";
                     usedFallback = true;
@@ -417,7 +425,21 @@ public class AiAssistantService {
         Map<String, Object> res = buildChatResponse(reply, usedProvider, usedModel, usedFallback, allowedPages);
         res.put("sessionId", session.getId());
         res.put("sessionTitle", session.getTitle());
+        res.put("timeZone", userZone.getId());
+        res.put("timeZoneLabel", AiDbContextService.formatZoneLabel(userZone));
         return res;
+    }
+
+    private ZoneId resolveUserZone(String rawZone) {
+        if (!hasText(rawZone)) {
+            return ZoneId.systemDefault();
+        }
+        try {
+            return ZoneId.of(rawZone.trim());
+        } catch (DateTimeException ignored) {
+            // Fall back safely to server default timezone if header/payload timezone is invalid
+            return ZoneId.systemDefault();
+        }
     }
 
     private AiChatSession resolveOrCreateSession(Long userId, Long sessionId, String firstPrompt, LocalDateTime now) {

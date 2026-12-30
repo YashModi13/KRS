@@ -159,7 +159,7 @@ public class NewTenderService {
                     .divide(BigDecimal.valueOf(submittedCount), 2, RoundingMode.HALF_UP);
         }
 
-        List<Map<String, Object>> reminders = buildSubmissionReminders(visibleList, false);
+        List<Map<String, Object>> reminders = buildSubmissionReminders(visibleList, false, ZoneId.systemDefault());
 
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalEntries", totalEntries);
@@ -182,16 +182,36 @@ public class NewTenderService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getSubmissionReminders() {
-        return getSubmissionReminders(false);
+        return getSubmissionReminders(false, ZoneId.systemDefault());
     }
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getSubmissionReminders(boolean includeAll) {
+        return getSubmissionReminders(includeAll, ZoneId.systemDefault());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getSubmissionReminders(boolean includeAll, ZoneId userZone) {
+        ZoneId effectiveZone = userZone != null ? userZone : ZoneId.systemDefault();
         List<NewTender> list = newTenderRepository.findAllByOrderByIdDesc().stream()
                 .filter(t -> t.getAwardedProjectId() == null)
                 .toList();
         resolveDisplayNames(list);
-        return buildSubmissionReminders(list, includeAll);
+        return buildSubmissionReminders(list, includeAll, effectiveZone);
+    }
+
+    /**
+     * OOM-safe bounded submission reminders loader for AI queries at very large table sizes.
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getSubmissionRemindersBounded(ZoneId userZone, int maxItems) {
+        ZoneId effectiveZone = userZone != null ? userZone : ZoneId.systemDefault();
+        int cap = Math.min(Math.max(maxItems, 1), 50);
+        List<NewTender> list = newTenderRepository.findUpcomingNotSubmittedBounded(
+                org.springframework.data.domain.PageRequest.of(0, cap)
+        );
+        resolveDisplayNames(list);
+        return buildSubmissionReminders(list, true, effectiveZone);
     }
 
     @Transactional(readOnly = true)
@@ -261,8 +281,8 @@ public class NewTenderService {
         return value != null && value.toLowerCase(Locale.ENGLISH).contains(needle);
     }
 
-    private List<Map<String, Object>> buildSubmissionReminders(List<NewTender> list, boolean includeAll) {
-        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+    private List<Map<String, Object>> buildSubmissionReminders(List<NewTender> list, boolean includeAll, ZoneId userZone) {
+        LocalDateTime now = LocalDateTime.now(userZone);
         java.time.LocalDate today = now.toLocalDate();
         List<Map<String, Object>> reminders = new ArrayList<>();
 

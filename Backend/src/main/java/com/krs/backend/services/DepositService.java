@@ -315,6 +315,12 @@ public class DepositService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getActiveLiabilityAlerts() {
+        return getActiveLiabilityAlerts(ZoneId.systemDefault());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getActiveLiabilityAlerts(ZoneId userZone) {
+        ZoneId effectiveZone = userZone != null ? userZone : ZoneId.systemDefault();
         List<Project> projects = projectRepository.findByArchivedToNewTenderFalseOrArchivedToNewTenderIsNull();
         List<ProjectDeposit> deposits = depositRepository.findAllByOrderByProjectIdDescDepositTypeAsc();
 
@@ -337,7 +343,7 @@ public class DepositService {
             if (p == null) {
                 continue;
             }
-            Map<String, Object> row = buildDepositRow(dep, p);
+            Map<String, Object> row = buildDepositRow(dep, p, effectiveZone);
             if (isAlertActive(row)) {
                 alerts.add(row);
             }
@@ -345,6 +351,31 @@ public class DepositService {
 
         alerts.sort(Comparator.comparingLong(r -> ((Number) r.getOrDefault("daysRemaining", 99999L)).longValue()));
         return alerts;
+    }
+
+    /**
+     * OOM-safe bounded liability alerts loader for AI queries at very large table sizes.
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getActiveLiabilityAlertsBounded(ZoneId userZone, int maxResults) {
+        ZoneId effectiveZone = userZone != null ? userZone : ZoneId.systemDefault();
+        int scanCap = Math.min(Math.max(maxResults * 10, 50), 250);
+        List<ProjectDeposit> candidates = depositRepository.findOpenSdRmAlertCandidatesBounded(
+                org.springframework.data.domain.PageRequest.of(0, scanCap)
+        );
+        List<Map<String, Object>> alerts = new ArrayList<>();
+        for (ProjectDeposit dep : candidates) {
+            Project p = dep.getProject();
+            if (p == null) {
+                continue;
+            }
+            Map<String, Object> row = buildDepositRow(dep, p, effectiveZone);
+            if (isAlertActive(row)) {
+                alerts.add(row);
+            }
+        }
+        alerts.sort(Comparator.comparingLong(r -> ((Number) r.getOrDefault("daysRemaining", 99999L)).longValue()));
+        return alerts.size() > maxResults ? alerts.subList(0, maxResults) : alerts;
     }
 
     @Transactional
@@ -432,13 +463,18 @@ public class DepositService {
     }
 
     private Map<String, Object> buildDepositRow(ProjectDeposit dep, Project p) {
+        return buildDepositRow(dep, p, ZoneId.systemDefault());
+    }
+
+    private Map<String, Object> buildDepositRow(ProjectDeposit dep, Project p, ZoneId userZone) {
+        ZoneId effectiveZone = userZone != null ? userZone : ZoneId.systemDefault();
         Map<String, Object> row = new LinkedHashMap<>();
         String projectName = resolveProjectName(p);
         String dtype = dep.getDepositType();
         LocalDate dueDate = resolveDueDateForDeposit(dtype, p);
         boolean tracksDueDate = TYPE_SD.equals(dtype) || TYPE_RM_FIRST.equals(dtype) || TYPE_RM_LAST.equals(dtype);
-        String timeRemainingText = tracksDueDate ? formatTimeRemaining(dueDate, dtype) : "—";
-        long daysRemaining = dueDate != null ? ChronoUnit.DAYS.between(LocalDate.now(ZoneId.systemDefault()), dueDate) : 99999L;
+        String timeRemainingText = tracksDueDate ? formatTimeRemaining(dueDate, dtype, effectiveZone) : "—";
+        long daysRemaining = dueDate != null ? ChronoUnit.DAYS.between(LocalDate.now(effectiveZone), dueDate) : 99999L;
         String alertLevel = resolveAlertLevel(tracksDueDate, dep.getStatus(), dep.getReleaseDate(), dueDate, daysRemaining);
 
         row.put("id", dep.getId());
@@ -523,10 +559,14 @@ public class DepositService {
     }
 
     public static String formatTimeRemaining(LocalDate endDate, String depositType) {
+        return formatTimeRemaining(endDate, depositType, ZoneId.systemDefault());
+    }
+
+    public static String formatTimeRemaining(LocalDate endDate, String depositType, ZoneId userZone) {
         if (endDate == null) {
             return TYPE_RM_FIRST.equals(depositType) ? "Due date not set" : "Liability period not set";
         }
-        LocalDate today = LocalDate.now(ZoneId.systemDefault());
+        LocalDate today = LocalDate.now(userZone != null ? userZone : ZoneId.systemDefault());
         if (!today.isBefore(endDate)) {
             return TYPE_RM_FIRST.equals(depositType) ? "Due for Release" : "Liability Period Completed";
         }

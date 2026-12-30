@@ -136,11 +136,23 @@ export const Constants = {
       CUSTOM: ['mistral-small-latest', 'deepseek-chat', 'meta-llama/Llama-3.3-70B-Instruct-Turbo']
     } as Record<string, string[]>,
     QUICK_PROMPTS: [
-      'Give me a live summary',
+      'Live summary',
       'Upcoming tender deadlines?',
-      'Any SD / RM liability alerts?',
+      'SD / RM alerts?',
       'RA Bills summary',
-      'Pending tasks for today?'
+      'Pending tasks?',
+      'Approvals & Total EST?',
+      'Sub-site time limits?'
+    ],
+    STARTER_CARDS: [
+      { icon: '📊', title: 'Live Overview', desc: 'Projects, tenders, bills, deposits & tasks', prompt: 'Give me a live summary', modules: [] as string[] },
+      { icon: '📝', title: 'Tender Deadlines', desc: 'Not submitted, award % & countdowns', prompt: 'Upcoming tender deadlines?', modules: ['NEW_TENDERS'] },
+      { icon: '🏦', title: 'SD / RM Alerts', desc: 'Due dates, pending deposits & DLP status', prompt: 'Any SD / RM liability alerts?', modules: ['DEPOSITS'] },
+      { icon: '🧾', title: 'RA Bills & Payments', desc: 'Gross billed, net payment & latest bills', prompt: 'RA Bills summary', modules: ['RA_BILLS'] },
+      { icon: '✅', title: 'Pending Tasks', desc: 'Due today, overdue & project daily tasks', prompt: 'Pending tasks for today?', modules: ['DAILY_TASKS', 'DASHBOARD'] },
+      { icon: '📈', title: 'Approvals & Total EST', desc: 'Additional Manjuri sums & revised totals', prompt: 'Approvals & Total EST?', modules: ['APPROVALS', 'PROJECTS', 'DASHBOARD'] },
+      { icon: '⏱️', title: 'Sub-site Time Limits', desc: 'Overdue or expiring sub-sites within 120d', prompt: 'Sub-site time limits?', modules: ['PROJECTS', 'DASHBOARD'] },
+      { icon: '🏆', title: 'Highest Value Project', desc: 'Ranked by Contract + Additional EST', prompt: 'Highest value project?', modules: ['PROJECTS', 'DASHBOARD'] }
     ],
     SAVED_MSG: 'AI Assistant settings saved successfully!'
   },

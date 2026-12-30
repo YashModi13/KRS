@@ -51,6 +51,8 @@ export interface AiChatResponse {
   model: string;
   usedFallback: boolean;
   allowedModules: string[];
+  timeZone?: string;
+  timeZoneLabel?: string;
   timestamp?: string;
 }
 
@@ -92,11 +94,21 @@ export class AiAssistantService {
   }
 
   chat(message: string, history: AiChatTurn[], sessionId?: number | null): Observable<AiChatResponse> {
-    const body: Record<string, unknown> = { message, history };
+    const timeZone = this.detectBrowserTimeZone();
+    const body: Record<string, unknown> = { message, history, timeZone };
     if (sessionId) {
       body['sessionId'] = sessionId;
     }
     return this.krsService.post<AiChatResponse>(RestUrl.AI.CHAT, body, null);
+  }
+
+  detectBrowserTimeZone(): string {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    } catch {
+      // Fallback when browser Intl API is unavailable
+      return '';
+    }
   }
 
   getSessions(): Observable<AiChatSession[]> {

@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface DbBackupHistoryRepository extends JpaRepository<DbBackupHistory, Long> {
     List<DbBackupHistory> findAllByOrderByCreatedAtDescIdDesc();
+    DbBackupHistory findFirstByOrderByCreatedAtDescIdDesc();
 }

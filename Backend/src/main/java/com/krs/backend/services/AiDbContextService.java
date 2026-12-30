@@ -1,20 +1,36 @@
 package com.krs.backend.services;
 
+import com.krs.backend.models.Approval;
+import com.krs.backend.models.DailyTask;
+import com.krs.backend.models.DbBackupConfig;
 import com.krs.backend.models.DbBackupHistory;
+import com.krs.backend.models.DepartmentMaster;
+import com.krs.backend.models.EmailLog;
 import com.krs.backend.models.NewTender;
 import com.krs.backend.models.Project;
 import com.krs.backend.models.ProjectDeposit;
+import com.krs.backend.models.ProjectLocation;
 import com.krs.backend.models.RaBill;
+import com.krs.backend.models.SystemErrorLog;
 import com.krs.backend.models.TodoGoal;
-import com.krs.backend.models.User;
+import com.krs.backend.repositories.ApprovalRepository;
+import com.krs.backend.repositories.DailyTaskRepository;
+import com.krs.backend.repositories.DbBackupConfigRepository;
 import com.krs.backend.repositories.DbBackupHistoryRepository;
+import com.krs.backend.repositories.DepartmentMasterRepository;
+import com.krs.backend.repositories.EmailLogRepository;
+import com.krs.backend.repositories.EmailTemplateRepository;
 import com.krs.backend.repositories.NewTenderRepository;
 import com.krs.backend.repositories.ProjectDepositRepository;
+import com.krs.backend.repositories.ProjectDocumentRepository;
 import com.krs.backend.repositories.ProjectRepository;
 import com.krs.backend.repositories.RaBillRepository;
+import com.krs.backend.repositories.RefPersonMasterRepository;
+import com.krs.backend.repositories.RelatedToMasterRepository;
 import com.krs.backend.repositories.SystemErrorLogRepository;
 import com.krs.backend.repositories.TodoGoalRepository;
 import com.krs.backend.repositories.UserRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,310 +38,880 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Period;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+/**
+ * OOM-safe, RBAC-filtered, DB-aggregated AI context and Built-in query engine.
+ * Every query uses parameterized JPQL aggregates (COUNT/SUM/GROUP BY) or bounded PageRequest LIMIT queries.
+ * Zero unbounded findAll() scans are performed on transactional tables.
+ */
 @Service
 public class AiDbContextService {
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a", Locale.ENGLISH);
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("hh:mm a", Locale.ENGLISH);
+    private static final DateTimeFormatter TZ_SHORT_FMT = DateTimeFormatter.ofPattern("z", Locale.ENGLISH);
+    private static final Pattern LIMIT_PATTERN = Pattern.compile("\\b(?:top|last|latest|first|recent|only|show)\\s+(\\d{1,2})\\b");
+    private static final Pattern RECORDS_LIMIT_PATTERN = Pattern.compile("\\b(\\d{1,2})\\s+(?:records?|rows?|projects?|tenders?|bills?|deposits?|tasks?|logs?|entries?)\\b");
+    private static final Map<String, Pattern> WORD_PATTERN_CACHE = new ConcurrentHashMap<>();
+
+    private static final int DEFAULT_LIST_LIMIT = 10;
+    private static final int MAX_LIST_LIMIT = 25;
+
+    // Strictly unique stopwords (zero duplicates allowed in Set.of)
+    private static final Set<String> STOP_WORDS = Set.of(
+            "what", "which", "when", "where", "who", "whom", "whose", "why", "how",
+            "is", "are", "was", "were", "be", "been", "being", "am",
+            "the", "a", "an", "of", "in", "on", "at", "to", "for", "from", "by", "with", "about", "into",
+            "me", "my", "our", "your", "i", "we", "you", "it", "its", "this", "that", "these", "those",
+            "show", "give", "tell", "get", "fetch", "find", "list", "check", "please", "plz", "can", "could",
+            "do", "does", "did", "have", "has", "had", "will", "would", "any", "all", "details", "detail", "info",
+            "only", "last", "latest", "first", "recent", "top", "records", "record", "rows", "row",
+            "hai", "hain", "ka", "ki", "ke", "ko", "se", "mein", "kya", "batao", "dikhao", "de", "che", "chhe"
+    );
+
+    private static final Set<String> GENERIC_MODULE_WORDS = Set.of(
+            "tender", "tenders", "project", "projects", "bill", "bills", "deposit", "deposits",
+            "task", "tasks", "alert", "alerts", "approval", "approvals", "backup", "error", "logs",
+            "user", "users", "role", "roles", "status", "summary", "today", "pending", "deadline", "deadlines",
+            "running", "completed", "complete", "delayed", "hold", "overview", "report", "highest", "lowest",
+            "largest", "smallest", "total", "value", "amount", "count", "time", "limit", "limits", "sites", "site",
+            "sub", "withheld", "emd", "rm", "sd", "dlp", "liability", "manjuri", "additional", "est", "gross", "net"
+    );
 
     private final ProjectRepository projectRepository;
+    private final ApprovalRepository approvalRepository;
     private final NewTenderRepository newTenderRepository;
     private final RaBillRepository raBillRepository;
     private final ProjectDepositRepository depositRepository;
+    private final ProjectDocumentRepository documentRepository;
     private final TodoGoalRepository todoGoalRepository;
+    private final DailyTaskRepository dailyTaskRepository;
     private final UserRepository userRepository;
     private final SystemErrorLogRepository errorLogRepository;
     private final DbBackupHistoryRepository backupHistoryRepository;
-    private final DepartmentMasterService departmentMasterService;
+    private final DbBackupConfigRepository backupConfigRepository;
+    private final EmailLogRepository emailLogRepository;
+    private final EmailTemplateRepository emailTemplateRepository;
+    private final DepartmentMasterRepository departmentMasterRepository;
+    private final RefPersonMasterRepository refPersonMasterRepository;
+    private final RelatedToMasterRepository relatedToMasterRepository;
     private final DepositService depositService;
     private final NewTenderService newTenderService;
 
     public AiDbContextService(
             ProjectRepository projectRepository,
+            ApprovalRepository approvalRepository,
             NewTenderRepository newTenderRepository,
             RaBillRepository raBillRepository,
             ProjectDepositRepository depositRepository,
+            ProjectDocumentRepository documentRepository,
             TodoGoalRepository todoGoalRepository,
+            DailyTaskRepository dailyTaskRepository,
             UserRepository userRepository,
             SystemErrorLogRepository errorLogRepository,
             DbBackupHistoryRepository backupHistoryRepository,
-            DepartmentMasterService departmentMasterService,
+            DbBackupConfigRepository backupConfigRepository,
+            EmailLogRepository emailLogRepository,
+            EmailTemplateRepository emailTemplateRepository,
+            DepartmentMasterRepository departmentMasterRepository,
+            RefPersonMasterRepository refPersonMasterRepository,
+            RelatedToMasterRepository relatedToMasterRepository,
             DepositService depositService,
             NewTenderService newTenderService
     ) {
         this.projectRepository = projectRepository;
+        this.approvalRepository = approvalRepository;
         this.newTenderRepository = newTenderRepository;
         this.raBillRepository = raBillRepository;
         this.depositRepository = depositRepository;
+        this.documentRepository = documentRepository;
         this.todoGoalRepository = todoGoalRepository;
+        this.dailyTaskRepository = dailyTaskRepository;
         this.userRepository = userRepository;
         this.errorLogRepository = errorLogRepository;
         this.backupHistoryRepository = backupHistoryRepository;
-        this.departmentMasterService = departmentMasterService;
+        this.backupConfigRepository = backupConfigRepository;
+        this.emailLogRepository = emailLogRepository;
+        this.emailTemplateRepository = emailTemplateRepository;
+        this.departmentMasterRepository = departmentMasterRepository;
+        this.refPersonMasterRepository = refPersonMasterRepository;
+        this.relatedToMasterRepository = relatedToMasterRepository;
         this.depositService = depositService;
         this.newTenderService = newTenderService;
     }
 
+    public static String formatZoneLabel(ZoneId userZone) {
+        ZoneId zone = userZone != null ? userZone : ZoneId.systemDefault();
+        ZonedDateTime zdt = ZonedDateTime.now(zone);
+        String abbr = zdt.format(TZ_SHORT_FMT);
+        String offset = zdt.getOffset().getId();
+        if ("Z".equals(offset)) {
+            offset = "+00:00";
+        }
+        return abbr + " (" + zone.getId() + ", UTC" + offset + ")";
+    }
+
     @Transactional(readOnly = true)
     public String buildContextForUser(String username, Set<String> allowedViewPages) {
-        StringBuilder sb = new StringBuilder();
-        LocalDate today = LocalDate.now(ZoneId.systemDefault());
-        Map<String, String> deptNames = loadDepartmentMap();
+        return buildContextForUser(username, allowedViewPages, ZoneId.systemDefault());
+    }
 
-        sb.append("Today's Date: ").append(today.format(DATE_FMT)).append("\n");
+    @Transactional(readOnly = true)
+    public String buildContextForUser(String username, Set<String> allowedViewPages, ZoneId userZone) {
+        ZoneId zone = userZone != null ? userZone : ZoneId.systemDefault();
+        LocalDateTime nowUser = LocalDateTime.now(zone);
+        LocalDate today = nowUser.toLocalDate();
+        Map<String, String> deptNames = loadDepartmentMapBounded();
+        StringBuilder sb = new StringBuilder();
+
+        sb.append("User System Timezone: ").append(formatZoneLabel(zone)).append("\n");
+        sb.append("Current Date & Time (User Zone): ").append(nowUser.format(DT_FMT)).append("\n");
+        sb.append("Today's Date (User Zone): ").append(today.format(DATE_FMT)).append("\n");
         sb.append("Logged-in User: ").append(username).append("\n");
         sb.append("Permitted VIEW Modules: ").append(allowedViewPages.isEmpty() ? "NONE" : String.join(", ", allowedViewPages)).append("\n\n");
 
+        appendContextDomainRules(sb);
+
         if (canView(allowedViewPages, "PROJECTS") || canView(allowedViewPages, "DASHBOARD")) {
-            appendProjectsSummary(sb, deptNames);
+            appendProjectsSummary(sb, deptNames, today);
+        }
+        if (canView(allowedViewPages, "APPROVALS")) {
+            appendApprovalsSummary(sb);
         }
         if (canView(allowedViewPages, "NEW_TENDERS")) {
-            appendNewTendersSummary(sb, deptNames);
+            appendNewTendersSummary(sb, deptNames, zone);
         }
         if (canView(allowedViewPages, "RA_BILLS")) {
             appendRaBillsSummary(sb);
         }
         if (canView(allowedViewPages, "DEPOSITS")) {
-            appendDepositsSummary(sb);
+            appendDepositsSummary(sb, zone);
         }
         if (canView(allowedViewPages, "DAILY_TASKS") || canView(allowedViewPages, "DASHBOARD")) {
             appendTasksSummary(sb, today);
+        }
+        if (canView(allowedViewPages, "MASTER_DATA")) {
+            appendMasterDataSummary(sb);
         }
         if (canView(allowedViewPages, "USER_MANAGEMENT")) {
             appendUsersSummary(sb);
         }
         if (canView(allowedViewPages, "ERROR_LOGS")) {
-            sb.append("=== SYSTEM ERROR LOGS ===\nTotal Logged Errors: ").append(errorLogRepository.count()).append("\n\n");
+            appendErrorLogsSummary(sb, zone);
+        }
+        if (canView(allowedViewPages, "EMAIL_SETTINGS")) {
+            appendEmailSummary(sb, today);
         }
         if (canView(allowedViewPages, "DB_BACKUP")) {
-            appendBackupSummary(sb);
+            appendBackupSummary(sb, zone);
         }
         return sb.toString();
     }
 
+    private void appendContextDomainRules(StringBuilder sb) {
+        sb.append("=== KRS BUSINESS RULES ===\n");
+        sb.append("- Total EST Amount = Tendered/Contract Cost + Sum of all Approvals/Manjuri Additional Amounts.\n");
+        sb.append("- Award % = (Awarded Submitted Tenders / Total Submitted Tenders) * 100.\n");
+        sb.append("- Deposits tab tracks only entries with Amount > ₹0 (EMD, RM_FIRST, RM_LAST, SD, Additional SD, Withheld).\n");
+        sb.append("- Liability End Date = Work Completion Date + DLP Months. SD and RM_FIRST/RM_LAST alerts stop once Received with Release Date.\n");
+        sb.append("- Always report dates, times, and countdowns strictly in the User System Timezone listed above.\n\n");
+    }
+
     @Transactional(readOnly = true)
     public String answerBuiltIn(String question, String username, Set<String> allowedViewPages) {
+        return answerBuiltIn(question, username, allowedViewPages, ZoneId.systemDefault());
+    }
+
+    @Transactional(readOnly = true)
+    public String answerBuiltIn(String question, String username, Set<String> allowedViewPages, ZoneId userZone) {
         if (allowedViewPages.isEmpty()) {
             return "You currently do not have **VIEW** permission for any modules. Please contact your Super Administrator.";
         }
-        String q = question == null ? "" : question.toLowerCase(Locale.ENGLISH).trim();
-        Map<String, String> deptNames = loadDepartmentMap();
+        ZoneId zone = userZone != null ? userZone : ZoneId.systemDefault();
+        LocalDateTime nowUser = LocalDateTime.now(zone);
+        LocalDate today = nowUser.toLocalDate();
+        String q = normalizeQuery(question);
+        int requestedLimit = extractRequestedLimit(q, DEFAULT_LIST_LIMIT);
+        Map<String, String> deptNames = loadDepartmentMapBounded();
+
+        if (isTimeOrDateQuery(q)) {
+            return buildCurrentTimeReply(nowUser, zone);
+        }
+        if (isGreetingOrHelpQuery(q)) {
+            return buildHelpMenu(username, allowedViewPages, nowUser, zone);
+        }
+
+        String specific = trySpecificEntityLookup(q, allowedViewPages, deptNames, today, zone, requestedLimit);
+        if (specific != null) {
+            return specific;
+        }
+
+        if (isRankingQuery(q)) {
+            String ranked = tryRankingAnswer(q, allowedViewPages, deptNames, Math.min(requestedLimit, 10));
+            if (ranked != null) {
+                return ranked;
+            }
+        }
+
         StringBuilder out = new StringBuilder();
-        boolean matchedSpecific = false;
-
-        // Specific Tender ID / Package search first
-        String specificMatch = trySpecificRecordSearch(q, allowedViewPages, deptNames);
-        if (specificMatch != null) {
-            return specificMatch;
-        }
-
-        if (containsAny(q, "tender", "award", "not submitted", "deadline", "submission", "emd pending", "l-2", "l-3")) {
-            matchedSpecific = true;
-            if (!canView(allowedViewPages, "NEW_TENDERS")) {
-                out.append("You do not have permission to view **New Tender** data.\n");
-            } else {
-                appendNewTendersReadable(out);
-            }
-        }
-        if (containsAny(q, "deposit", "sd", "rm", "retention", "security", "liability", "dlp", "withheld", "emd", "release", "alert", "overdue")) {
-            matchedSpecific = true;
-            if (!canView(allowedViewPages, "DEPOSITS")) {
-                out.append("You do not have permission to view **Deposits** data.\n");
-            } else {
-                appendDepositsReadable(out);
-            }
-        }
-        if (containsAny(q, "bill", "ra ", "rab", "gross", "net", "payment", "paid", "gst")) {
-            matchedSpecific = true;
-            if (!canView(allowedViewPages, "RA_BILLS")) {
-                out.append("You do not have permission to view **RA Bills** data.\n");
-            } else {
-                appendRaBillsReadable(out);
-            }
-        }
-        if (containsAny(q, "task", "todo", "to-do", "pending work", "daily")) {
-            matchedSpecific = true;
-            if (!canView(allowedViewPages, "DAILY_TASKS") && !canView(allowedViewPages, "DASHBOARD")) {
-                out.append("You do not have permission to view **Daily Tasks** data.\n");
-            } else {
-                appendTasksReadable(out, LocalDate.now(ZoneId.systemDefault()));
-            }
-        }
-        if (containsAny(q, "project", "site", "work order", "contract", "running", "completed", "status")) {
-            matchedSpecific = true;
-            if (!canView(allowedViewPages, "PROJECTS") && !canView(allowedViewPages, "DASHBOARD")) {
-                out.append("You do not have permission to view **Projects** data.\n");
-            } else {
-                appendProjectsReadable(out, deptNames);
-            }
-        }
-        if (containsAny(q, "user", "team", "role", "admin", "staff")) {
-            matchedSpecific = true;
-            if (!canView(allowedViewPages, "USER_MANAGEMENT")) {
-                out.append("You do not have permission to view **User Management** data.\n");
-            } else {
-                appendUsersReadable(out);
-            }
-        }
-        if (containsAny(q, "error", "log", "bug", "crash", "500", "401")) {
-            matchedSpecific = true;
-            if (!canView(allowedViewPages, "ERROR_LOGS")) {
-                out.append("You do not have permission to view **System Error Logs**.\n");
-            } else {
-                out.append("### System Error Logs\nTotal recorded entries: **").append(errorLogRepository.count()).append("**.\n");
-            }
-        }
-        if (containsAny(q, "backup", "restore", "sql", "s3")) {
-            matchedSpecific = true;
-            if (!canView(allowedViewPages, "DB_BACKUP")) {
-                out.append("You do not have permission to view **Database Backup** history.\n");
-            } else {
-                appendBackupReadable(out);
-            }
-        }
-
-        if (!matchedSpecific) {
-            appendOverviewReadable(out, username, allowedViewPages, deptNames);
+        boolean matched = appendIntentSections(out, q, allowedViewPages, deptNames, today, zone, requestedLimit);
+        if (!matched) {
+            appendOverviewReadable(out, username, allowedViewPages, deptNames, today, zone, Math.min(requestedLimit, 6));
         }
         return out.toString().trim();
     }
 
-    private String trySpecificRecordSearch(String q, Set<String> allowed, Map<String, String> deptNames) {
-        if (q.length() < 4 || (!canView(allowed, "PROJECTS") && !canView(allowed, "DASHBOARD"))) {
-            return null;
-        }
-        List<Project> matches = projectRepository.findByArchivedToNewTenderFalseOrArchivedToNewTenderIsNull().stream()
-                .filter(p -> matchesProjectQuery(p, q))
-                .limit(5)
-                .toList();
-        if (matches.isEmpty()) {
-            return null;
-        }
-        StringBuilder out = new StringBuilder("### Matching Projects\n");
-        out.append("| Package / Tender | Department | Status | Contract Value | Sites |\n");
-        out.append("| --- | --- | --- | --- | --- |\n");
-        for (Project p : matches) {
-            String label = orDash(nonBlank(p.getPackageNo()) ? p.getPackageNo() : p.getTenderId());
-            if (nonBlank(p.getTenderId()) && !label.equals(p.getTenderId())) {
-                label = label + " (#" + p.getTenderId() + ")";
-            }
-            BigDecimal cost = p.getTenderedCost() != null ? p.getTenderedCost() : p.getEstimatedTenderCost();
-            String sites = (p.getCompletedSitesCount() != null ? p.getCompletedSitesCount() : 0)
-                    + "/" + (p.getTotalSitesCount() != null ? p.getTotalSitesCount() : 0);
-            out.append("| ").append(safePipe(label))
-                    .append(" | ").append(safePipe(resolveDept(p.getDepartmentName(), deptNames)))
-                    .append(" | ").append(safePipe(orDash(p.getStatus())))
-                    .append(" | ").append(formatInr(cost))
-                    .append(" | ").append(sites).append(" |\n");
-        }
-        return out.toString().trim();
+    private boolean appendIntentSections(
+            StringBuilder out,
+            String q,
+            Set<String> allowed,
+            Map<String, String> deptNames,
+            LocalDate today,
+            ZoneId zone,
+            int limit
+    ) {
+        boolean matched = false;
+        matched |= handleTenderIntent(out, q, allowed, zone, limit);
+        matched |= handleApprovalIntent(out, q, allowed, limit);
+        matched |= handleDepositIntent(out, q, allowed, zone, limit);
+        matched |= handleRaBillIntent(out, q, allowed, limit);
+        matched |= handleTaskIntent(out, q, allowed, today, limit);
+        matched |= handleTimeLimitIntent(out, q, allowed, today, limit);
+        matched |= handleProjectIntent(out, q, allowed, deptNames, today, limit);
+        matched |= handleMasterIntent(out, q, allowed, deptNames);
+        matched |= handleUserIntent(out, q, allowed);
+        matched |= handleErrorLogIntent(out, q, allowed, zone, limit);
+        matched |= handleEmailIntent(out, q, allowed, today);
+        matched |= handleBackupIntent(out, q, allowed, zone);
+        return matched;
     }
 
-    private boolean matchesProjectQuery(Project p, String q) {
-        String tid = p.getTenderId() != null ? p.getTenderId().toLowerCase(Locale.ENGLISH) : "";
-        String pkg = p.getPackageNo() != null ? p.getPackageNo().toLowerCase(Locale.ENGLISH) : "";
-        return (tid.length() >= 4 && q.contains(tid)) || (pkg.length() >= 5 && q.contains(pkg));
+    private boolean handleTenderIntent(StringBuilder out, String q, Set<String> allowed, ZoneId zone, int limit) {
+        boolean hit = containsAny(q, "tender", "tendr", "award", "not submitted", "unsubmitted",
+                "deadline", "submission", "submision", "last date", "emd pending", "notice no")
+                || containsAnyWord(q, "bid", "bids", "l-2", "l-3", "l-4", "l2", "l3", "l4");
+        if (!hit) return false;
+        if (!canView(allowed, "NEW_TENDERS")) appendDenied(out, "New Tender");
+        else appendNewTendersReadable(out, q, zone, limit);
+        return true;
     }
 
-    private void appendOverviewReadable(StringBuilder out, String username, Set<String> allowed, Map<String, String> deptNames) {
-        out.append("Hello **").append(username).append("**! Here is your live **KRS Construction** snapshot across the modules you can access:\n\n");
+    private boolean handleApprovalIntent(StringBuilder out, String q, Set<String> allowed, int limit) {
+        if (!containsAny(q, "approval", "approvals", "manjuri", "manjoori", "additional", "extra amount", "excess", "total est", "sanction", "revised")) {
+            return false;
+        }
+        if (!canView(allowed, "APPROVALS") && !canView(allowed, "PROJECTS") && !canView(allowed, "DASHBOARD")) {
+            appendDenied(out, "Approvals / Manjuri");
+        } else {
+            appendApprovalsReadable(out, limit);
+        }
+        return true;
+    }
+
+    private boolean handleDepositIntent(StringBuilder out, String q, Set<String> allowed, ZoneId zone, int limit) {
+        boolean hit = containsAny(q, "deposit", "depost", "retention", "security deposit", "liability",
+                "withheld", "withold", "release date", "released", "refund", "first rm", "last rm", "additional sd")
+                || containsAnyWord(q, "sd", "rm", "rm1", "rm2", "dlp", "emd", "alert", "alerts");
+        if (!hit) return false;
+        if (!canView(allowed, "DEPOSITS")) appendDenied(out, "Deposits");
+        else appendDepositsReadable(out, q, zone, limit);
+        return true;
+    }
+
+    private boolean handleRaBillIntent(StringBuilder out, String q, Set<String> allowed, int limit) {
+        boolean hit = containsAny(q, "ra bill", "ra bills", "bill summary", "gross billed", "net payment",
+                "cgst", "sgst", "deduction", "invoice", "billed")
+                || containsAnyWord(q, "bill", "bills", "ra", "rab", "gross", "net", "payment", "paid", "gst", "tds", "cess");
+        if (!hit) return false;
+        if (!canView(allowed, "RA_BILLS")) appendDenied(out, "RA Bills");
+        else appendRaBillsReadable(out, limit);
+        return true;
+    }
+
+    private boolean handleTaskIntent(StringBuilder out, String q, Set<String> allowed, LocalDate today, int limit) {
+        boolean hit = containsAny(q, "task", "tasks", "todo", "to-do", "to do", "daily task", "pending work", "work pending", "kaam", "baki")
+                || containsAnyWord(q, "daily");
+        if (!hit) return false;
+        if (!canView(allowed, "DAILY_TASKS") && !canView(allowed, "DASHBOARD")) appendDenied(out, "Daily Tasks");
+        else appendTasksReadable(out, today, limit);
+        return true;
+    }
+
+    private boolean handleTimeLimitIntent(StringBuilder out, String q, Set<String> allowed, LocalDate today, int limit) {
+        if (!containsAny(q, "time limit", "timelimit", "extension", "extensions", "extended", "expire", "expired", "overdue", "days left", "sub-site", "subsite")) {
+            return false;
+        }
+        if (!canView(allowed, "PROJECTS") && !canView(allowed, "DASHBOARD")) appendDenied(out, "Projects / Time Limits");
+        else appendTimeLimitsReadable(out, today, limit);
+        return true;
+    }
+
+    private boolean handleProjectIntent(StringBuilder out, String q, Set<String> allowed, Map<String, String> deptNames, LocalDate today, int limit) {
+        boolean hit = containsAny(q, "project", "projects", "work order", "contract", "running", "completed",
+                "delayed", "on hold", "not started", "school", "village", "district", "taluka")
+                || containsAnyWord(q, "proj", "prj", "site", "sites", "wo", "status");
+        if (!hit) return false;
+        if (!canView(allowed, "PROJECTS") && !canView(allowed, "DASHBOARD")) appendDenied(out, "Projects");
+        else appendProjectsReadable(out, q, deptNames, today, limit);
+        return true;
+    }
+
+    private boolean handleMasterIntent(StringBuilder out, String q, Set<String> allowed, Map<String, String> deptNames) {
+        boolean hit = containsAny(q, "master data", "department", "departments", "ref person", "reference person", "related to")
+                || containsAnyWord(q, "master", "dept");
+        if (!hit) return false;
+        if (!canView(allowed, "MASTER_DATA") && !canView(allowed, "PROJECTS")) appendDenied(out, "Master Data");
+        else appendMasterDataReadable(out, deptNames);
+        return true;
+    }
+
+    private boolean handleUserIntent(StringBuilder out, String q, Set<String> allowed) {
+        boolean hit = containsAny(q, "user management", "active users", "permission")
+                || containsAnyWord(q, "user", "users", "team", "role", "roles", "admin", "staff", "member", "members");
+        if (!hit) return false;
+        if (!canView(allowed, "USER_MANAGEMENT")) appendDenied(out, "User Management");
+        else appendUsersReadable(out);
+        return true;
+    }
+
+    private boolean handleErrorLogIntent(StringBuilder out, String q, Set<String> allowed, ZoneId zone, int limit) {
+        boolean hit = containsAny(q, "error log", "error logs", "exception", "crash")
+                || containsAnyWord(q, "error", "errors", "log", "logs", "bug", "bugs", "500", "401", "403", "404");
+        if (!hit) return false;
+        if (!canView(allowed, "ERROR_LOGS")) appendDenied(out, "System Error Logs");
+        else appendErrorLogsReadable(out, zone, limit);
+        return true;
+    }
+
+    private boolean handleEmailIntent(StringBuilder out, String q, Set<String> allowed, LocalDate today) {
+        boolean hit = containsAny(q, "email log", "email template", "templates")
+                || containsAnyWord(q, "email", "emails", "mail", "otp", "2fa", "smtp", "template");
+        if (!hit) return false;
+        if (!canView(allowed, "EMAIL_SETTINGS")) appendDenied(out, "Email & 2FA");
+        else appendEmailReadable(out, today);
+        return true;
+    }
+
+    private boolean handleBackupIntent(StringBuilder out, String q, Set<String> allowed, ZoneId zone) {
+        boolean hit = containsAny(q, "backup", "restore", "scheduler", "cron")
+                || containsAnyWord(q, "sql", "s3");
+        if (!hit) return false;
+        if (!canView(allowed, "DB_BACKUP")) appendDenied(out, "Database Backup");
+        else appendBackupReadable(out, zone);
+        return true;
+    }
+
+    private void appendDenied(StringBuilder out, String module) {
+        out.append("You do not have **VIEW** permission to access **").append(module).append("** data.\n\n");
+    }
+
+    private String buildCurrentTimeReply(LocalDateTime nowUser, ZoneId zone) {
+        return "### Current Date & Time\n"
+                + "| Field | Value |\n| --- | --- |\n"
+                + "| Date | **" + nowUser.format(DATE_FMT) + "** |\n"
+                + "| Time | **" + nowUser.format(TIME_FMT) + "** |\n"
+                + "| Timezone | **" + formatZoneLabel(zone) + "** |\n\n"
+                + "All deadlines, overdue counts, and timestamps shown in this chat automatically use your system timezone.";
+    }
+
+    private String buildHelpMenu(String username, Set<String> allowed, LocalDateTime nowUser, ZoneId zone) {
+        StringBuilder out = new StringBuilder();
+        out.append("Hello **").append(username).append("**! I run **DB-level indexed queries** (OOM-safe for millions of rows) on your live **KRS Construction** database (`")
+                .append(nowUser.format(DT_FMT)).append(" · ").append(zone.getId()).append("`).\n\n");
+        out.append("Try asking:\n");
         if (canView(allowed, "PROJECTS") || canView(allowed, "DASHBOARD")) {
-            appendProjectsReadable(out, deptNames);
+            out.append("• **Projects** — `Latest 2 projects`, `Show running projects`, `Project 139541`, `Vadodara project`, `Top 3 projects`\n");
+        }
+        if (canView(allowed, "APPROVALS")) {
+            out.append("• **Approvals / Manjuri** — `Additional amounts and Total EST`, `Latest 3 approvals`\n");
+        }
+        if (canView(allowed, "NEW_TENDERS")) {
+            out.append("• **New Tenders** — `Upcoming tender deadlines`, `Not submitted tenders`, `Award percentage`, `Not awarded EMD pending`\n");
+        }
+        if (canView(allowed, "RA_BILLS")) {
+            out.append("• **RA Bills** — `RA bills summary`, `Latest 2 bills`, `Highest 3 bills`\n");
+        }
+        if (canView(allowed, "DEPOSITS")) {
+            out.append("• **Deposits & DLP** — `SD / RM liability alerts`, `Pending deposits`, `Withheld status`, `First RM`\n");
+        }
+        if (canView(allowed, "DAILY_TASKS") || canView(allowed, "DASHBOARD")) {
+            out.append("• **Tasks** — `Pending tasks for today`, `Overdue tasks`\n");
+        }
+        return out.toString().trim();
+    }
+
+    private String trySpecificEntityLookup(
+            String q,
+            Set<String> allowed,
+            Map<String, String> deptNames,
+            LocalDate today,
+            ZoneId zone,
+            int limit
+    ) {
+        if (q.length() < 3) return null;
+        List<String> distinctive = extractKeywords(q).stream()
+                .filter(kw -> kw.length() >= 4 && !GENERIC_MODULE_WORDS.contains(kw))
+                .toList();
+        if (distinctive.isEmpty()) return null;
+
+        String searchTerm = pickBestSearchTerm(distinctive);
+        int bounded = Math.min(Math.max(limit, 1), 5);
+
+        if ((canView(allowed, "PROJECTS") || canView(allowed, "DASHBOARD"))
+                && !containsAny(q, "highest", "lowest", "largest", "smallest", "summary", "overview")) {
+            List<Project> matchedProjects = projectRepository.searchActiveProjectsBounded(searchTerm, PageRequest.of(0, bounded));
+            if (!matchedProjects.isEmpty()) {
+                Map<Long, BigDecimal> addlMap = loadApprovalSumsForProjects(matchedProjects);
+                return buildProjectDeepDetails(matchedProjects, allowed, deptNames, addlMap, today);
+            }
+        }
+
+        if (canView(allowed, "NEW_TENDERS")
+                && !containsAny(q, "deadline", "not submitted", "not awarded", "award", "summary", "overview")) {
+            List<NewTender> matchedTenders = newTenderRepository.searchVisibleTendersBounded(searchTerm, PageRequest.of(0, bounded));
+            if (!matchedTenders.isEmpty()) {
+                return buildTenderDeepDetails(matchedTenders, deptNames, zone);
+            }
+        }
+
+        if (canView(allowed, "RA_BILLS")) {
+            List<RaBill> matchedBills = raBillRepository.searchByBillNumberBounded(searchTerm, PageRequest.of(0, bounded));
+            if (!matchedBills.isEmpty()) {
+                return buildRaBillTable("Matching RA Bills", matchedBills);
+            }
+        }
+        return null;
+    }
+
+    private String pickBestSearchTerm(List<String> distinctive) {
+        return distinctive.stream()
+                .max(Comparator.comparingInt(s -> (s.matches(".*\\d.*") ? 100 : 0) + s.length()))
+                .orElse(distinctive.get(0));
+    }
+
+    private String buildProjectDeepDetails(
+            List<Project> matches,
+            Set<String> allowed,
+            Map<String, String> deptNames,
+            Map<Long, BigDecimal> approvalsByProject,
+            LocalDate today
+    ) {
+        StringBuilder out = new StringBuilder();
+        for (Project p : matches) {
+            appendSingleProjectDetail(out, p, allowed, deptNames, approvalsByProject, today);
+        }
+        return out.toString().trim();
+    }
+
+    private void appendSingleProjectDetail(
+            StringBuilder out,
+            Project p,
+            Set<String> allowed,
+            Map<String, String> deptNames,
+            Map<Long, BigDecimal> approvalsByProject,
+            LocalDate today
+    ) {
+        String title = nonBlank(p.getPackageNo()) ? p.getPackageNo() : orDash(p.getTenderId());
+        BigDecimal baseCost = projectCost(p);
+        BigDecimal additional = approvalsByProject.getOrDefault(p.getId(), BigDecimal.ZERO);
+        long docCount = documentRepository.countByProjectIdAndIsActiveTrue(p.getId());
+        LocalDate liabilityEnd = computeLiabilityEnd(p);
+
+        out.append("### Project Details — ").append(title);
+        if (nonBlank(p.getTenderId()) && !title.equals(p.getTenderId())) {
+            out.append(" (#").append(p.getTenderId()).append(")");
+        }
+        out.append("\n| Field | Value |\n| --- | --- |\n");
+        out.append("| Name of Work | ").append(safePipe(clampText(p.getNameOfWork(), 110))).append(" |\n");
+        out.append("| Department | ").append(safePipe(resolveDept(p.getDepartmentName(), deptNames))).append(" |\n");
+        out.append("| Work Order No | ").append(safePipe(orDash(p.getWorkOrderNumber()))).append(" |\n");
+        out.append("| Status | **").append(safePipe(orDash(p.getStatus()))).append("** |\n");
+        out.append("| Tendered / Contract Cost | **").append(formatInr(baseCost)).append("** |\n");
+        out.append("| Additional Approvals / Manjuri | **").append(formatInr(additional)).append("** |\n");
+        out.append("| Total EST Amount | **").append(formatInr(baseCost.add(additional))).append("** |\n");
+        out.append("| Sub-sites Completed | ").append(orZero(p.getCompletedSitesCount())).append(" / ").append(orZero(p.getTotalSitesCount())).append(" |\n");
+        out.append("| Work Order / Completion | ").append(formatDate(p.getWorkOrderDate())).append(" → ").append(formatDate(p.getCompletionDateActual())).append(" |\n");
+        out.append("| DLP / Liability End Date | ").append(formatDlpSummary(p, liabilityEnd)).append(" |\n");
+        out.append("| Ref Person / Documents | ").append(safePipe(orDash(p.getRefPerson()))).append(" · ").append(docCount).append(" doc(s) |\n");
+
+        appendProjectBillsSection(out, p.getId(), allowed);
+        appendProjectDepositsSection(out, p.getId(), allowed);
+        appendProjectLocationsSection(out, p, today);
+        out.append("\n");
+    }
+
+    private String formatDlpSummary(Project p, LocalDate liabilityEnd) {
+        String months = p.getEffectiveDlpMonths() != null ? p.getEffectiveDlpMonths() + " months" : "-";
+        return months + " → " + formatDate(liabilityEnd);
+    }
+
+    private void appendProjectBillsSection(StringBuilder out, Long projectId, Set<String> allowed) {
+        if (!canView(allowed, "RA_BILLS")) return;
+        Object[] stats = unwrapSingleRow(raBillRepository.summarizeProjectBills(projectId));
+        long count = toLong(stats, 0);
+        if (count == 0) {
+            out.append("\n**RA Bills:** None recorded yet.\n");
+            return;
+        }
+        BigDecimal gross = toBd(stats, 1);
+        List<RaBill> pBills = raBillRepository.findProjectBillsBounded(projectId, PageRequest.of(0, 6));
+        out.append("\n**RA Bills (").append(count).append(" · Gross ").append(formatInr(gross)).append("):**\n");
+        out.append("| Bill | Gross | Net Payment | Date |\n| --- | --- | --- | --- |\n");
+        pBills.forEach(b -> out.append("| ").append(safePipe(orDash(b.getRaBillNumber())))
+                .append(" | ").append(formatInr(billGross(b)))
+                .append(" | **").append(formatInr(b.getNetPayment())).append("**")
+                .append(" | ").append(formatDate(b.getDateOfBill())).append(" |\n"));
+    }
+
+    private void appendProjectDepositsSection(StringBuilder out, Long projectId, Set<String> allowed) {
+        if (!canView(allowed, "DEPOSITS")) return;
+        List<ProjectDeposit> pDeps = depositRepository.findPositiveByProjectIdBounded(projectId, PageRequest.of(0, 12));
+        if (pDeps.isEmpty()) return;
+        out.append("\n**Active Deposits (> ₹0):**\n");
+        out.append("| Type | Amount | Status | Release Date |\n| --- | --- | --- | --- |\n");
+        pDeps.forEach(d -> out.append("| ").append(safePipe(orDash(d.getDepositType())))
+                .append(" | **").append(formatInr(d.getAmount())).append("**")
+                .append(" | ").append(safePipe(orDash(d.getStatus())))
+                .append(" | ").append(formatDate(d.getReleaseDate())).append(" |\n"));
+    }
+
+    private void appendProjectLocationsSection(StringBuilder out, Project p, LocalDate today) {
+        if (p.getLocations() == null || p.getLocations().isEmpty()) return;
+        out.append("\n**Sub-sites (").append(p.getLocations().size()).append("):**\n");
+        p.getLocations().stream().limit(8).forEach(loc -> {
+            String name = firstNonBlank(loc.getSchoolName(), loc.getVillageName(), loc.getDistrict(), "Sub-site");
+            String state = Boolean.TRUE.equals(loc.getIsCompleted()) ? "Completed" : "Running";
+            out.append("• **").append(safePipe(name)).append("** — ").append(state);
+            if (loc.getClosedDate() != null && !Boolean.TRUE.equals(loc.getIsCompleted())) {
+                long days = ChronoUnit.DAYS.between(today, loc.getClosedDate());
+                out.append(" (Due `").append(formatDate(loc.getClosedDate())).append("`, ").append(formatDaysDelta(days)).append(")");
+            }
+            out.append("\n");
+        });
+    }
+
+    private String buildTenderDeepDetails(List<NewTender> matches, Map<String, String> deptNames, ZoneId zone) {
+        StringBuilder out = new StringBuilder("### Matching New Tenders\n");
+        out.append("| Tender ID | Pkg / Notice | Department | Submission | Result | EMD |\n");
+        out.append("| --- | --- | --- | --- | --- | --- |\n");
+        for (NewTender t : matches) {
+            String pkg = firstNonBlank(t.getPackageNo(), t.getNoticeNo(), "-");
+            String sub = orDash(t.getSubmissionStatus());
+            if (t.getLastSubmissionDatetime() != null && !"Submitted".equalsIgnoreCase(t.getSubmissionStatus())) {
+                sub = sub + " (Due " + t.getLastSubmissionDatetime().format(DT_FMT) + ")";
+            }
+            String result = orDash(t.getTenderResult());
+            if (nonBlank(t.getOurPosition())) {
+                result = result + " (" + t.getOurPosition() + ")";
+            }
+            out.append("| **").append(safePipe(orDash(t.getTenderId()))).append("**")
+                    .append(" | ").append(safePipe(pkg))
+                    .append(" | ").append(safePipe(clampText(resolveDept(t.getDepartmentName(), deptNames), 28)))
+                    .append(" | ").append(safePipe(sub))
+                    .append(" | ").append(safePipe(result))
+                    .append(" | ").append(formatInr(t.getEmdAmt())).append(" (").append(orDash(t.getEmdStatus())).append(") |\n");
+        }
+        out.append("\n_Timezone: ").append(zone.getId()).append("_");
+        return out.toString().trim();
+    }
+
+    private String tryRankingAnswer(String q, Set<String> allowed, Map<String, String> deptNames, int limit) {
+        boolean lowest = containsAny(q, "lowest", "smallest", "minimum", "least") || containsWord(q, "min");
+        PageRequest page = PageRequest.of(0, limit);
+
+        if ((containsAnyWord(q, "bill", "bills", "rab", "payment") || containsAny(q, "ra bill")) && canView(allowed, "RA_BILLS")) {
+            List<RaBill> sorted = lowest
+                    ? raBillRepository.findTopBillsByGrossAsc(page)
+                    : raBillRepository.findTopBillsByGrossDesc(page);
+            return buildRaBillTable((lowest ? "Lowest " : "Highest ") + sorted.size() + " RA Bills", sorted);
+        }
+        if ((containsAny(q, "tender") || containsWord(q, "emd")) && canView(allowed, "NEW_TENDERS")) {
+            List<NewTender> sorted = lowest
+                    ? newTenderRepository.findVisibleByEmdAsc(page)
+                    : newTenderRepository.findVisibleByEmdDesc(page);
+            StringBuilder out = new StringBuilder("### " + (lowest ? "Lowest " : "Highest ") + sorted.size() + " EMD Tenders\n");
+            out.append("| Tender ID | Pkg / Notice | EMD | Status |\n| --- | --- | --- | --- |\n");
+            for (NewTender t : sorted) {
+                out.append("| **").append(safePipe(orDash(t.getTenderId()))).append("** | ")
+                        .append(safePipe(firstNonBlank(t.getPackageNo(), t.getNoticeNo(), "-"))).append(" | ")
+                        .append(formatInr(t.getEmdAmt())).append(" | ")
+                        .append(safePipe(orDash(t.getEmdStatus()))).append(" |\n");
+            }
+            return out.toString().trim();
+        }
+        if (canView(allowed, "PROJECTS") || canView(allowed, "DASHBOARD")) {
+            List<Project> sorted = lowest
+                    ? projectRepository.findTopActiveProjectsByCostAsc(page)
+                    : projectRepository.findTopActiveProjectsByCostDesc(page);
+            Map<Long, BigDecimal> addlMap = loadApprovalSumsForProjects(sorted);
+            StringBuilder out = new StringBuilder("### " + (lowest ? "Lowest " : "Highest ") + sorted.size() + " Value Projects\n");
+            out.append("| Package / Tender | Department | Contract | Additional | Total EST | Status |\n| --- | --- | --- | --- | --- | --- |\n");
+            for (Project p : sorted) {
+                BigDecimal base = projectCost(p);
+                BigDecimal add = addlMap.getOrDefault(p.getId(), BigDecimal.ZERO);
+                out.append("| **").append(safePipe(firstNonBlank(p.getPackageNo(), p.getTenderId(), "-"))).append("** | ")
+                        .append(safePipe(clampText(resolveDept(p.getDepartmentName(), deptNames), 26))).append(" | ")
+                        .append(formatInr(base)).append(" | ")
+                        .append(formatInr(add)).append(" | **")
+                        .append(formatInr(base.add(add))).append("** | ")
+                        .append(safePipe(orDash(p.getStatus()))).append(" |\n");
+            }
+            return out.toString().trim();
+        }
+        return null;
+    }
+
+    private void appendOverviewReadable(
+            StringBuilder out,
+            String username,
+            Set<String> allowed,
+            Map<String, String> deptNames,
+            LocalDate today,
+            ZoneId zone,
+            int limit
+    ) {
+        out.append("Hello **").append(username).append("**! Here is your live **KRS Construction** snapshot (`")
+                .append(LocalDateTime.now(zone).format(DT_FMT)).append(" · ").append(zone.getId()).append("`):\n\n");
+        if (canView(allowed, "PROJECTS") || canView(allowed, "DASHBOARD")) {
+            appendProjectsReadable(out, "", deptNames, today, limit);
             out.append("\n");
         }
         if (canView(allowed, "NEW_TENDERS")) {
-            appendNewTendersReadable(out);
+            appendNewTendersReadable(out, "", zone, limit);
             out.append("\n");
         }
         if (canView(allowed, "DEPOSITS")) {
-            appendDepositsReadable(out);
+            appendDepositsReadable(out, "", zone, limit);
             out.append("\n");
         }
         if (canView(allowed, "RA_BILLS")) {
-            appendRaBillsReadable(out);
+            appendRaBillsReadable(out, limit);
             out.append("\n");
         }
         if (canView(allowed, "DAILY_TASKS") || canView(allowed, "DASHBOARD")) {
-            appendTasksReadable(out, LocalDate.now(ZoneId.systemDefault()));
+            appendTasksReadable(out, today, limit);
         }
     }
 
-    private void appendProjectsSummary(StringBuilder sb, Map<String, String> deptNames) {
-        List<Project> activeList = projectRepository.findByArchivedToNewTenderFalseOrArchivedToNewTenderIsNull();
-        long running = activeList.stream().filter(p -> !isCompleted(p.getStatus())).count();
-        long completed = activeList.size() - running;
-        BigDecimal totalContract = activeList.stream()
-                .map(p -> p.getTenderedCost() != null ? p.getTenderedCost() : (p.getEstimatedTenderCost() != null ? p.getEstimatedTenderCost() : BigDecimal.ZERO))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    private void appendProjectsSummary(StringBuilder sb, Map<String, String> deptNames, LocalDate today) {
+        Object[] pStats = unwrapSingleRow(projectRepository.summarizeActiveProjects());
+        Object[] aStats = unwrapSingleRow(approvalRepository.summarizeApprovals());
+        long totalActive = toLong(pStats, 0);
+        long running = toLong(pStats, 1);
+        long completed = toLong(pStats, 2);
+        BigDecimal totalContract = toBd(pStats, 3);
+        BigDecimal totalAdditional = toBd(aStats, 1);
+
+        List<Project> recent = projectRepository.findRecentActiveProjects(PageRequest.of(0, 25));
+        Map<Long, BigDecimal> addlMap = loadApprovalSumsForProjects(recent);
 
         sb.append("=== PROJECTS ===\n");
-        sb.append("Total Active: ").append(activeList.size())
+        sb.append("Total Active: ").append(totalActive)
                 .append(" | Running: ").append(running)
                 .append(" | Completed: ").append(completed)
-                .append(" | Total Contract Value: ").append(formatInr(totalContract)).append("\n");
+                .append(" | Total Contract: ").append(formatInr(totalContract))
+                .append(" | Total Approvals/Additional: ").append(formatInr(totalAdditional))
+                .append(" | Total EST: ").append(formatInr(totalContract.add(totalAdditional))).append("\n");
+        recent.forEach(p -> appendProjectContextRow(sb, p, deptNames, addlMap));
 
-        activeList.stream()
-                .sorted(Comparator.comparing(Project::getId, Comparator.nullsLast(Comparator.reverseOrder())))
-                .limit(40)
-                .forEach(p -> sb.append("- Project #").append(p.getId())
-                        .append(" | Pkg: ").append(orDash(p.getPackageNo()))
-                        .append(" | TenderID: ").append(orDash(p.getTenderId()))
-                        .append(" | Dept: ").append(resolveDept(p.getDepartmentName(), deptNames))
-                        .append(" | Work: ").append(clampText(p.getNameOfWork(), 90))
-                        .append(" | Status: ").append(orDash(p.getStatus()))
-                        .append(" | Cost: ").append(formatInr(p.getTenderedCost() != null ? p.getTenderedCost() : p.getEstimatedTenderCost()))
-                        .append(" | Completed: ").append(formatDate(p.getCompletionDateActual()))
-                        .append(" | DLP Months: ").append(p.getEffectiveDlpMonths() != null ? p.getEffectiveDlpMonths() : "-")
-                        .append(" | Sites: ").append(p.getCompletedSitesCount() != null ? p.getCompletedSitesCount() : 0)
-                        .append("/").append(p.getTotalSitesCount() != null ? p.getTotalSitesCount() : 0)
-                        .append("\n"));
+        List<String> lines = buildSubSiteAlertLinesBounded(today, 12);
+        if (!lines.isEmpty()) {
+            sb.append("Time Limit Alerts (<=120d or Expired, excluding completed):\n");
+            lines.forEach(l -> sb.append("- ").append(l).append("\n"));
+        }
         sb.append("\n");
     }
 
-    private void appendProjectsReadable(StringBuilder out, Map<String, String> deptNames) {
-        List<Project> activeList = projectRepository.findByArchivedToNewTenderFalseOrArchivedToNewTenderIsNull();
-        long running = activeList.stream().filter(p -> !isCompleted(p.getStatus())).count();
-        long completed = activeList.size() - running;
-        BigDecimal totalContract = activeList.stream()
-                .map(p -> p.getTenderedCost() != null ? p.getTenderedCost() : (p.getEstimatedTenderCost() != null ? p.getEstimatedTenderCost() : BigDecimal.ZERO))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    private void appendProjectContextRow(StringBuilder sb, Project p, Map<String, String> deptNames, Map<Long, BigDecimal> addlMap) {
+        BigDecimal cost = projectCost(p);
+        BigDecimal add = addlMap.getOrDefault(p.getId(), BigDecimal.ZERO);
+        sb.append("- Project #").append(p.getId())
+                .append(" | Pkg: ").append(orDash(p.getPackageNo()))
+                .append(" | TenderID: ").append(orDash(p.getTenderId()))
+                .append(" | WO: ").append(orDash(p.getWorkOrderNumber()))
+                .append(" | Dept: ").append(resolveDept(p.getDepartmentName(), deptNames))
+                .append(" | Work: ").append(clampText(p.getNameOfWork(), 85))
+                .append(" | Ref: ").append(orDash(p.getRefPerson()))
+                .append(" | Status: ").append(orDash(p.getStatus()))
+                .append(" | Cost: ").append(formatInr(cost))
+                .append(" | Addl: ").append(formatInr(add))
+                .append(" | TotalEST: ").append(formatInr(cost.add(add)))
+                .append(" | Completion: ").append(formatDate(p.getCompletionDateActual()))
+                .append(" | DLP: ").append(p.getEffectiveDlpMonths() != null ? p.getEffectiveDlpMonths() + "m" : "-")
+                .append(" | LiabilityEnd: ").append(formatDate(computeLiabilityEnd(p)))
+                .append(" | Sites: ").append(orZero(p.getCompletedSitesCount())).append("/").append(orZero(p.getTotalSitesCount()))
+                .append("\n");
+    }
 
-        out.append("### Projects (").append(activeList.size()).append(" Total · ").append(running).append(" Running · ").append(completed).append(" Completed)\n");
-        out.append("Total Contract Value: **").append(formatInr(totalContract)).append("**\n");
-        if (!activeList.isEmpty()) {
-            out.append("| Package / Tender | Department | Status | Contract Value |\n");
-            out.append("| --- | --- | --- | --- |\n");
-            activeList.stream()
-                    .sorted(Comparator.comparing(Project::getId, Comparator.nullsLast(Comparator.reverseOrder())))
-                    .limit(10)
-                    .forEach(p -> {
-                        String label = nonBlank(p.getPackageNo()) ? p.getPackageNo() : orDash(p.getTenderId());
-                        BigDecimal cost = p.getTenderedCost() != null ? p.getTenderedCost() : p.getEstimatedTenderCost();
-                        out.append("| ").append(safePipe(label))
-                                .append(" | ").append(safePipe(clampText(resolveDept(p.getDepartmentName(), deptNames), 36)))
-                                .append(" | ").append(safePipe(orDash(p.getStatus())))
-                                .append(" | ").append(formatInr(cost)).append(" |\n");
-                    });
+    private void appendProjectsReadable(StringBuilder out, String q, Map<String, String> deptNames, LocalDate today, int limit) {
+        Object[] pStats = unwrapSingleRow(projectRepository.summarizeActiveProjects());
+        Object[] aStats = unwrapSingleRow(approvalRepository.summarizeApprovals());
+        long total = toLong(pStats, 0);
+        long running = toLong(pStats, 1);
+        long completed = toLong(pStats, 2);
+        BigDecimal totalContract = toBd(pStats, 3);
+        BigDecimal totalAddl = toBd(aStats, 1);
+
+        String filter = detectProjectStatusFilter(q);
+        String mode = resolveProjectMode(filter);
+        String statusLike = "CONTAINS".equals(mode) ? filter : null;
+        List<Project> rows = projectRepository.findActiveProjectsByMode(mode, statusLike, PageRequest.of(0, limit));
+        Map<Long, BigDecimal> addlMap = loadApprovalSumsForProjects(rows);
+
+        String heading = filter.isEmpty() ? "Projects" : filter + " Projects";
+        out.append("### ").append(heading).append(" (").append(total).append(" Total · ")
+                .append(running).append(" Running · ").append(completed).append(" Completed)\n");
+        out.append("Contract Value: **").append(formatInr(totalContract)).append("** · Additional Approvals: **")
+                .append(formatInr(totalAddl)).append("** · Total EST: **")
+                .append(formatInr(totalContract.add(totalAddl))).append("**\n");
+        if (!rows.isEmpty()) {
+            out.append("| Package / Tender | Department | Status | Total EST | Sites |\n");
+            out.append("| --- | --- | --- | --- | --- |\n");
+            rows.forEach(p -> {
+                BigDecimal est = projectCost(p).add(addlMap.getOrDefault(p.getId(), BigDecimal.ZERO));
+                String sites = orZero(p.getCompletedSitesCount()) + "/" + orZero(p.getTotalSitesCount());
+                out.append("| ").append(safePipe(firstNonBlank(p.getPackageNo(), p.getTenderId(), "-")))
+                        .append(" | ").append(safePipe(clampText(resolveDept(p.getDepartmentName(), deptNames), 30)))
+                        .append(" | ").append(safePipe(orDash(p.getStatus())))
+                        .append(" | **").append(formatInr(est)).append("**")
+                        .append(" | ").append(sites).append(" |\n");
+            });
+            out.append("\n_Showing latest ").append(rows.size()).append(" matching record(s) via indexed LIMIT query._\n");
+        }
+        if (!"Completed".equals(filter)) {
+            List<String> urgentSites = buildSubSiteAlertLinesBounded(today, 5);
+            if (!urgentSites.isEmpty()) {
+                out.append("\n**Urgent Time Limits:**\n");
+                urgentSites.forEach(line -> out.append("• ").append(line).append("\n"));
+            }
         }
     }
 
-    private void appendNewTendersSummary(StringBuilder sb, Map<String, String> deptNames) {
-        List<NewTender> all = newTenderRepository.findAllByOrderByIdDesc();
-        long submitted = all.stream().filter(t -> "Submitted".equalsIgnoreCase(t.getSubmissionStatus())).count();
-        long awarded = all.stream().filter(t -> "Submitted".equalsIgnoreCase(t.getSubmissionStatus()) && "Awarded".equalsIgnoreCase(t.getTenderResult())).count();
-        long notAwarded = all.stream().filter(t -> "Submitted".equalsIgnoreCase(t.getSubmissionStatus()) && "Not Awarded".equalsIgnoreCase(t.getTenderResult())).count();
-        long notSubmitted = all.stream().filter(t -> t.getAwardedProjectId() == null && !"Submitted".equalsIgnoreCase(t.getSubmissionStatus())).count();
-        long emdPending = all.stream().filter(t -> t.getAwardedProjectId() == null && "Not Awarded".equalsIgnoreCase(t.getTenderResult()) && "Pending".equalsIgnoreCase(t.getEmdStatus())).count();
+    private String resolveProjectMode(String filter) {
+        if ("Running".equals(filter)) return "RUNNING";
+        if ("Completed".equals(filter)) return "COMPLETED";
+        if (!filter.isEmpty()) return "CONTAINS";
+        return "ALL";
+    }
+
+    private String detectProjectStatusFilter(String q) {
+        boolean hasRunning = containsAny(q, "running", "active", "ongoing");
+        boolean hasCompleted = containsAny(q, "completed", "complete");
+        if (hasRunning && !hasCompleted) return "Running";
+        if (hasCompleted && !hasRunning) return "Completed";
+        if (containsAny(q, "delayed")) return "Delayed";
+        if (containsAny(q, "on hold") || containsWord(q, "hold")) return "Hold";
+        if (containsAny(q, "not started")) return "Not Started";
+        return "";
+    }
+
+    private void appendTimeLimitsReadable(StringBuilder out, LocalDate today, int limit) {
+        List<String> lines = buildSubSiteAlertLinesBounded(today, limit);
+        out.append("### Time Limit Alerts — Sub-sites & Projects (").append(lines.size()).append(")\n");
+        if (lines.isEmpty()) {
+            out.append("No running sub-sites or projects are expiring within the next 120 days or overdue.\n");
+            return;
+        }
+        lines.forEach(l -> out.append("• ").append(l).append("\n"));
+    }
+
+    private List<String> buildSubSiteAlertLinesBounded(LocalDate today, int limit) {
+        LocalDate cutoff = today.plusDays(120);
+        int cap = Math.min(Math.max(limit, 1), 25);
+        List<Map.Entry<Long, String>> entries = new ArrayList<>();
+
+        List<ProjectLocation> locs = projectRepository.findOpenSubSiteAlertsBounded(cutoff, PageRequest.of(0, cap));
+        for (ProjectLocation loc : locs) {
+            Project p = loc.getProject();
+            LocalDate due = laterDate(loc.getClosedDate(), laterDate(p.getCompletionDateExtended(), p.getTimeLimitExtension()));
+            if (due == null) continue;
+            long daysLeft = ChronoUnit.DAYS.between(today, due);
+            String proj = firstNonBlank(p.getPackageNo(), p.getTenderId(), "Project #" + p.getId());
+            String site = firstNonBlank(loc.getSchoolName(), loc.getVillageName(), loc.getDistrict(), "Sub-site");
+            entries.add(Map.entry(daysLeft, "**" + safePipe(proj) + "** — " + safePipe(site)
+                    + " · Due `" + formatDate(due) + "` · **" + formatDaysDelta(daysLeft) + "**"));
+        }
+
+        List<Project> fallbackProjects = projectRepository.findOpenProjectLevelAlertsBounded(cutoff, PageRequest.of(0, cap));
+        for (Project p : fallbackProjects) {
+            LocalDate ext = laterDate(p.getCompletionDateExtended(), p.getTimeLimitExtension());
+            if (ext == null) continue;
+            long daysLeft = ChronoUnit.DAYS.between(today, ext);
+            String proj = firstNonBlank(p.getPackageNo(), p.getTenderId(), "Project #" + p.getId());
+            entries.add(Map.entry(daysLeft, "**" + safePipe(proj) + "** (Project Level) · Due `" + formatDate(ext)
+                    + "` · **" + formatDaysDelta(daysLeft) + "**"));
+        }
+
+        entries.sort(Comparator.comparingLong(Map.Entry::getKey));
+        return entries.stream().limit(cap).map(Map.Entry::getValue).toList();
+    }
+
+    private void appendApprovalsSummary(StringBuilder sb) {
+        Object[] aStats = unwrapSingleRow(approvalRepository.summarizeApprovals());
+        List<Approval> recent = approvalRepository.findRecentApprovals(PageRequest.of(0, 15));
+        sb.append("=== APPROVALS / MANJURI ===\n");
+        sb.append("Total Entries: ").append(toLong(aStats, 0))
+                .append(" | Total Additional Amount: ").append(formatInr(toBd(aStats, 1))).append("\n");
+        recent.forEach(a -> sb.append("- ").append(orDash(a.getApprovalType()))
+                .append(" | Project: ").append(a.getProject() != null ? firstNonBlank(a.getProject().getPackageNo(), a.getProject().getTenderId(), "-") : "-")
+                .append(" | Amount: ").append(formatInr(a.getAmount()))
+                .append(" | ExtDate: ").append(formatDate(a.getTimeLimitExtensionDate()))
+                .append(" | Status: ").append(orDash(a.getStatus())).append("\n"));
+        sb.append("\n");
+    }
+
+    private void appendApprovalsReadable(StringBuilder out, int limit) {
+        Object[] aStats = unwrapSingleRow(approvalRepository.summarizeApprovals());
+        Object[] pStats = unwrapSingleRow(projectRepository.summarizeActiveProjects());
+        long count = toLong(aStats, 0);
+        BigDecimal totalAddl = toBd(aStats, 1);
+        BigDecimal totalContract = toBd(pStats, 3);
+        List<Approval> rows = approvalRepository.findRecentApprovals(PageRequest.of(0, limit));
+
+        out.append("### Approvals / Manjuri (").append(count).append(" Total Entries)\n");
+        out.append("| Metric | Amount |\n| --- | --- |\n");
+        out.append("| Total Contract Value | **").append(formatInr(totalContract)).append("** |\n");
+        out.append("| Total Additional / Manjuri | **").append(formatInr(totalAddl)).append("** |\n");
+        out.append("| Total EST Amount | **").append(formatInr(totalContract.add(totalAddl))).append("** |\n");
+        if (!rows.isEmpty()) {
+            out.append("\n| Project | Type | Amount | Date | Extension |\n| --- | --- | --- | --- | --- |\n");
+            rows.forEach(a -> {
+                String proj = a.getProject() != null ? firstNonBlank(a.getProject().getPackageNo(), a.getProject().getTenderId(), "-") : "-";
+                out.append("| ").append(safePipe(proj))
+                        .append(" | ").append(safePipe(orDash(a.getApprovalType())))
+                        .append(" | **").append(formatInr(a.getAmount())).append("**")
+                        .append(" | ").append(formatDate(a.getApprovalDate()))
+                        .append(" | ").append(formatDate(a.getTimeLimitExtensionDate())).append(" |\n");
+            });
+        }
+    }
+
+    private void appendNewTendersSummary(StringBuilder sb, Map<String, String> deptNames, ZoneId zone) {
+        Object[] stats = unwrapSingleRow(newTenderRepository.summarizeNewTenders());
+        long submitted = toLong(stats, 0);
+        long awarded = toLong(stats, 1);
+        long notAwarded = toLong(stats, 2);
+        long notSubmitted = toLong(stats, 3);
+        long emdPendingCount = toLong(stats, 4);
+        BigDecimal emdPendingTotal = toBd(stats, 5);
         double awardPct = submitted > 0 ? (awarded * 100.0) / submitted : 0.0;
 
         sb.append("=== NEW TENDERS ===\n");
@@ -334,228 +920,566 @@ public class AiDbContextService {
                 .append(" | Not Awarded: ").append(notAwarded)
                 .append(" | Award %: ").append(String.format(Locale.ENGLISH, "%.2f%%", awardPct))
                 .append(" | Not Submitted: ").append(notSubmitted)
-                .append(" | Not Awarded EMD Pending: ").append(emdPending).append("\n");
+                .append(" | Not Awarded EMD Pending: ").append(emdPendingCount)
+                .append(" (").append(formatInr(emdPendingTotal)).append(")\n");
 
-        all.stream().limit(25).forEach(t ->
+        newTenderRepository.findVisibleTendersBounded(PageRequest.of(0, 20)).forEach(t ->
                 sb.append("- TenderID: ").append(orDash(t.getTenderId()))
                         .append(" | Pkg: ").append(orDash(t.getPackageNo()))
+                        .append(" | Notice: ").append(orDash(t.getNoticeNo()))
                         .append(" | Dept: ").append(resolveDept(t.getDepartmentName(), deptNames))
                         .append(" | SubStatus: ").append(orDash(t.getSubmissionStatus()))
+                        .append(" | LastDate: ").append(t.getLastSubmissionDatetime() != null ? t.getLastSubmissionDatetime().format(DT_FMT) : "-")
                         .append(" | Result: ").append(orDash(t.getTenderResult()))
+                        .append(" | Pos: ").append(orDash(t.getOurPosition()))
                         .append(" | EMD: ").append(formatInr(t.getEmdAmt())).append(" (").append(orDash(t.getEmdStatus())).append(")\n"));
 
-        List<Map<String, Object>> reminders = newTenderService.getSubmissionReminders(true);
-        reminders.stream().limit(15).forEach(r ->
-                sb.append("- Deadline Alert: TenderID=").append(orDash(str(r.get("tenderId"))))
+        newTenderService.getSubmissionRemindersBounded(zone, 15).forEach(r ->
+                sb.append("- Deadline Alert (").append(zone.getId()).append("): TenderID=").append(orDash(str(r.get("tenderId"))))
                         .append(" | Pkg=").append(orDash(str(r.get("packageOrNotice"))))
-                        .append(" | LastDate=").append(orDash(str(r.get("lastSubmissionDatetime"))))
+                        .append(" | LastDate=").append(formatAnyDateTime(r.get("lastSubmissionDatetime")))
                         .append(" | Level=").append(orDash(str(r.get("level"))))
                         .append(" | TimeLeft=").append(orDash(str(r.get("timeLeftText")))).append("\n"));
         sb.append("\n");
     }
 
-    private void appendNewTendersReadable(StringBuilder out) {
-        List<NewTender> all = newTenderRepository.findAllByOrderByIdDesc();
-        long submitted = all.stream().filter(t -> "Submitted".equalsIgnoreCase(t.getSubmissionStatus())).count();
-        long awarded = all.stream().filter(t -> "Submitted".equalsIgnoreCase(t.getSubmissionStatus()) && "Awarded".equalsIgnoreCase(t.getTenderResult())).count();
-        long notSubmitted = all.stream().filter(t -> t.getAwardedProjectId() == null && !"Submitted".equalsIgnoreCase(t.getSubmissionStatus())).count();
-        long emdPending = all.stream().filter(t -> t.getAwardedProjectId() == null && "Not Awarded".equalsIgnoreCase(t.getTenderResult()) && "Pending".equalsIgnoreCase(t.getEmdStatus())).count();
+    private void appendNewTendersReadable(StringBuilder out, String q, ZoneId zone, int limit) {
+        Object[] stats = unwrapSingleRow(newTenderRepository.summarizeNewTenders());
+        long submitted = toLong(stats, 0);
+        long awarded = toLong(stats, 1);
+        long notAwarded = toLong(stats, 2);
+        long notSubmitted = toLong(stats, 3);
+        long emdPendingCount = toLong(stats, 4);
+        BigDecimal emdPendingTotal = toBd(stats, 5);
         double awardPct = submitted > 0 ? (awarded * 100.0) / submitted : 0.0;
 
         out.append("### New Tender Pipeline\n");
         out.append("| Metric | Value |\n| --- | --- |\n");
         out.append("| Submitted Tenders | **").append(submitted).append("** |\n");
         out.append("| Awarded | **").append(awarded).append("** (").append(String.format(Locale.ENGLISH, "%.1f%%", awardPct)).append(") |\n");
+        out.append("| Not Awarded | **").append(notAwarded).append("** |\n");
         out.append("| Not Submitted | **").append(notSubmitted).append("** |\n");
-        out.append("| Not Awarded · EMD Pending | **").append(emdPending).append("** |\n");
+        out.append("| Not Awarded · EMD Pending | **").append(emdPendingCount).append("** (").append(formatInr(emdPendingTotal)).append(") |\n");
 
-        List<Map<String, Object>> reminders = newTenderService.getSubmissionReminders(true);
+        List<Map<String, Object>> reminders = newTenderService.getSubmissionRemindersBounded(zone, Math.min(limit, 10));
         if (!reminders.isEmpty()) {
-            out.append("\n**Upcoming Submission Deadlines:**\n");
-            reminders.stream().limit(5).forEach(r ->
+            out.append("\n**Upcoming Submission Deadlines** (`").append(zone.getId()).append("`):\n");
+            reminders.forEach(r ->
                     out.append("• Tender ID: **").append(orDash(str(r.get("tenderId")))).append("** | Pkg: ")
-                            .append(orDash(str(r.get("packageOrNotice")))).append(" — ")
-                            .append(orDash(str(r.get("timeLeftText")))).append("\n"));
+                            .append(orDash(str(r.get("packageOrNotice")))).append(" — Due `")
+                            .append(formatAnyDateTime(r.get("lastSubmissionDatetime"))).append("` · **")
+                            .append(orDash(str(r.get("timeLeftText")))).append("**\n"));
+        }
+
+        if (containsAny(q, "emd pending", "not awarded") && emdPendingCount > 0) {
+            List<NewTender> list = newTenderRepository.findNotAwardedEmdPendingBounded(PageRequest.of(0, limit));
+            out.append("\n**Not Awarded · Pending EMD List:**\n");
+            list.forEach(t -> out.append("• Tender ID: **").append(orDash(t.getTenderId())).append("** — EMD **")
+                    .append(formatInr(t.getEmdAmt())).append("** (Position: ").append(orDash(t.getOurPosition())).append(")\n"));
         }
     }
 
     private void appendRaBillsSummary(StringBuilder sb) {
-        List<RaBill> bills = raBillRepository.findAllByOrderByUpdatedAtDescIdDesc();
-        BigDecimal grossTotal = BigDecimal.ZERO;
-        BigDecimal netTotal = BigDecimal.ZERO;
-        for (RaBill b : bills) {
-            if (b.getGrossBillAmount() != null) grossTotal = grossTotal.add(b.getGrossBillAmount());
-            else if (b.getTotalRaBillAmount() != null) grossTotal = grossTotal.add(b.getTotalRaBillAmount());
-            if (b.getNetPayment() != null) netTotal = netTotal.add(b.getNetPayment());
-        }
+        Object[] stats = unwrapSingleRow(raBillRepository.summarizeAllBills());
+        List<Object[]> byStatus = raBillRepository.countBillsByStatus();
         sb.append("=== RA BILLS ===\n");
-        sb.append("Total Bills: ").append(bills.size())
-                .append(" | Gross Billed: ").append(formatInr(grossTotal))
-                .append(" | Net Payment: ").append(formatInr(netTotal)).append("\n");
-        bills.stream().limit(25).forEach(b ->
+        sb.append("Total Bills: ").append(toLong(stats, 0))
+                .append(" | Gross Billed: ").append(formatInr(toBd(stats, 1)))
+                .append(" | Net Payment: ").append(formatInr(toBd(stats, 2)))
+                .append(" | Status Counts: ").append(formatObjectPairs(byStatus)).append("\n");
+        raBillRepository.findRecentBills(PageRequest.of(0, 20)).forEach(b ->
                 sb.append("- ").append(orDash(b.getRaBillNumber()))
-                        .append(" | Project: ").append(b.getProject() != null ? orDash(b.getProject().getPackageNo() != null ? b.getProject().getPackageNo() : b.getProject().getTenderId()) : "-")
-                        .append(" | Gross: ").append(formatInr(b.getGrossBillAmount() != null ? b.getGrossBillAmount() : b.getTotalRaBillAmount()))
+                        .append(" | Project: ").append(billProjectLabel(b))
+                        .append(" | Gross: ").append(formatInr(billGross(b)))
                         .append(" | Net: ").append(formatInr(b.getNetPayment()))
                         .append(" | Status: ").append(orDash(b.getStatus()))
                         .append(" | Date: ").append(formatDate(b.getDateOfBill())).append("\n"));
         sb.append("\n");
     }
 
-    private void appendRaBillsReadable(StringBuilder out) {
-        List<RaBill> bills = raBillRepository.findAllByOrderByUpdatedAtDescIdDesc();
-        BigDecimal grossTotal = BigDecimal.ZERO;
-        BigDecimal netTotal = BigDecimal.ZERO;
-        for (RaBill b : bills) {
-            if (b.getGrossBillAmount() != null) grossTotal = grossTotal.add(b.getGrossBillAmount());
-            else if (b.getTotalRaBillAmount() != null) grossTotal = grossTotal.add(b.getTotalRaBillAmount());
-            if (b.getNetPayment() != null) netTotal = netTotal.add(b.getNetPayment());
-        }
-        out.append("### RA Bills (").append(bills.size()).append(" Total)\n");
-        out.append("Gross Billed: **").append(formatInr(grossTotal)).append("** · Net Payment: **").append(formatInr(netTotal)).append("**\n");
-        if (!bills.isEmpty()) {
-            out.append("| Bill | Project | Gross | Net Payment | Date |\n");
-            out.append("| --- | --- | --- | --- | --- |\n");
-            bills.stream().limit(6).forEach(b -> {
-                String proj = b.getProject() != null
-                        ? orDash(nonBlank(b.getProject().getPackageNo()) ? b.getProject().getPackageNo() : b.getProject().getTenderId())
-                        : "-";
-                BigDecimal gross = b.getGrossBillAmount() != null ? b.getGrossBillAmount() : b.getTotalRaBillAmount();
-                out.append("| ").append(safePipe(orDash(b.getRaBillNumber())))
-                        .append(" | ").append(safePipe(proj))
-                        .append(" | ").append(formatInr(gross))
-                        .append(" | ").append(formatInr(b.getNetPayment()))
-                        .append(" | ").append(formatDate(b.getDateOfBill())).append(" |\n");
-            });
+    private void appendRaBillsReadable(StringBuilder out, int limit) {
+        Object[] stats = unwrapSingleRow(raBillRepository.summarizeAllBills());
+        long total = toLong(stats, 0);
+        out.append("### RA Bills (").append(total).append(" Total)\n");
+        out.append("Gross Billed: **").append(formatInr(toBd(stats, 1)))
+                .append("** · Net Payment: **").append(formatInr(toBd(stats, 2))).append("**\n");
+        List<RaBill> recent = raBillRepository.findRecentBills(PageRequest.of(0, limit));
+        if (!recent.isEmpty()) {
+            out.append("\n").append(buildRaBillTableRows(recent));
+            out.append("\n_Showing latest ").append(recent.size()).append(" bill(s) via indexed LIMIT query._\n");
         }
     }
 
-    private void appendDepositsSummary(StringBuilder sb) {
-        List<ProjectDeposit> all = depositRepository.findAllByOrderByProjectIdDescDepositTypeAsc().stream()
-                .filter(d -> d.getAmount() != null && d.getAmount().compareTo(BigDecimal.ZERO) > 0)
-                .toList();
-        BigDecimal received = BigDecimal.ZERO;
-        BigDecimal pending = BigDecimal.ZERO;
-        Map<String, BigDecimal> byType = new LinkedHashMap<>();
-        for (ProjectDeposit d : all) {
-            if ("Received".equalsIgnoreCase(d.getStatus())) received = received.add(d.getAmount());
-            else pending = pending.add(d.getAmount());
-            byType.merge(orDash(d.getDepositType()), d.getAmount(), BigDecimal::add);
+    private String buildRaBillTable(String title, List<RaBill> bills) {
+        return "### " + title + "\n" + buildRaBillTableRows(bills);
+    }
+
+    private String buildRaBillTableRows(List<RaBill> bills) {
+        StringBuilder out = new StringBuilder();
+        out.append("| Bill | Project | Gross | Net Payment | Date |\n| --- | --- | --- | --- | --- |\n");
+        for (RaBill b : bills) {
+            out.append("| ").append(safePipe(orDash(b.getRaBillNumber())))
+                    .append(" | ").append(safePipe(billProjectLabel(b)))
+                    .append(" | ").append(formatInr(billGross(b)))
+                    .append(" | **").append(formatInr(b.getNetPayment())).append("**")
+                    .append(" | ").append(formatDate(b.getDateOfBill())).append(" |\n");
         }
-        List<Map<String, Object>> alerts = depositService.getActiveLiabilityAlerts();
+        return out.toString();
+    }
+
+    private void appendDepositsSummary(StringBuilder sb, ZoneId zone) {
+        Object[] stats = unwrapSingleRow(depositRepository.summarizePositiveDeposits());
+        List<Object[]> byType = depositRepository.summarizePositiveDepositsByType();
+        List<Map<String, Object>> alerts = depositService.getActiveLiabilityAlertsBounded(zone, 20);
         sb.append("=== DEPOSITS & LIABILITY ALERTS ===\n");
-        sb.append("Active Entries (>₹0): ").append(all.size())
-                .append(" | Received: ").append(formatInr(received))
-                .append(" | Pending/Not Received: ").append(formatInr(pending))
-                .append(" | Totals By Type: ").append(byType.entrySet().stream().map(e -> e.getKey() + "=" + formatInr(e.getValue())).collect(Collectors.joining(", ")))
+        sb.append("Active Entries (>₹0): ").append(toLong(stats, 0))
+                .append(" | Received: ").append(formatInr(toBd(stats, 1)))
+                .append(" | Pending/Not Received: ").append(formatInr(toBd(stats, 2)))
+                .append(" | Totals By Type: ").append(formatTypeTotals(byType))
                 .append(" | Active SD/RM Alerts: ").append(alerts.size()).append("\n");
-        alerts.stream().limit(20).forEach(a ->
-                sb.append("- Alert: ").append(orDash(str(a.get("projectName"))))
-                        .append(" | Type=").append(orDash(str(a.get("depositType"))))
-                        .append(" | Amount=").append(formatInr(toBigDecimal(a.get("amount"))))
-                        .append(" | Level=").append(orDash(str(a.get("alertLevel"))))
-                        .append(" | EndDate=").append(orDash(str(a.get("liabilityEndDate")))).append("\n"));
+        alerts.forEach(a -> sb.append("- Alert: ").append(orDash(str(a.get("projectName"))))
+                .append(" | Type=").append(orDash(str(a.get("depositType"))))
+                .append(" | Amount=").append(formatInr(toBigDecimal(a.get("amount"))))
+                .append(" | Level=").append(orDash(str(a.get("alertLevel"))))
+                .append(" | EndDate=").append(orDash(str(a.get("liabilityEndDate"))))
+                .append(" | Remaining=").append(orDash(str(a.get("timeRemainingText")))).append("\n"));
         sb.append("\n");
     }
 
-    private void appendDepositsReadable(StringBuilder out) {
-        List<ProjectDeposit> all = depositRepository.findAllByOrderByProjectIdDescDepositTypeAsc().stream()
-                .filter(d -> d.getAmount() != null && d.getAmount().compareTo(BigDecimal.ZERO) > 0)
-                .toList();
-        BigDecimal received = BigDecimal.ZERO;
-        BigDecimal pending = BigDecimal.ZERO;
-        for (ProjectDeposit d : all) {
-            if ("Received".equalsIgnoreCase(d.getStatus())) received = received.add(d.getAmount());
-            else pending = pending.add(d.getAmount());
-        }
-        List<Map<String, Object>> alerts = depositService.getActiveLiabilityAlerts();
+    private void appendDepositsReadable(StringBuilder out, String q, ZoneId zone, int limit) {
+        Object[] stats = unwrapSingleRow(depositRepository.summarizePositiveDeposits());
+        List<Object[]> byType = depositRepository.summarizePositiveDepositsByType();
+        List<Map<String, Object>> alerts = depositService.getActiveLiabilityAlertsBounded(zone, Math.min(limit, 10));
+
         out.append("### Deposits (> ₹0)\n");
         out.append("| Metric | Amount / Count |\n| --- | --- |\n");
-        out.append("| Total Entries | **").append(all.size()).append("** |\n");
-        out.append("| Received | **").append(formatInr(received)).append("** |\n");
-        out.append("| Pending / Not Received | **").append(formatInr(pending)).append("** |\n");
+        out.append("| Total Active Entries | **").append(toLong(stats, 0)).append("** |\n");
+        out.append("| Received | **").append(formatInr(toBd(stats, 1))).append("** |\n");
+        out.append("| Pending / Not Received | **").append(formatInr(toBd(stats, 2))).append("** |\n");
         out.append("| Active SD / RM Alerts | **").append(alerts.size()).append("** |\n");
+
+        if (!byType.isEmpty()) {
+            out.append("\n**Breakdown by Deposit Type:**\n| Type | Total Amount |\n| --- | --- |\n");
+            for (Object[] row : byType) {
+                out.append("| ").append(row[0]).append(" | **").append(formatInr(toBd(row, 1))).append("** |\n");
+            }
+        }
+
+        appendFilteredDepositRows(out, q, limit);
+
+        if (!alerts.isEmpty()) {
+            out.append("\n**Active SD / RM Liability Alerts** (`").append(zone.getId()).append("`):\n");
+            alerts.forEach(a -> out.append("• **").append(orDash(str(a.get("projectName")))).append("** — ")
+                    .append(orDash(str(a.get("depositType")))).append(" · **")
+                    .append(formatInr(toBigDecimal(a.get("amount")))).append("** · ")
+                    .append(orDash(str(a.get("alertLevel")))).append(" (")
+                    .append(orDash(str(a.get("timeRemainingText")))).append(")\n"));
+        } else if (containsAny(q, "alert", "liability", "dlp", "overdue")) {
+            out.append("\nNo active SD / RM liability alerts right now. ✅\n");
+        }
+    }
+
+    private void appendFilteredDepositRows(StringBuilder out, String q, int limit) {
+        String typeFilter = detectDepositTypeFilter(q);
+        String statusMode = detectDepositStatusMode(q);
+        if (typeFilter == null && "ALL".equals(statusMode)) {
+            return;
+        }
+        List<ProjectDeposit> rows = depositRepository.findPositiveDepositsBounded(typeFilter, statusMode, PageRequest.of(0, limit));
+        if (rows.isEmpty()) return;
+        out.append("\n**Matching Deposit Entries:**\n");
+        out.append("| Project | Type | Amount | Status | Release Date |\n| --- | --- | --- | --- | --- |\n");
+        for (ProjectDeposit d : rows) {
+            String proj = d.getProject() != null ? firstNonBlank(d.getProject().getPackageNo(), d.getProject().getTenderId(), "-") : "-";
+            out.append("| ").append(safePipe(proj))
+                    .append(" | ").append(safePipe(orDash(d.getDepositType())))
+                    .append(" | **").append(formatInr(d.getAmount())).append("**")
+                    .append(" | ").append(safePipe(orDash(d.getStatus())))
+                    .append(" | ").append(formatDate(d.getReleaseDate())).append(" |\n");
+        }
+    }
+
+    private String detectDepositTypeFilter(String q) {
+        if (containsAny(q, "withheld", "withold")) return "Withheld";
+        if (containsAny(q, "additional sd")) return "Additional SD";
+        if (containsAny(q, "first rm") || containsWord(q, "rm1")) return "RM_FIRST";
+        if (containsAny(q, "last rm") || containsWord(q, "rm2")) return "RM_LAST";
+        if (containsWord(q, "emd")) return "EMD";
+        if (containsWord(q, "sd")) return "SD";
+        return null;
+    }
+
+    private String detectDepositStatusMode(String q) {
+        if (containsAny(q, "pending", "not received")) return "PENDING";
+        if (containsAny(q, "received", "released")) return "RECEIVED";
+        return "ALL";
     }
 
     private void appendTasksSummary(StringBuilder sb, LocalDate today) {
-        List<TodoGoal> tasks = todoGoalRepository.findActiveTodos(today);
-        long pending = tasks.stream().filter(t -> !Boolean.TRUE.equals(t.getIsDone())).count();
-        sb.append("=== DAILY TASKS (").append(today.format(DATE_FMT)).append(") ===\n");
-        sb.append("Total Active: ").append(tasks.size()).append(" | Pending: ").append(pending).append("\n");
-        tasks.stream().filter(t -> !Boolean.TRUE.equals(t.getIsDone())).limit(20).forEach(t ->
-                sb.append("- [").append(t.getPriority() != null ? t.getPriority().name() : "-").append("] ")
-                        .append(orDash(t.getTaskDescription())).append("\n"));
+        Object[] stats = unwrapSingleRow(todoGoalRepository.summarizePendingTodos(today));
+        long projPending = dailyTaskRepository.countPendingTasks();
+        sb.append("=== DASHBOARD TODOS & DAILY TASKS (Today: ").append(today.format(DATE_FMT)).append(") ===\n");
+        sb.append("Dashboard Pending=").append(toLong(stats, 0))
+                .append(" | DueToday=").append(toLong(stats, 1))
+                .append(" | Overdue=").append(toLong(stats, 2))
+                .append(" | Upcoming=").append(toLong(stats, 3))
+                .append(" | Project Daily Tasks Pending=").append(projPending).append("\n");
+        todoGoalRepository.findPendingTodosBounded(PageRequest.of(0, 15)).forEach(t ->
+                sb.append("- [").append(t.getPriority() != null ? t.getPriority().name() : "-")
+                        .append(" | Due: ").append(formatDate(t.getTargetDate())).append("] ")
+                        .append(clampText(t.getTaskDescription(), 110)).append("\n"));
         sb.append("\n");
     }
 
-    private void appendTasksReadable(StringBuilder out, LocalDate today) {
-        List<TodoGoal> tasks = todoGoalRepository.findActiveTodos(today);
-        List<TodoGoal> pendingList = tasks.stream().filter(t -> !Boolean.TRUE.equals(t.getIsDone())).toList();
-        out.append("### Daily Tasks (Today · ").append(pendingList.size()).append(" Pending)\n");
-        if (pendingList.isEmpty()) {
-            out.append("All tasks for today are completed! 🎉\n");
+    private void appendTasksReadable(StringBuilder out, LocalDate today, int limit) {
+        Object[] stats = unwrapSingleRow(todoGoalRepository.summarizePendingTodos(today));
+        long pendingTotal = toLong(stats, 0);
+        long dueToday = toLong(stats, 1);
+        long overdue = toLong(stats, 2);
+        long upcoming = toLong(stats, 3);
+        long projPendingCount = dailyTaskRepository.countPendingTasks();
+
+        out.append("### Tasks Summary (As of ").append(today.format(DATE_FMT)).append(")\n");
+        out.append("| Bucket | Count |\n| --- | --- |\n");
+        out.append("| Due Today | **").append(dueToday).append("** |\n");
+        out.append("| Overdue (Carry-Forward) | **").append(overdue).append("** |\n");
+        out.append("| Upcoming / Unscheduled | **").append(upcoming).append("** |\n");
+        out.append("| Total Dashboard Pending | **").append(pendingTotal).append("** |\n");
+        if (projPendingCount > 0) {
+            out.append("| Project Daily Tasks Pending | **").append(projPendingCount).append("** |\n");
+        }
+        if (pendingTotal == 0 && projPendingCount == 0) {
+            out.append("\nAll tasks are completed! 🎉\n");
             return;
         }
-        pendingList.stream().limit(6).forEach(t ->
-                out.append("• **[")
-                        .append(t.getPriority() != null ? t.getPriority().name() : "-")
-                        .append("]** ").append(orDash(t.getTaskDescription())).append("\n"));
+        if (pendingTotal > 0) {
+            List<TodoGoal> rows = todoGoalRepository.findPendingTodosBounded(PageRequest.of(0, limit));
+            out.append("\n**Pending Dashboard Tasks:**\n");
+            rows.forEach(t -> out.append("• **[").append(t.getPriority() != null ? t.getPriority().name() : "-").append("]** ")
+                    .append(clampText(t.getTaskDescription(), 110))
+                    .append(" _(").append(taskDateTag(t.getTargetDate(), today)).append(")_\n"));
+        }
+        if (projPendingCount > 0) {
+            List<DailyTask> pRows = dailyTaskRepository.findPendingTasksBounded(PageRequest.of(0, Math.min(limit, 5)));
+            out.append("\n**Pending Project Tasks:**\n");
+            pRows.forEach(t -> out.append("• ").append(clampText(t.getTaskDescription(), 100))
+                    .append(" — Assigned: ").append(orDash(t.getAssignedTo())).append("\n"));
+        }
+    }
+
+    private String taskDateTag(LocalDate targetDate, LocalDate today) {
+        if (targetDate == null) return "No date";
+        if (targetDate.equals(today)) return "Today";
+        if (targetDate.isBefore(today)) return "Overdue · " + formatDate(targetDate);
+        return "Due " + formatDate(targetDate);
+    }
+
+    private void appendMasterDataSummary(StringBuilder sb) {
+        sb.append("=== MASTER DATA ===\n");
+        sb.append("Departments: ").append(departmentMasterRepository.count())
+                .append(" | Reference Persons: ").append(refPersonMasterRepository.count())
+                .append(" | Related To: ").append(relatedToMasterRepository.count()).append("\n\n");
+    }
+
+    private void appendMasterDataReadable(StringBuilder out, Map<String, String> deptNames) {
+        long deptCount = departmentMasterRepository.count();
+        long refCount = refPersonMasterRepository.count();
+        long relCount = relatedToMasterRepository.count();
+        out.append("### Master Data\n");
+        out.append("| Master Table | Records |\n| --- | --- |\n");
+        out.append("| Departments | **").append(deptCount).append("** |\n");
+        out.append("| Reference Persons | **").append(refCount).append("** |\n");
+        out.append("| Related To Categories | **").append(relCount).append("** |\n");
+        if (!deptNames.isEmpty()) {
+            out.append("\n**Sample Departments:** ").append(deptNames.values().stream().limit(10).collect(Collectors.joining(", ")));
+            if (deptCount > 10) out.append(" (+").append(deptCount - 10).append(" more)");
+            out.append("\n");
+        }
     }
 
     private void appendUsersSummary(StringBuilder sb) {
-        List<User> users = userRepository.findAll();
-        long active = users.stream().filter(u -> !Boolean.FALSE.equals(u.getIsActive())).count();
-        Map<String, Long> roleCounts = new LinkedHashMap<>();
-        for (User u : users) {
-            if (u.getRoles() != null) {
-                u.getRoles().forEach(r -> roleCounts.merge(r.getName(), 1L, Long::sum));
-            }
-        }
+        Object[] stats = unwrapSingleRow(userRepository.summarizeUsers());
+        List<Object[]> byRole = userRepository.countUsersByRole();
         sb.append("=== USERS (COUNTS ONLY — NO PASSWORDS/EMAILS) ===\n");
-        sb.append("Total Users: ").append(users.size()).append(" | Active: ").append(active)
-                .append(" | Role Counts: ").append(roleCounts).append("\n\n");
+        sb.append("Total Users: ").append(toLong(stats, 0))
+                .append(" | Active: ").append(toLong(stats, 1))
+                .append(" | Role Counts: ").append(formatObjectPairs(byRole)).append("\n\n");
     }
 
     private void appendUsersReadable(StringBuilder out) {
-        List<User> users = userRepository.findAll();
-        long active = users.stream().filter(u -> !Boolean.FALSE.equals(u.getIsActive())).count();
-        out.append("### Users\nActive accounts: **").append(active).append("** of **").append(users.size()).append("** total.\n");
+        Object[] stats = unwrapSingleRow(userRepository.summarizeUsers());
+        List<Object[]> byRole = userRepository.countUsersByRole();
+        out.append("### Users & Roles\n");
+        out.append("Active accounts: **").append(toLong(stats, 1)).append("** of **").append(toLong(stats, 0)).append("** total.\n");
+        if (!byRole.isEmpty()) {
+            out.append("| Role | Users |\n| --- | --- |\n");
+            for (Object[] r : byRole) {
+                out.append("| ").append(r[0]).append(" | **").append(toLong(r, 1)).append("** |\n");
+            }
+        }
     }
 
-    private void appendBackupSummary(StringBuilder sb) {
-        List<DbBackupHistory> list = backupHistoryRepository.findAllByOrderByCreatedAtDescIdDesc();
-        sb.append("=== DATABASE BACKUPS ===\n");
-        sb.append("Total History Entries: ").append(list.size()).append("\n");
-        if (!list.isEmpty()) {
-            DbBackupHistory latest = list.get(0);
+    private void appendErrorLogsSummary(StringBuilder sb, ZoneId zone) {
+        sb.append("=== SYSTEM ERROR LOGS ===\nTotal Logged Errors: ").append(errorLogRepository.count()).append("\n");
+        errorLogRepository.findAllByOrderByTimestampDesc(PageRequest.of(0, 5)).getContent().forEach(e ->
+                sb.append("- ").append(orDash(e.getErrorType())).append(" | ").append(orDash(e.getEndpoint()))
+                        .append(" | ").append(formatServerTimestampForUser(e.getTimestamp(), zone)).append("\n"));
+        sb.append("\n");
+    }
+
+    private void appendErrorLogsReadable(StringBuilder out, ZoneId zone, int limit) {
+        long total = errorLogRepository.count();
+        List<SystemErrorLog> latest = errorLogRepository.findAllByOrderByTimestampDesc(PageRequest.of(0, limit)).getContent();
+        out.append("### System Error Logs (").append(total).append(" Total)\n");
+        if (latest.isEmpty()) {
+            out.append("No error logs recorded. ✅\n");
+            return;
+        }
+        out.append("| Type | Endpoint | Status | Time (").append(zone.getId()).append(") |\n| --- | --- | --- | --- |\n");
+        for (SystemErrorLog e : latest) {
+            out.append("| ").append(safePipe(orDash(e.getErrorType())))
+                    .append(" | ").append(safePipe(orDash(e.getEndpoint())))
+                    .append(" | ").append(e.getStatusCode() != null ? e.getStatusCode() : "-")
+                    .append(" | ").append(formatServerTimestampForUser(e.getTimestamp(), zone)).append(" |\n");
+        }
+    }
+
+    private void appendEmailSummary(StringBuilder sb, LocalDate today) {
+        sb.append("=== EMAIL & 2FA ===\nTemplates: ").append(emailTemplateRepository.count())
+                .append(" | Sent Today: ").append(emailLogRepository.countBySentDateAndStatus(today, "SENT"))
+                .append(" | Failed Today: ").append(emailLogRepository.countBySentDateAndStatus(today, "FAILED")).append("\n\n");
+    }
+
+    private void appendEmailReadable(StringBuilder out, LocalDate today) {
+        long templates = emailTemplateRepository.count();
+        long sentToday = emailLogRepository.countBySentDateAndStatus(today, "SENT");
+        long failedToday = emailLogRepository.countBySentDateAndStatus(today, "FAILED");
+        List<EmailLog> recent = emailLogRepository.findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(0, 1)).getContent();
+        out.append("### Email & 2FA Overview\n");
+        out.append("| Metric | Value |\n| --- | --- |\n");
+        out.append("| Active Templates | **").append(templates).append("** |\n");
+        out.append("| Sent Today | **").append(sentToday).append("** |\n");
+        out.append("| Failed Today | **").append(failedToday).append("** |\n");
+        if (!recent.isEmpty()) {
+            out.append("\n_Latest template code: `").append(orDash(recent.get(0).getTemplateCode())).append("` (").append(orDash(recent.get(0).getStatus())).append("). Recipient emails are hidden for privacy._\n");
+        }
+    }
+
+    private void appendBackupSummary(StringBuilder sb, ZoneId zone) {
+        long total = backupHistoryRepository.count();
+        DbBackupHistory latest = backupHistoryRepository.findFirstByOrderByCreatedAtDescIdDesc();
+        DbBackupConfig cfg = backupConfigRepository.findAll(PageRequest.of(0, 1)).stream().findFirst().orElse(null);
+        sb.append("=== DATABASE BACKUPS ===\nTotal History Entries: ").append(total);
+        if (cfg != null) {
+            sb.append(" | Auto-Scheduler: ").append(Boolean.TRUE.equals(cfg.getSchedulerEnabled()) ? "ENABLED (" + orDash(cfg.getFrequency()) + ")" : "PAUSED");
+        }
+        sb.append("\n");
+        if (latest != null) {
             sb.append("Latest: ").append(orDash(latest.getOperationType()))
                     .append(" | Status: ").append(orDash(latest.getStatus()))
-                    .append(" | Time: ").append(formatDateTime(latest.getCreatedAt())).append("\n");
+                    .append(" | Time (").append(zone.getId()).append("): ").append(formatServerTimestampForUser(latest.getCreatedAt(), zone)).append("\n");
         }
         sb.append("\n");
     }
 
-    private void appendBackupReadable(StringBuilder out) {
-        List<DbBackupHistory> list = backupHistoryRepository.findAllByOrderByCreatedAtDescIdDesc();
-        out.append("### Database Backups\nTotal records: **").append(list.size()).append("**.");
-        if (!list.isEmpty()) {
-            DbBackupHistory latest = list.get(0);
-            out.append(" Latest: **").append(orDash(latest.getOperationType()))
-                    .append("** (").append(orDash(latest.getStatus())).append(") at ")
-                    .append(formatDateTime(latest.getCreatedAt())).append(".");
+    private void appendBackupReadable(StringBuilder out, ZoneId zone) {
+        long total = backupHistoryRepository.count();
+        DbBackupHistory latest = backupHistoryRepository.findFirstByOrderByCreatedAtDescIdDesc();
+        DbBackupConfig cfg = backupConfigRepository.findAll(PageRequest.of(0, 1)).stream().findFirst().orElse(null);
+        out.append("### Database Backups\n");
+        out.append("| Metric | Value |\n| --- | --- |\n");
+        out.append("| Total Records | **").append(total).append("** |\n");
+        if (cfg != null) {
+            out.append("| Auto-Scheduler | **").append(Boolean.TRUE.equals(cfg.getSchedulerEnabled()) ? "Enabled (" + orDash(cfg.getFrequency()) + ")" : "Paused").append("** |\n");
         }
-        out.append("\n");
+        if (latest != null) {
+            out.append("| Latest Operation | **").append(orDash(latest.getOperationType())).append("** (").append(orDash(latest.getStatus())).append(") |\n");
+            out.append("| Latest Time (").append(zone.getId()).append(") | ").append(formatServerTimestampForUser(latest.getCreatedAt(), zone)).append(" |\n");
+        }
     }
 
-    private Map<String, String> loadDepartmentMap() {
+    private Map<Long, BigDecimal> loadApprovalSumsForProjects(List<Project> projects) {
+        List<Long> ids = projects.stream()
+                .map(Project::getId)
+                .filter(id -> id != null)
+                .toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, BigDecimal> map = new HashMap<>();
         try {
-            return departmentMasterService.getAllDepartmentMasters().stream()
+            for (Object[] row : approvalRepository.sumAmountByProjectIds(ids)) {
+                if (row[0] instanceof Long pid) {
+                    map.put(pid, toBd(row, 1));
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Safe fallback if approval sum query fails
+        }
+        return map;
+    }
+
+    private Map<String, String> loadDepartmentMapBounded() {
+        try {
+            return departmentMasterRepository.findAll(PageRequest.of(0, 200)).getContent().stream()
                     .filter(d -> d != null && d.getId() != null && d.getName() != null)
-                    .collect(Collectors.toMap(d -> String.valueOf(d.getId()), d -> d.getName(), (a, b) -> a));
+                    .collect(Collectors.toMap(d -> String.valueOf(d.getId()), DepartmentMaster::getName, (a, b) -> a));
         } catch (RuntimeException ignored) {
             // Safe fallback if master lookup is unavailable
             return Map.of();
         }
+    }
+
+    private int extractRequestedLimit(String q, int fallback) {
+        Matcher m1 = LIMIT_PATTERN.matcher(q);
+        if (m1.find()) {
+            return clampLimit(Integer.parseInt(m1.group(1)));
+        }
+        Matcher m2 = RECORDS_LIMIT_PATTERN.matcher(q);
+        if (m2.find()) {
+            return clampLimit(Integer.parseInt(m2.group(1)));
+        }
+        return fallback;
+    }
+
+    private int clampLimit(int n) {
+        return Math.min(Math.max(n, 1), MAX_LIST_LIMIT);
+    }
+
+    private Object[] unwrapSingleRow(Object[] raw) {
+        if (raw == null || raw.length == 0) {
+            return new Object[0];
+        }
+        if (raw.length == 1 && raw[0] instanceof Object[] nested) {
+            return nested;
+        }
+        return raw;
+    }
+
+    private long toLong(Object[] row, int idx) {
+        if (row == null || idx >= row.length || row[idx] == null) return 0L;
+        if (row[idx] instanceof Number num) return num.longValue();
+        return 0L;
+    }
+
+    private BigDecimal toBd(Object[] row, int idx) {
+        if (row == null || idx >= row.length || row[idx] == null) return BigDecimal.ZERO;
+        if (row[idx] instanceof BigDecimal bd) return bd;
+        if (row[idx] instanceof Number num) return BigDecimal.valueOf(num.doubleValue());
+        return BigDecimal.ZERO;
+    }
+
+    private String formatObjectPairs(List<Object[]> rows) {
+        return rows.stream()
+                .map(r -> String.valueOf(r[0]) + "=" + toLong(r, 1))
+                .collect(Collectors.joining(", "));
+    }
+
+    private String formatTypeTotals(List<Object[]> rows) {
+        return rows.stream()
+                .map(r -> String.valueOf(r[0]) + "=" + formatInr(toBd(r, 1)))
+                .collect(Collectors.joining(", "));
+    }
+
+    private LocalDate computeLiabilityEnd(Project p) {
+        if (p.getCompletionDateActual() == null || p.getEffectiveDlpMonths() == null || p.getEffectiveDlpMonths() <= 0) {
+            return null;
+        }
+        return p.getCompletionDateActual().plusMonths(p.getEffectiveDlpMonths());
+    }
+
+    private BigDecimal projectCost(Project p) {
+        if (p.getTenderedCost() != null) return p.getTenderedCost();
+        return safeBd(p.getEstimatedTenderCost());
+    }
+
+    private BigDecimal billGross(RaBill b) {
+        if (b.getGrossBillAmount() != null) return b.getGrossBillAmount();
+        return safeBd(b.getTotalRaBillAmount());
+    }
+
+    private String billProjectLabel(RaBill b) {
+        if (b.getProject() == null) return "-";
+        return firstNonBlank(b.getProject().getPackageNo(), b.getProject().getTenderId(), "-");
+    }
+
+    private String formatServerTimestampForUser(LocalDateTime serverDt, ZoneId userZone) {
+        if (serverDt == null) return "-";
+        return serverDt.atZone(ZoneId.systemDefault()).withZoneSameInstant(userZone).format(DT_FMT);
+    }
+
+    private String formatAnyDateTime(Object obj) {
+        if (obj instanceof LocalDateTime ldt) {
+            return ldt.format(DT_FMT);
+        }
+        if (obj instanceof String s && !s.isBlank()) {
+            try {
+                return LocalDateTime.parse(s).format(DT_FMT);
+            } catch (RuntimeException ignored) {
+                // Return raw value if already formatted
+                return s;
+            }
+        }
+        return "-";
+    }
+
+    private String formatDaysDelta(long daysLeft) {
+        if (daysLeft < 0) return "Expired (" + Math.abs(daysLeft) + "d over)";
+        if (daysLeft == 0) return "Due Today";
+        Period p = Period.between(LocalDate.of(2000, 1, 1), LocalDate.of(2000, 1, 1).plusDays(daysLeft));
+        if (p.getYears() > 0) return p.getYears() + "y " + p.getMonths() + "m left";
+        return daysLeft + (daysLeft == 1 ? " day left" : " days left");
+    }
+
+    private LocalDate laterDate(LocalDate a, LocalDate b) {
+        if (a == null) return b;
+        if (b == null) return a;
+        return a.isAfter(b) ? a : b;
+    }
+
+    private String normalizeQuery(String q) {
+        return q == null ? "" : q.toLowerCase(Locale.ENGLISH).replaceAll("\\s+", " ").trim();
+    }
+
+    private List<String> extractKeywords(String q) {
+        String[] parts = q.split("[^a-z0-9/\\-]+");
+        List<String> result = new ArrayList<>();
+        for (String part : parts) {
+            if (part.length() >= 3 && !STOP_WORDS.contains(part)) {
+                result.add(part);
+            }
+        }
+        return result;
+    }
+
+    private boolean isTimeOrDateQuery(String q) {
+        return containsAny(q, "what time", "current time", "timezone", "time zone", "today date", "todays date", "aaj ki date")
+                || q.equals("time") || q.equals("date") || q.equals("now") || q.equals("today");
+    }
+
+    private boolean isGreetingOrHelpQuery(String q) {
+        if (q.equals("hi") || q.equals("hello") || q.equals("hey") || q.equals("hii") || q.equals("namaste") || q.equals("help")) {
+            return true;
+        }
+        return containsAny(q, "what can you", "how to use", "commands", "guide me");
+    }
+
+    private boolean isRankingQuery(String q) {
+        return containsAny(q, "highest", "largest", "biggest", "maximum", "lowest", "smallest", "minimum", "least")
+                || containsAnyWord(q, "max", "min", "top");
+    }
+
+    private boolean containsWord(String haystack, String word) {
+        Pattern pattern = WORD_PATTERN_CACHE.computeIfAbsent(word,
+                w -> Pattern.compile("(?<![a-z0-9])" + Pattern.quote(w) + "(?![a-z0-9])"));
+        return pattern.matcher(haystack).find();
+    }
+
+    private boolean containsAnyWord(String haystack, String... words) {
+        for (String w : words) {
+            if (containsWord(haystack, w)) return true;
+        }
+        return false;
     }
 
     private String resolveDept(String raw, Map<String, String> deptMap) {
@@ -564,9 +1488,6 @@ public class AiDbContextService {
         return deptMap.getOrDefault(key, key);
     }
 
-    /**
-     * Deterministic Indian numbering format (e.g. ₹8,14,52,205.16) regardless of JVM OS locale.
-     */
     public static String formatInr(BigDecimal val) {
         if (val == null) return "₹0";
         boolean neg = val.signum() < 0;
@@ -601,17 +1522,15 @@ public class AiDbContextService {
         return allowed.contains(key);
     }
 
-    private boolean isCompleted(String status) {
-        if (status == null) return false;
-        String lower = status.toLowerCase(Locale.ENGLISH);
-        return lower.equals("completed") || lower.equals("work completed");
-    }
-
     private boolean containsAny(String haystack, String... needles) {
         for (String n : needles) {
             if (haystack.contains(n)) return true;
         }
         return false;
+    }
+
+    private BigDecimal safeBd(BigDecimal bd) {
+        return bd != null ? bd : BigDecimal.ZERO;
     }
 
     private BigDecimal toBigDecimal(Object obj) {
@@ -620,12 +1539,19 @@ public class AiDbContextService {
         return BigDecimal.ZERO;
     }
 
+    private int orZero(Integer n) {
+        return n != null ? n : 0;
+    }
+
     private String formatDate(LocalDate d) {
         return d != null ? d.format(DATE_FMT) : "-";
     }
 
-    private String formatDateTime(LocalDateTime dt) {
-        return dt != null ? dt.format(DT_FMT) : "-";
+    private String firstNonBlank(String... values) {
+        for (String v : values) {
+            if (nonBlank(v)) return v.trim();
+        }
+        return "-";
     }
 
     private String orDash(String s) {

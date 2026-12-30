@@ -11,6 +11,7 @@ interface InlinePart {
   text: string;
   bold: boolean;
   code: boolean;
+  italic: boolean;
 }
 
 interface ContentBlock {
@@ -28,7 +29,16 @@ interface ChatMessageItem {
   provider?: string;
   model?: string;
   usedFallback?: boolean;
+  timeZoneLabel?: string;
   timestamp: Date | string;
+}
+
+interface StarterCard {
+  icon: string;
+  title: string;
+  desc: string;
+  prompt: string;
+  modules: string[];
 }
 
 @Component({
@@ -51,7 +61,9 @@ export class AiChatDrawerComponent implements OnChanges {
   @ViewChild('chatInput') chatInput?: ElementRef<HTMLTextAreaElement>;
 
   readonly quickPrompts = Constants.AI.QUICK_PROMPTS;
+  readonly allStarterCards: StarterCard[] = Constants.AI.STARTER_CARDS;
   readonly pageLabels = Constants.RBAC.PAGE_LABELS;
+  readonly browserTimeZone: string = this.aiService.detectBrowserTimeZone() || 'Local Time';
 
   activeView: 'chat' | 'history' = 'chat';
   isExpanded = false;
@@ -103,8 +115,26 @@ export class AiChatDrawerComponent implements OnChanges {
     return 'Live DB Engine';
   }
 
+  get allowedModuleKeys(): string[] {
+    return this.aiStatus?.allowedModules || [];
+  }
+
   get allowedModuleNames(): string[] {
-    return (this.aiStatus?.allowedModules || []).map(k => this.pageLabels[k] || k);
+    return this.allowedModuleKeys.map(k => this.pageLabels[k] || k);
+  }
+
+  get visibleStarterCards(): StarterCard[] {
+    const allowed = new Set(this.allowedModuleKeys);
+    if (allowed.size === 0) {
+      return [];
+    }
+    return this.allStarterCards.filter(card =>
+      card.modules.length === 0 || card.modules.some(m => allowed.has(m))
+    );
+  }
+
+  get showStarterHero(): boolean {
+    return this.messages.length <= 1 && !this.isLoadingSessionMessages && !this.isSending;
   }
 
   get filteredSessions(): AiChatSession[] {
@@ -225,9 +255,9 @@ export class AiChatDrawerComponent implements OnChanges {
   private seedWelcomeMessage(): void {
     const count = this.allowedModuleNames.length;
     const scopeLine = count > 0
-      ? `I read live data **only** from the **${count} module(s)** you have VIEW permission for.`
+      ? `Trained on your live **KRS Construction** tables across **${count} permitted module(s)**.`
       : 'You currently do not have VIEW access to any modules.';
-    const content = `Hello! I'm **${this.assistantTitle}**. ${scopeLine}\n\nYour conversations are saved privately in your **History** tab so you can revisit or delete them anytime.`;
+    const content = `Hello! I'm **${this.assistantTitle}**. ${scopeLine} All dates, deadlines, and timestamps use your system timezone (\`${this.browserTimeZone}\`).`;
     this.messages = [{
       role: 'assistant',
       content,
@@ -286,6 +316,7 @@ export class AiChatDrawerComponent implements OnChanges {
           provider: res.provider,
           model: res.model,
           usedFallback: res.usedFallback,
+          timeZoneLabel: res.timeZone,
           timestamp: res.timestamp || new Date()
         });
         this.loadSessions(false);
@@ -345,10 +376,9 @@ export class AiChatDrawerComponent implements OnChanges {
         continue;
       }
 
-      // Markdown table detection
       if (trimmed.startsWith('|') && i + 1 < lines.length && lines[i + 1].trim().startsWith('|') && lines[i + 1].includes('---')) {
         const headers = this.splitTableRow(trimmed);
-        i += 2; // skip separator row
+        i += 2;
         const rows: string[][] = [];
         while (i < lines.length && lines[i].trim().startsWith('|')) {
           rows.push(this.splitTableRow(lines[i].trim()));
@@ -383,23 +413,25 @@ export class AiChatDrawerComponent implements OnChanges {
   formatInline(text?: string): InlinePart[] {
     const raw = text || '';
     const parts: InlinePart[] = [];
-    const regex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+    const regex = /(\*\*[^*]+\*\*|`[^`]+`|_[^_]+_)/g;
     let lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = regex.exec(raw)) !== null) {
       if (match.index > lastIndex) {
-        parts.push({ text: raw.slice(lastIndex, match.index), bold: false, code: false });
+        parts.push({ text: raw.slice(lastIndex, match.index), bold: false, code: false, italic: false });
       }
       const token = match[0];
       if (token.startsWith('**')) {
-        parts.push({ text: token.slice(2, -2), bold: true, code: false });
+        parts.push({ text: token.slice(2, -2), bold: true, code: false, italic: false });
+      } else if (token.startsWith('`')) {
+        parts.push({ text: token.slice(1, -1), bold: false, code: true, italic: false });
       } else {
-        parts.push({ text: token.slice(1, -1), bold: false, code: true });
+        parts.push({ text: token.slice(1, -1), bold: false, code: false, italic: true });
       }
       lastIndex = regex.lastIndex;
     }
     if (lastIndex < raw.length) {
-      parts.push({ text: raw.slice(lastIndex), bold: false, code: false });
+      parts.push({ text: raw.slice(lastIndex), bold: false, code: false, italic: false });
     }
     return parts;
   }

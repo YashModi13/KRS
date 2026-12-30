@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface ProjectDocumentRepository extends JpaRepository<ProjectDocument, Long> {
     List<ProjectDocument> findByProjectIdAndIsActiveTrueOrderByUploadedDateDesc(Long projectId);
+    long countByProjectIdAndIsActiveTrue(Long projectId);
 }
