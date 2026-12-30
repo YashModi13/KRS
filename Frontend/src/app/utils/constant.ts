@@ -139,10 +139,10 @@ export const Constants = {
       'Live summary',
       'Upcoming tender deadlines?',
       'SD / RM alerts?',
-      'RA Bills summary',
+      'Withheld balance?',
+      'SUM, AVG, MIN, MAX RA bills',
       'Pending tasks?',
-      'Approvals & Total EST?',
-      'Sub-site time limits?'
+      'Approvals & Total EST?'
     ],
     STARTER_CARDS: [
       { icon: '📊', title: 'Live Overview', desc: 'Projects, tenders, bills, deposits & tasks', prompt: 'Give me a live summary', modules: [] as string[] },

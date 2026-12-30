@@ -51,11 +51,23 @@
     <button *ngIf="permissionService.can(PAGE_KEY, ACTION.CREATE)" type="button" class="btn btn-primary btn-add" (click)="openCreateMode()">+ Add Project</button>
     <button *ngIf="permissionService.can(PAGE_KEY, ACTION.UPLOAD)" type="button" class="btn btn-secondary" (click)="openExcelUploadModal()"
       style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
-      <span>📊</span> Upload Data (Excel)
+      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="17 8 12 3 7 8"></polyline>
+        <line x1="12" y1="3" x2="12" y2="15"></line>
+      </svg>
+      Upload Data (Excel)
     </button>
     <button *ngIf="permissionService.can(PAGE_KEY, ACTION.UPLOAD) || permissionService.can(PAGE_KEY, ACTION.VIEW)" type="button" class="btn btn-secondary" (click)="openUploadHistoryModal()"
       style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
-      <span>📜</span> Upload History
+      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+        <polyline points="3 3 3 8 8 8"></polyline>
+        <polyline points="12 7 12 12 15 14"></polyline>
+      </svg>
+      Upload History
     </button>
 
     <div style="position: relative;" *ngIf="permissionService.can(PAGE_KEY, ACTION.EXPORT) || permissionService.can(PAGE_KEY, ACTION.UPLOAD)">
@@ -74,19 +86,32 @@
         (keydown)="$event.stopPropagation()"
         style="top: 100%; right: 0; margin-top: 8px; width: 220px; padding: 8px 0; border-radius: 8px;">
         <button *ngIf="permissionService.can(PAGE_KEY, ACTION.EXPORT)" type="button" class="dropdown-item" (click)="exportExcel()"
-          style="width: 100%; text-align: left; background: none; border: none; padding: 10px 16px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--text); transition: background-color 0.2s;">
-          📊 Export as Excel (.xlsx)
+          style="width: 100%; text-align: left; background: none; border: none; padding: 10px 16px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--text); transition: background-color 0.2s; display: inline-flex; align-items: center; gap: 8px;">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          Export as Excel (.xlsx)
         </button>
         <button *ngIf="permissionService.can(PAGE_KEY, ACTION.UPLOAD) || permissionService.can(PAGE_KEY, ACTION.VIEW)" type="button" class="dropdown-item" (click)="downloadTemplate()"
-          style="width: 100%; text-align: left; background: none; border: none; padding: 10px 16px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--text); transition: background-color 0.2s;">
-          📋 Download Excel Template (.xlsx)
+          style="width: 100%; text-align: left; background: none; border: none; padding: 10px 16px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--text); transition: background-color 0.2s; display: inline-flex; align-items: center; gap: 8px;">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="8" y1="13" x2="16" y2="13"></line>
+            <line x1="8" y1="17" x2="16" y2="17"></line>
+          </svg>
+          Download Excel Template (.xlsx)
         </button>
       </div>
     </div>
   </div>
 
   <div *ngIf="mode !== 'list'" style="display: flex; gap: 10px;">
-    <button class="btn btn-secondary" (click)="mode = 'list'"
+    <button type="button" class="btn btn-secondary" (click)="mode = 'list'"
       style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
       <span>←</span> Back to Projects List
     </button>
@@ -2279,7 +2304,7 @@
 
     <!-- Action Bar -->
     <div style="margin-top: 20px; display: flex; justify-content: flex-end; gap: 12px;">
-      <button class="btn btn-secondary" (click)="mode = 'list'">Cancel</button>
+      <button type="button" class="btn btn-secondary" (click)="mode = 'list'">Cancel</button>
       <button class="btn btn-primary" (click)="uploadExcelFile()" [disabled]="!excelFileToUpload || isExcelUploading"
         style="padding: 10px 24px; font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px;">
         <span>🚀</span> Upload & Process Excel

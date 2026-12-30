@@ -22,6 +22,27 @@ public interface ProjectDepositRepository extends JpaRepository<ProjectDeposit, 
            "FROM ProjectDeposit d WHERE d.amount IS NOT NULL AND d.amount > 0")
     Object[] summarizePositiveDeposits();
 
+    @Query("SELECT COUNT(d), " +
+           "COALESCE(SUM(d.amount), 0), " +
+           "COALESCE(SUM(CASE WHEN LOWER(COALESCE(d.status, '')) = 'received' THEN d.amount ELSE 0 END), 0), " +
+           "COALESCE(SUM(CASE WHEN LOWER(COALESCE(d.status, '')) <> 'received' THEN d.amount ELSE 0 END), 0) " +
+           "FROM ProjectDeposit d WHERE d.amount IS NOT NULL AND d.amount > 0 " +
+           "AND LOWER(COALESCE(d.depositType, '')) IN :types")
+    Object[] summarizePositiveByTypes(@Param("types") List<String> types);
+
+    @Query("SELECT d FROM ProjectDeposit d JOIN FETCH d.project " +
+           "WHERE d.amount IS NOT NULL AND d.amount > 0 " +
+           "AND LOWER(COALESCE(d.depositType, '')) IN :types " +
+           "AND (:statusMode = 'ALL' " +
+           "  OR (:statusMode = 'RECEIVED' AND LOWER(COALESCE(d.status, '')) = 'received') " +
+           "  OR (:statusMode = 'PENDING' AND LOWER(COALESCE(d.status, '')) <> 'received')) " +
+           "ORDER BY d.id DESC")
+    List<ProjectDeposit> findPositiveByTypesBounded(
+            @Param("types") List<String> types,
+            @Param("statusMode") String statusMode,
+            Pageable pageable
+    );
+
     @Query("SELECT COALESCE(d.depositType, '-'), COALESCE(SUM(d.amount), 0) " +
            "FROM ProjectDeposit d WHERE d.amount IS NOT NULL AND d.amount > 0 " +
            "GROUP BY COALESCE(d.depositType, '-')")

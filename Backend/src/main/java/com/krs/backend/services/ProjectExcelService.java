@@ -17,8 +17,14 @@ import jakarta.persistence.PersistenceContext;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -64,6 +70,7 @@ public class ProjectExcelService {
     private final RelatedToMasterService relatedToMasterService;
     private final DepartmentMasterService departmentMasterService;
     private final RefPersonMasterService refPersonMasterService;
+    private final TransactionTemplate requiresNewTxTemplate;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -73,13 +80,16 @@ public class ProjectExcelService {
                                BulkUploadProjectsDataRepository bulkUploadDataRepository,
                                RelatedToMasterService relatedToMasterService,
                                DepartmentMasterService departmentMasterService,
-                               RefPersonMasterService refPersonMasterService) {
+                               RefPersonMasterService refPersonMasterService,
+                               PlatformTransactionManager transactionManager) {
         this.projectRepository = projectRepository;
         this.uploadHistoryRepository = uploadHistoryRepository;
         this.bulkUploadDataRepository = bulkUploadDataRepository;
         this.relatedToMasterService = relatedToMasterService;
         this.departmentMasterService = departmentMasterService;
         this.refPersonMasterService = refPersonMasterService;
+        this.requiresNewTxTemplate = new TransactionTemplate(transactionManager);
+        this.requiresNewTxTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /**
@@ -108,14 +118,18 @@ public class ProjectExcelService {
             Sheet sheet = workbook.createSheet("Projects Export");
             writeHeaderRow(sheet, workbook, HEADERS);
 
-            List<Project> projects = projectRepository.findAll();
             int rowIndex = 1;
-
-            for (Project p : projects) {
-                Row row = sheet.createRow(rowIndex++);
-                populateProjectRow(row, p);
-                entityManager.detach(p);
-            }
+            int pageNum = 0;
+            Page<Project> page;
+            do {
+                page = projectRepository.findAll(PageRequest.of(pageNum, 200, Sort.by("id").ascending()));
+                for (Project p : page.getContent()) {
+                    Row row = sheet.createRow(rowIndex++);
+                    populateProjectRow(row, p);
+                }
+                entityManager.clear();
+                pageNum++;
+            } while (page.hasNext());
 
             workbook.write(outputStream);
             workbook.dispose();
@@ -133,7 +147,12 @@ public class ProjectExcelService {
         ProjectUploadHistory history = createInitialHistoryRecord(file.getOriginalFilename(), uploadedBy, zone);
         Long masterId = history.getId();
 
-        Set<String> existingTenderIds = projectRepository.findAllExistingTenderIds();
+        Set<String> existingTenderIds = new HashSet<>();
+        for (String existingId : projectRepository.findAllExistingTenderIds()) {
+            if (existingId != null && !existingId.trim().isEmpty()) {
+                existingTenderIds.add(existingId.trim().toLowerCase(Locale.ENGLISH));
+            }
+        }
         Set<String> fileTenderIds = new HashSet<>();
 
         List<String> errorLogs = new ArrayList<>();
@@ -160,12 +179,14 @@ public class ProjectExcelService {
 
                 totalRows++;
                 int displayRow = r + 1;
-                BulkUploadProjectsData detailRow = parseRowToDetail(row, colMap, masterId, zone);
+                String rawTenderId = getCellString(row, colMap, ProjectExcelColumn.TENDER_ID);
+                String rawDepartment = getCellString(row, colMap, ProjectExcelColumn.DEPARTMENT_NAME);
 
                 StringBuilder rowErr = new StringBuilder();
-                boolean isDuplicate = validateRow(displayRow, detailRow.getTenderId(), detailRow.getDepartmentName(), existingTenderIds, fileTenderIds, rowErr);
+                boolean isInvalidOrDuplicate = validateRow(displayRow, rawTenderId, rawDepartment, existingTenderIds, fileTenderIds, rowErr);
+                BulkUploadProjectsData detailRow = parseRowToDetail(row, colMap, masterId, zone, !isInvalidOrDuplicate);
 
-                if (isDuplicate) {
+                if (isInvalidOrDuplicate) {
                     failedCount++;
                     handleFailedRow(detailRow, rowErr.toString().trim(), errorLogs, detailSaveBatch);
                 } else if (trySaveProjectRow(detailRow, displayRow, projectSaveBatch, detailSaveBatch, fileTenderIds, errorLogs)) {
@@ -219,18 +240,28 @@ public class ProjectExcelService {
         return uploadHistoryRepository.saveAndFlush(history);
     }
 
-    private BulkUploadProjectsData parseRowToDetail(Row row, Map<ProjectExcelColumn, Integer> colMap, Long masterId, ZoneId zone) {
+    private BulkUploadProjectsData parseRowToDetail(Row row, Map<ProjectExcelColumn, Integer> colMap, Long masterId, ZoneId zone, boolean createMasters) {
         LocalDate dateOfSub = getCellDate(row, colMap, ProjectExcelColumn.TENDER_SUB_DATE);
         String rawDepartment = getCellString(row, colMap, ProjectExcelColumn.DEPARTMENT_NAME);
-        DepartmentMaster masterDept = departmentMasterService.getOrCreateDepartment(rawDepartment);
-        String departmentName = resolveDepartmentName(masterDept, rawDepartment);
+        String departmentName;
+        if (createMasters) {
+            DepartmentMaster masterDept = departmentMasterService.getOrCreateDepartment(rawDepartment);
+            departmentName = resolveDepartmentName(masterDept, rawDepartment);
+        } else {
+            departmentName = rawDepartment;
+        }
 
         String tenderId = getCellString(row, colMap, ProjectExcelColumn.TENDER_ID);
         String noticeNo = getCellString(row, colMap, ProjectExcelColumn.NOTICE_NO);
         String nameOfWork = getCellString(row, colMap, ProjectExcelColumn.NAME_OF_WORK);
         String rawRelatedTo = getCellString(row, colMap, ProjectExcelColumn.RELATED_TO);
-        RelatedToMaster masterRelatedTo = relatedToMasterService.getOrCreateRelatedTo(rawRelatedTo);
-        String relatedTo = resolveRelatedToName(masterRelatedTo, rawRelatedTo);
+        String relatedTo;
+        if (createMasters) {
+            RelatedToMaster masterRelatedTo = relatedToMasterService.getOrCreateRelatedTo(rawRelatedTo);
+            relatedTo = resolveRelatedToName(masterRelatedTo, rawRelatedTo);
+        } else {
+            relatedTo = rawRelatedTo;
+        }
 
         BigDecimal tenderFee = getCellBigDecimal(row, colMap, ProjectExcelColumn.TENDER_FEE);
         String tenderFeeNo = getCellString(row, colMap, ProjectExcelColumn.TENDER_FEE_NO);
@@ -241,8 +272,13 @@ public class ProjectExcelService {
         BigDecimal aboveBelowPercentage = getCellBigDecimal(row, colMap, ProjectExcelColumn.ABOVE_BELOW);
 
         String rawRefPerson = getCellString(row, colMap, ProjectExcelColumn.REF);
-        RefPersonMaster masterRef = refPersonMasterService.getOrCreateRefPerson(rawRefPerson);
-        String refPerson = resolveRefPersonName(masterRef, rawRefPerson);
+        String refPerson;
+        if (createMasters) {
+            RefPersonMaster masterRef = refPersonMasterService.getOrCreateRefPerson(rawRefPerson);
+            refPerson = resolveRefPersonName(masterRef, rawRefPerson);
+        } else {
+            refPerson = rawRefPerson;
+        }
 
         String workAwardedStatus = getCellString(row, colMap, ProjectExcelColumn.WORK_AWARDED_STATUS);
         String workOrderNumber = getCellString(row, colMap, ProjectExcelColumn.WORK_ORDER_NO);
@@ -360,10 +396,16 @@ public class ProjectExcelService {
     }
 
     private ProjectUploadHistory handleUploadError(ProjectUploadHistory history, Exception e, ZoneId zone) throws IOException {
-        history.setStatus(STATUS_FAILED);
-        history.setErrorDetails("[\"Failed to process excel file: " + (e.getMessage() != null ? e.getMessage().replace("\"", "'") : "Unknown error") + "\"]");
-        history.setUpdatedAt(LocalDateTime.now(zone));
-        uploadHistoryRepository.saveAndFlush(history);
+        String safeMsg = e.getMessage() != null ? e.getMessage().replace("\"", "'") : "Unknown error";
+        // Persist FAILED history record in a separate transaction so outer rollback does not erase it
+        Long historyId = history.getId();
+        requiresNewTxTemplate.executeWithoutResult(status -> {
+            ProjectUploadHistory failedRecord = uploadHistoryRepository.findById(historyId).orElse(history);
+            failedRecord.setStatus(STATUS_FAILED);
+            failedRecord.setErrorDetails("[\"Failed to process excel file: " + safeMsg + "\"]");
+            failedRecord.setUpdatedAt(LocalDateTime.now(zone));
+            uploadHistoryRepository.saveAndFlush(failedRecord);
+        });
         if (e instanceof IOException ioException) {
             throw ioException;
         }
@@ -383,7 +425,7 @@ public class ProjectExcelService {
             detailSaveBatch.add(detailRow);
 
             if (detailRow.getTenderId() != null && !detailRow.getTenderId().trim().isEmpty()) {
-                fileTenderIds.add(detailRow.getTenderId().trim());
+                fileTenderIds.add(detailRow.getTenderId().trim().toLowerCase(Locale.ENGLISH));
             }
             return true;
         } catch (Exception ex) {
@@ -446,10 +488,11 @@ public class ProjectExcelService {
             rowErr.append(String.format("Row %d: Tender ID is mandatory and cannot be null or empty. ", displayRow));
         } else {
             String cleanTenderId = tenderId.trim();
-            if (existingTenderIds.contains(cleanTenderId)) {
+            String normalizedTenderId = cleanTenderId.toLowerCase(Locale.ENGLISH);
+            if (existingTenderIds.contains(normalizedTenderId)) {
                 isDuplicate = true;
                 rowErr.append(String.format("Row %d: Tender ID '%s' already exists in system. ", displayRow, cleanTenderId));
-            } else if (fileTenderIds.contains(cleanTenderId)) {
+            } else if (fileTenderIds.contains(normalizedTenderId)) {
                 isDuplicate = true;
                 rowErr.append(String.format("Row %d: Duplicate Tender ID '%s' found in same file. ", displayRow, cleanTenderId));
             }
@@ -779,9 +822,9 @@ public class ProjectExcelService {
 
         if ((cell.getCellType() == CellType.NUMERIC || (cell.getCellType() == CellType.FORMULA && cell.getCachedFormulaResultType() == CellType.NUMERIC))
                 && DateUtil.isCellDateFormatted(cell)) {
-            Date date = cell.getDateCellValue();
-            if (date != null) {
-                return date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+            LocalDateTime ldt = cell.getLocalDateTimeCellValue();
+            if (ldt != null) {
+                return ldt.toLocalDate();
             }
         }
         String str = getRawCellString(cell);
@@ -812,8 +855,8 @@ public class ProjectExcelService {
                 break;
             case NUMERIC:
                 if (DateUtil.isCellDateFormatted(cell)) {
-                    Date date = cell.getDateCellValue();
-                    return date != null ? formatDate(date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate()) : null;
+                    LocalDateTime ldt = cell.getLocalDateTimeCellValue();
+                    return ldt != null ? formatDate(ldt.toLocalDate()) : null;
                 }
                 double val = cell.getNumericCellValue();
                 if (val == (long) val) {

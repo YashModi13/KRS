@@ -51,9 +51,20 @@ public class NewTenderExcelService {
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter DATE_FMT_DMY = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+    private static final DateTimeFormatter DATE_FMT_SLASH = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter DATE_FMT_SLASH_SHORT = DateTimeFormatter.ofPattern("d/M/yyyy");
+    private static final DateTimeFormatter DATE_FMT_TEXT = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private static final DateTimeFormatter DT_FMT_SEC = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final DateTimeFormatter DT_FMT_ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
     private static final DateTimeFormatter DT_FMT_DMY = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm");
+    private static final DateTimeFormatter DT_FMT_SLASH = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private static final List<DateTimeFormatter> ACCEPTED_DATE_FORMATS = List.of(
+            DATE_FMT, DATE_FMT_DMY, DATE_FMT_SLASH, DATE_FMT_SLASH_SHORT, DATE_FMT_TEXT
+    );
+    private static final List<DateTimeFormatter> ACCEPTED_DATETIME_FORMATS = List.of(
+            DT_FMT, DT_FMT_SEC, DT_FMT_ISO, DT_FMT_DMY, DT_FMT_SLASH
+    );
 
     private final NewTenderRepository newTenderRepository;
     private final NewTenderService newTenderService;
@@ -144,29 +155,33 @@ public class NewTenderExcelService {
             throw new IllegalArgumentException(excelFileRequiredMsg);
         }
 
-        Set<String> existingTenderIds = new HashSet<>();
-        for (NewTender existing : newTenderRepository.findAll()) {
-            if (existing.getTenderId() != null) {
-                existingTenderIds.add(existing.getTenderId().trim().toLowerCase(Locale.ENGLISH));
-            }
-        }
         Set<String> seenInFile = new HashSet<>();
-
         List<Map<String, Object>> previewRows = new ArrayList<>();
         int validCount = 0;
         int duplicateCount = 0;
         int errorCount = 0;
 
         DataFormatter formatter = new DataFormatter();
+        FormulaEvaluator evaluator;
         try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
+            if (workbook.getNumberOfSheets() == 0) {
+                throw new IllegalArgumentException("Excel file contains no worksheets.");
+            }
             Sheet sheet = workbook.getSheetAt(0);
+            if (sheet == null || sheet.getLastRowNum() < 1) {
+                throw new IllegalArgumentException("Excel file is empty or missing data rows.");
+            }
+            evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            Set<String> fileTenderIdsLower = collectFileTenderIds(sheet, formatter, evaluator);
+            Set<String> existingTenderIds = loadExistingTenderIdsBatched(fileTenderIdsLower);
+
             int lastRow = sheet.getLastRowNum();
             for (int i = 1; i <= lastRow; i++) {
                 Row row = sheet.getRow(i);
                 if (isRowEmpty(row, formatter)) {
                     continue;
                 }
-                Map<String, Object> evaluated = parseAndValidateRow(row, i + 1, formatter, existingTenderIds, seenInFile);
+                Map<String, Object> evaluated = parseAndValidateRow(row, i + 1, formatter, evaluator, existingTenderIds, seenInFile);
                 String status = String.valueOf(evaluated.get("status"));
                 if ("VALID".equals(status)) {
                     validCount++;
@@ -227,41 +242,70 @@ public class NewTenderExcelService {
         return result;
     }
 
+    private Set<String> collectFileTenderIds(Sheet sheet, DataFormatter formatter, FormulaEvaluator evaluator) {
+        Set<String> ids = new HashSet<>();
+        int lastRow = sheet.getLastRowNum();
+        for (int i = 1; i <= lastRow; i++) {
+            Row row = sheet.getRow(i);
+            if (row == null) continue;
+            String id = readStr(row, 1, formatter, evaluator);
+            if (!isBlank(id)) {
+                ids.add(id.trim().toLowerCase(Locale.ENGLISH));
+            }
+        }
+        return ids;
+    }
+
+    private Set<String> loadExistingTenderIdsBatched(Set<String> idsLower) {
+        if (idsLower.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> existing = new HashSet<>();
+        List<String> all = new ArrayList<>(idsLower);
+        int batchSize = 500;
+        for (int i = 0; i < all.size(); i += batchSize) {
+            List<String> chunk = all.subList(i, Math.min(i + batchSize, all.size()));
+            existing.addAll(newTenderRepository.findExistingTenderIdsLower(chunk));
+        }
+        return existing;
+    }
+
     private Map<String, Object> parseAndValidateRow(
             Row row,
             int displayRowNum,
             DataFormatter formatter,
+            FormulaEvaluator evaluator,
             Set<String> existingTenderIds,
             Set<String> seenInFile
     ) {
         List<String> messages = new ArrayList<>();
         NewTender tender = new NewTender();
 
-        tender.setDepartmentName(readStr(row, 0, formatter));
-        tender.setTenderId(readStr(row, 1, formatter));
-        tender.setPackageNo(readStr(row, 2, formatter));
-        tender.setNoticeNo(readStr(row, 3, formatter));
-        tender.setNameOfWork(readStr(row, 4, formatter));
-        tender.setRelatedTo(readStr(row, 5, formatter));
-        tender.setRefPerson(readStr(row, 6, formatter));
-        tender.setTenderFeeNo(readStr(row, 7, formatter));
-        tender.setTenderFee(parseDecimalCell(row, 8, formatter, "TF Amount", messages));
-        tender.setTfDdInFavourOf(readStr(row, 9, formatter));
-        tender.setEmdNo(readStr(row, 10, formatter));
-        tender.setEmdAmt(parseDecimalCell(row, 11, formatter, "EMD Amount", messages));
-        tender.setEmdDdInFavourOf(readStr(row, 12, formatter));
-        tender.setEmdStatus(defaultIfBlank(readStr(row, 13, formatter), "Pending"));
-        tender.setEmdValidityDate(parseDateCell(row, 14, formatter, "EMD Validity Date", messages));
-        tender.setEmdReleaseDate(parseDateCell(row, 15, formatter, "EMD Release Date", messages));
-        tender.setEstimatedTenderCost(parseDecimalCell(row, 16, formatter, "Estimated Cost", messages));
-        tender.setTenderedCost(parseDecimalCell(row, 17, formatter, "Quoted Cost", messages));
-        tender.setAboveBelowPercentage(parseDecimalCell(row, 18, formatter, "Above/Below %", messages));
-        tender.setSubmissionStatus(defaultIfBlank(readStr(row, 19, formatter), "Not Submitted"));
-        tender.setLastSubmissionDatetime(parseDateTimeCell(row, 20, formatter, "Last Date & Time", messages));
-        tender.setSubmittedOn(parseDateTimeCell(row, 21, formatter, "Submitted On", messages));
-        tender.setTenderResult(defaultIfBlank(readStr(row, 22, formatter), "Result Pending"));
-        tender.setOurPosition(readStr(row, 23, formatter));
-        tender.setRemarks(readStr(row, 24, formatter));
+        tender.setDepartmentName(readStr(row, 0, formatter, evaluator));
+        tender.setTenderId(readStr(row, 1, formatter, evaluator));
+        tender.setPackageNo(readStr(row, 2, formatter, evaluator));
+        tender.setNoticeNo(readStr(row, 3, formatter, evaluator));
+        tender.setNameOfWork(readStr(row, 4, formatter, evaluator));
+        tender.setRelatedTo(readStr(row, 5, formatter, evaluator));
+        tender.setRefPerson(readStr(row, 6, formatter, evaluator));
+        tender.setTenderFeeNo(readStr(row, 7, formatter, evaluator));
+        tender.setTenderFee(parseDecimalCell(row, 8, formatter, evaluator, "TF Amount", messages));
+        tender.setTfDdInFavourOf(readStr(row, 9, formatter, evaluator));
+        tender.setEmdNo(readStr(row, 10, formatter, evaluator));
+        tender.setEmdAmt(parseDecimalCell(row, 11, formatter, evaluator, "EMD Amount", messages));
+        tender.setEmdDdInFavourOf(readStr(row, 12, formatter, evaluator));
+        tender.setEmdStatus(defaultIfBlank(readStr(row, 13, formatter, evaluator), "Pending"));
+        tender.setEmdValidityDate(parseDateCell(row, 14, formatter, evaluator, "EMD Validity Date", messages));
+        tender.setEmdReleaseDate(parseDateCell(row, 15, formatter, evaluator, "EMD Release Date", messages));
+        tender.setEstimatedTenderCost(parseDecimalCell(row, 16, formatter, evaluator, "Estimated Cost", messages));
+        tender.setTenderedCost(parseDecimalCell(row, 17, formatter, evaluator, "Quoted Cost", messages));
+        tender.setAboveBelowPercentage(parseDecimalCell(row, 18, formatter, evaluator, "Above/Below %", messages));
+        tender.setSubmissionStatus(defaultIfBlank(readStr(row, 19, formatter, evaluator), "Not Submitted"));
+        tender.setLastSubmissionDatetime(parseDateTimeCell(row, 20, formatter, evaluator, "Last Date & Time", messages));
+        tender.setSubmittedOn(parseDateTimeCell(row, 21, formatter, evaluator, "Submitted On", messages));
+        tender.setTenderResult(defaultIfBlank(readStr(row, 22, formatter, evaluator), "Result Pending"));
+        tender.setOurPosition(readStr(row, 23, formatter, evaluator));
+        tender.setRemarks(readStr(row, 24, formatter, evaluator));
 
         boolean isDuplicate = false;
         if (isBlank(tender.getDepartmentName())) {
@@ -352,7 +396,7 @@ public class NewTenderExcelService {
             return true;
         }
         for (int i = 0; i < HEADERS.length; i++) {
-            String val = readStr(row, i, formatter);
+            String val = readStr(row, i, formatter, null);
             if (!isBlank(val)) {
                 return false;
             }
@@ -360,17 +404,17 @@ public class NewTenderExcelService {
         return true;
     }
 
-    private String readStr(Row row, int col, DataFormatter formatter) {
+    private String readStr(Row row, int col, DataFormatter formatter, FormulaEvaluator evaluator) {
         Cell cell = row.getCell(col);
         if (cell == null) {
             return null;
         }
-        String val = formatter.formatCellValue(cell).trim();
+        String val = (evaluator != null ? formatter.formatCellValue(cell, evaluator) : formatter.formatCellValue(cell)).trim();
         return val.isEmpty() ? null : val;
     }
 
-    private BigDecimal parseDecimalCell(Row row, int col, DataFormatter formatter, String label, List<String> errors) {
-        String raw = readStr(row, col, formatter);
+    private BigDecimal parseDecimalCell(Row row, int col, DataFormatter formatter, FormulaEvaluator evaluator, String label, List<String> errors) {
+        String raw = readStr(row, col, formatter, evaluator);
         if (raw == null) {
             return null;
         }
@@ -382,59 +426,59 @@ public class NewTenderExcelService {
         }
     }
 
-    private LocalDate parseDateCell(Row row, int col, DataFormatter formatter, String label, List<String> errors) {
+    private LocalDate parseDateCell(Row row, int col, DataFormatter formatter, FormulaEvaluator evaluator, String label, List<String> errors) {
         Cell cell = row.getCell(col);
         if (cell == null) {
             return null;
         }
-        if (cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
+        if ((cell.getCellType() == CellType.NUMERIC || (cell.getCellType() == CellType.FORMULA && cell.getCachedFormulaResultType() == CellType.NUMERIC))
+                && DateUtil.isCellDateFormatted(cell)) {
             return cell.getLocalDateTimeCellValue().toLocalDate();
         }
-        String raw = readStr(row, col, formatter);
+        String raw = readStr(row, col, formatter, evaluator);
         if (raw == null) {
             return null;
         }
-        try {
-            return LocalDate.parse(raw, DATE_FMT);
-        } catch (DateTimeParseException first) {
+        for (DateTimeFormatter fmt : ACCEPTED_DATE_FORMATS) {
             try {
-                return LocalDate.parse(raw, DATE_FMT_DMY);
-            } catch (DateTimeParseException second) {
-                errors.add("Invalid date for " + label + ": '" + raw + "' (use YYYY-MM-DD).");
-                return null;
+                return LocalDate.parse(raw, fmt);
+            } catch (DateTimeParseException ignored) {
+                // Try next accepted date pattern
             }
         }
+        errors.add("Invalid date for " + label + ": '" + raw + "' (use YYYY-MM-DD or DD-MM-YYYY).");
+        return null;
     }
 
-    private LocalDateTime parseDateTimeCell(Row row, int col, DataFormatter formatter, String label, List<String> errors) {
+    private LocalDateTime parseDateTimeCell(Row row, int col, DataFormatter formatter, FormulaEvaluator evaluator, String label, List<String> errors) {
         Cell cell = row.getCell(col);
         if (cell == null) {
             return null;
         }
-        if (cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
+        if ((cell.getCellType() == CellType.NUMERIC || (cell.getCellType() == CellType.FORMULA && cell.getCachedFormulaResultType() == CellType.NUMERIC))
+                && DateUtil.isCellDateFormatted(cell)) {
             return cell.getLocalDateTimeCellValue();
         }
-        String raw = readStr(row, col, formatter);
+        String raw = readStr(row, col, formatter, evaluator);
         if (raw == null) {
             return null;
         }
-        for (DateTimeFormatter fmt : List.of(DT_FMT, DT_FMT_ISO, DT_FMT_DMY)) {
+        for (DateTimeFormatter fmt : ACCEPTED_DATETIME_FORMATS) {
             try {
                 return LocalDateTime.parse(raw, fmt);
             } catch (DateTimeParseException ignored) {
                 // Try next accepted date-time pattern
             }
         }
-        try {
-            return LocalDate.parse(raw, DATE_FMT).atStartOfDay();
-        } catch (DateTimeParseException first) {
+        for (DateTimeFormatter fmt : ACCEPTED_DATE_FORMATS) {
             try {
-                return LocalDate.parse(raw, DATE_FMT_DMY).atStartOfDay();
-            } catch (DateTimeParseException second) {
-                errors.add("Invalid date/time for " + label + ": '" + raw + "' (use YYYY-MM-DD HH:mm).");
-                return null;
+                return LocalDate.parse(raw, fmt).atStartOfDay();
+            } catch (DateTimeParseException ignored) {
+                // Try next accepted date-only pattern
             }
         }
+        errors.add("Invalid date/time for " + label + ": '" + raw + "' (use YYYY-MM-DD HH:mm).");
+        return null;
     }
 
     private void setNumeric(Cell cell, BigDecimal val) {

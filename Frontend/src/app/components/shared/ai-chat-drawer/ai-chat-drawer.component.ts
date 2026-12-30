@@ -80,6 +80,7 @@ export class AiChatDrawerComponent implements OnChanges {
   inputText = '';
   isSending = false;
   copiedIndex: number | null = null;
+  copiedFullChat = false;
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['isOpen']?.currentValue) {
@@ -335,6 +336,41 @@ export class AiChatDrawerComponent implements OnChanges {
         this.scrollToBottom();
       }
     });
+  }
+
+  copyFullConversation(): void {
+    if (this.messages.length === 0) {
+      return;
+    }
+    const header = [
+      `${this.assistantTitle} — Full Conversation`,
+      this.currentSessionTitle ? `Session: ${this.currentSessionTitle}` : null,
+      `Timezone: ${this.browserTimeZone}`,
+      '----------------------------------------'
+    ].filter(Boolean).join('\n');
+
+    const body = this.messages.map(m => {
+      const speaker = m.role === 'user' ? 'You' : this.assistantTitle;
+      const meta = m.role === 'assistant' && m.provider && m.provider !== 'ERROR'
+        ? ` [${m.usedFallback ? 'Live DB Fallback' : (m.provider === 'BUILT_IN' ? 'Live DB' : m.provider)}]`
+        : '';
+      return `${speaker}${meta}:\n${m.content}`;
+    }).join('\n\n========================================\n\n');
+
+    const fullText = `${header}\n\n${body}`;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(fullText).then(() => {
+        this.copiedFullChat = true;
+        this.toastService.success('Full conversation copied!');
+        setTimeout(() => {
+          this.copiedFullChat = false;
+        }, 2000);
+      }).catch(() => {
+        this.toastService.info('Copy unavailable in this browser context.');
+      });
+    } else {
+      this.toastService.info('Copy unavailable in this browser context.');
+    }
   }
 
   copyMessage(content: string, index: number): void {

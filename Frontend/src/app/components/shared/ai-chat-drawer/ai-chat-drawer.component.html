@@ -14,6 +14,16 @@
       </div>
     </div>
     <div class="ai-hdr-actions">
+      <button
+        *ngIf="messages.length > 0"
+        type="button"
+        class="ai-hdr-pill-btn"
+        (click)="copyFullConversation()"
+        [title]="copiedFullChat ? 'Full conversation copied!' : 'Copy full conversation'"
+        aria-label="Copy full conversation"
+      >
+        {{ copiedFullChat ? '✓ Copied' : '📋 Copy Chat' }}
+      </button>
       <button type="button" class="ai-hdr-pill-btn" (click)="startNewChat()" title="Start new conversation" aria-label="Start new conversation">
         ＋ New
       </button>

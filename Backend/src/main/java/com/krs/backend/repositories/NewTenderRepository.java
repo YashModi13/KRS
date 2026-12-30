@@ -51,6 +51,9 @@ public interface NewTenderRepository extends JpaRepository<NewTender, Long> {
     @Query("SELECT t FROM NewTender t WHERE t.awardedProjectId IS NULL ORDER BY COALESCE(t.emdAmt, 0) ASC, t.id DESC")
     List<NewTender> findVisibleByEmdAsc(Pageable pageable);
 
+    @Query("SELECT LOWER(TRIM(t.tenderId)) FROM NewTender t WHERE t.tenderId IS NOT NULL AND LOWER(TRIM(t.tenderId)) IN :ids")
+    List<String> findExistingTenderIdsLower(@Param("ids") java.util.Collection<String> ids);
+
     @Query("SELECT t FROM NewTender t WHERE t.awardedProjectId IS NULL AND (" +
            "  LOWER(COALESCE(t.tenderId, '')) LIKE LOWER(CONCAT('%', CAST(:term AS string), '%')) OR " +
            "  LOWER(COALESCE(t.packageNo, '')) LIKE LOWER(CONCAT('%', CAST(:term AS string), '%')) OR " +

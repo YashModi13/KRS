@@ -93,7 +93,8 @@ public class AiDbContextService {
             "user", "users", "role", "roles", "status", "summary", "today", "pending", "deadline", "deadlines",
             "running", "completed", "complete", "delayed", "hold", "overview", "report", "highest", "lowest",
             "largest", "smallest", "total", "value", "amount", "count", "time", "limit", "limits", "sites", "site",
-            "sub", "withheld", "emd", "rm", "sd", "dlp", "liability", "manjuri", "additional", "est", "gross", "net"
+            "sub", "withheld", "emd", "rm", "sd", "dlp", "liability", "manjuri", "additional", "est", "gross", "net",
+            "balance", "remaining", "need", "want", "received", "released", "left", "due", "money", "rupees"
     );
 
     private final ProjectRepository projectRepository;
@@ -115,6 +116,7 @@ public class AiDbContextService {
     private final RelatedToMasterRepository relatedToMasterRepository;
     private final DepositService depositService;
     private final NewTenderService newTenderService;
+    private final AiAnalyticsQueryService analyticsQueryService;
 
     public AiDbContextService(
             ProjectRepository projectRepository,
@@ -135,7 +137,8 @@ public class AiDbContextService {
             RefPersonMasterRepository refPersonMasterRepository,
             RelatedToMasterRepository relatedToMasterRepository,
             DepositService depositService,
-            NewTenderService newTenderService
+            NewTenderService newTenderService,
+            AiAnalyticsQueryService analyticsQueryService
     ) {
         this.projectRepository = projectRepository;
         this.approvalRepository = approvalRepository;
@@ -156,6 +159,7 @@ public class AiDbContextService {
         this.relatedToMasterRepository = relatedToMasterRepository;
         this.depositService = depositService;
         this.newTenderService = newTenderService;
+        this.analyticsQueryService = analyticsQueryService;
     }
 
     public static String formatZoneLabel(ZoneId userZone) {
@@ -259,6 +263,12 @@ public class AiDbContextService {
             return buildHelpMenu(username, allowedViewPages, nowUser, zone);
         }
 
+        // Dynamic SQL-style aggregates (SUM, AVG, MIN, MAX, COUNT, GROUP BY, lakh/crore & date filters) via safe CriteriaBuilder
+        String analyticsReply = analyticsQueryService.tryExecuteAnalytics(q, allowedViewPages, zone);
+        if (analyticsReply != null) {
+            return analyticsReply;
+        }
+
         String specific = trySpecificEntityLookup(q, allowedViewPages, deptNames, today, zone, requestedLimit);
         if (specific != null) {
             return specific;
@@ -294,8 +304,11 @@ public class AiDbContextService {
         matched |= handleDepositIntent(out, q, allowed, zone, limit);
         matched |= handleRaBillIntent(out, q, allowed, limit);
         matched |= handleTaskIntent(out, q, allowed, today, limit);
-        matched |= handleTimeLimitIntent(out, q, allowed, today, limit);
-        matched |= handleProjectIntent(out, q, allowed, deptNames, today, limit);
+        boolean timeLimitMatched = handleTimeLimitIntent(out, q, allowed, today, limit);
+        if (!timeLimitMatched || containsAny(q, "project", "projects", "running", "completed", "delayed", "on hold", "not started")) {
+            matched |= handleProjectIntent(out, q, allowed, deptNames, today, limit);
+        }
+        matched |= timeLimitMatched;
         matched |= handleMasterIntent(out, q, allowed, deptNames);
         matched |= handleUserIntent(out, q, allowed);
         matched |= handleErrorLogIntent(out, q, allowed, zone, limit);
@@ -453,8 +466,11 @@ public class AiDbContextService {
             out.append("• **Deposits & DLP** — `SD / RM liability alerts`, `Pending deposits`, `Withheld status`, `First RM`\n");
         }
         if (canView(allowed, "DAILY_TASKS") || canView(allowed, "DASHBOARD")) {
-            out.append("• **Tasks** — `Pending tasks for today`, `Overdue tasks`\n");
+            out.append("• **Tasks** — `Pending tasks for today`, `Overdue tasks`, `Count tasks by priority`\n");
         }
+        out.append("\n**SQL-Style Analytics (safe DB `CriteriaBuilder`, zero raw SQL):**\n");
+        out.append("• `SUM, AVG, MIN, MAX of RA bills gross` · `AVG contract of running projects`\n");
+        out.append("• `Deposits grouped by status` · `RA bills above 50 lakh in 2026`\n");
         return out.toString().trim();
     }
 
@@ -1047,15 +1063,31 @@ public class AiDbContextService {
     }
 
     private void appendDepositsReadable(StringBuilder out, String q, ZoneId zone, int limit) {
+        // Focused mode for alert-only queries (e.g. "SD / RM alerts?")
+        boolean alertOnly = containsAny(q, "alert", "alerts", "liability", "dlp", "overdue")
+                && !containsAny(q, "balance", "total", "withheld", "withold", "pending", "received", "released", "breakdown");
+        if (alertOnly) {
+            appendSdRmAlertsFocused(out, zone, limit);
+            return;
+        }
+
+        // Focused mode for a specific deposit type (e.g. "Withheld Balance", "Total SD", "RM pending", "EMD status")
+        List<String> requestedTypes = detectRequestedDepositTypes(q);
+        if (!requestedTypes.isEmpty()) {
+            appendDepositTypesFocused(out, q, requestedTypes, limit);
+            return;
+        }
+
+        // Full Deposits overview (only when user asks broadly about "deposits")
         Object[] stats = unwrapSingleRow(depositRepository.summarizePositiveDeposits());
         List<Object[]> byType = depositRepository.summarizePositiveDepositsByType();
         List<Map<String, Object>> alerts = depositService.getActiveLiabilityAlertsBounded(zone, Math.min(limit, 10));
 
-        out.append("### Deposits (> ₹0)\n");
+        out.append("### Deposits Overview (> ₹0)\n");
         out.append("| Metric | Amount / Count |\n| --- | --- |\n");
         out.append("| Total Active Entries | **").append(toLong(stats, 0)).append("** |\n");
-        out.append("| Received | **").append(formatInr(toBd(stats, 1))).append("** |\n");
-        out.append("| Pending / Not Received | **").append(formatInr(toBd(stats, 2))).append("** |\n");
+        out.append("| Received / Released | **").append(formatInr(toBd(stats, 1))).append("** |\n");
+        out.append("| Pending / Balance | **").append(formatInr(toBd(stats, 2))).append("** |\n");
         out.append("| Active SD / RM Alerts | **").append(alerts.size()).append("** |\n");
 
         if (!byType.isEmpty()) {
@@ -1065,29 +1097,66 @@ public class AiDbContextService {
             }
         }
 
-        appendFilteredDepositRows(out, q, limit);
+        String statusMode = detectDepositStatusMode(q);
+        if (!"ALL".equals(statusMode)) {
+            appendDepositRowsTable(out, depositRepository.findPositiveDepositsBounded(null, statusMode, PageRequest.of(0, limit)),
+                    statusMode.equals("RECEIVED") ? "Received Deposit Entries" : "Pending / Not Received Deposit Entries");
+        }
 
         if (!alerts.isEmpty()) {
-            out.append("\n**Active SD / RM Liability Alerts** (`").append(zone.getId()).append("`):\n");
-            alerts.forEach(a -> out.append("• **").append(orDash(str(a.get("projectName")))).append("** — ")
-                    .append(orDash(str(a.get("depositType")))).append(" · **")
-                    .append(formatInr(toBigDecimal(a.get("amount")))).append("** · ")
-                    .append(orDash(str(a.get("alertLevel")))).append(" (")
-                    .append(orDash(str(a.get("timeRemainingText")))).append(")\n"));
-        } else if (containsAny(q, "alert", "liability", "dlp", "overdue")) {
-            out.append("\nNo active SD / RM liability alerts right now. ✅\n");
+            appendAlertsBulletList(out, alerts, zone);
         }
     }
 
-    private void appendFilteredDepositRows(StringBuilder out, String q, int limit) {
-        String typeFilter = detectDepositTypeFilter(q);
-        String statusMode = detectDepositStatusMode(q);
-        if (typeFilter == null && "ALL".equals(statusMode)) {
+    private void appendSdRmAlertsFocused(StringBuilder out, ZoneId zone, int limit) {
+        List<Map<String, Object>> alerts = depositService.getActiveLiabilityAlertsBounded(zone, Math.min(limit, 15));
+        out.append("### SD / RM Liability Alerts (").append(alerts.size()).append(")\n");
+        if (alerts.isEmpty()) {
+            Object[] rmSdStats = unwrapSingleRow(depositRepository.summarizePositiveByTypes(List.of("sd", "rm_first", "rm_last")));
+            out.append("No active SD / RM liability alerts right now. ✅\n\n");
+            out.append("| Metric | Amount |\n| --- | --- |\n");
+            out.append("| Total SD + RM (> ₹0) | **").append(formatInr(toBd(rmSdStats, 1))).append("** |\n");
+            out.append("| Released / Received | **").append(formatInr(toBd(rmSdStats, 2))).append("** |\n");
+            out.append("| Balance / Pending | **").append(formatInr(toBd(rmSdStats, 3))).append("** |\n");
             return;
         }
-        List<ProjectDeposit> rows = depositRepository.findPositiveDepositsBounded(typeFilter, statusMode, PageRequest.of(0, limit));
+        appendAlertsBulletList(out, alerts, zone);
+    }
+
+    private void appendAlertsBulletList(StringBuilder out, List<Map<String, Object>> alerts, ZoneId zone) {
+        out.append("\n**Active SD / RM Liability Alerts** (`").append(zone.getId()).append("`):\n");
+        alerts.forEach(a -> out.append("• **").append(orDash(str(a.get("projectName")))).append("** — ")
+                .append(orDash(str(a.get("depositType")))).append(" · **")
+                .append(formatInr(toBigDecimal(a.get("amount")))).append("** · ")
+                .append(orDash(str(a.get("alertLevel")))).append(" (")
+                .append(orDash(str(a.get("timeRemainingText")))).append(")\n"));
+    }
+
+    private void appendDepositTypesFocused(StringBuilder out, String q, List<String> typesLower, int limit) {
+        Object[] stats = unwrapSingleRow(depositRepository.summarizePositiveByTypes(typesLower));
+        long count = toLong(stats, 0);
+        BigDecimal total = toBd(stats, 1);
+        BigDecimal received = toBd(stats, 2);
+        BigDecimal balance = toBd(stats, 3);
+        String label = formatDepositTypesLabel(typesLower);
+        String statusMode = detectDepositStatusMode(q);
+
+        out.append("### ").append(label).append(" Balance & Summary\n");
+        out.append("| Metric | Value |\n| --- | --- |\n");
+        out.append("| Active Entries (> ₹0) | **").append(count).append("** |\n");
+        out.append("| Total ").append(label).append(" | **").append(formatInr(total)).append("** |\n");
+        out.append("| Released / Received | **").append(formatInr(received)).append("** |\n");
+        out.append("| **Balance / Pending** | **").append(formatInr(balance)).append("** |\n");
+
+        List<ProjectDeposit> rows = depositRepository.findPositiveByTypesBounded(typesLower, statusMode, PageRequest.of(0, limit));
+        if (!rows.isEmpty()) {
+            appendDepositRowsTable(out, rows, label + " Entries" + ("ALL".equals(statusMode) ? "" : " (" + statusMode + ")"));
+        }
+    }
+
+    private void appendDepositRowsTable(StringBuilder out, List<ProjectDeposit> rows, String heading) {
         if (rows.isEmpty()) return;
-        out.append("\n**Matching Deposit Entries:**\n");
+        out.append("\n**").append(heading).append(":**\n");
         out.append("| Project | Type | Amount | Status | Release Date |\n| --- | --- | --- | --- | --- |\n");
         for (ProjectDeposit d : rows) {
             String proj = d.getProject() != null ? firstNonBlank(d.getProject().getPackageNo(), d.getProject().getTenderId(), "-") : "-";
@@ -1099,19 +1168,50 @@ public class AiDbContextService {
         }
     }
 
-    private String detectDepositTypeFilter(String q) {
-        if (containsAny(q, "withheld", "withold")) return "Withheld";
-        if (containsAny(q, "additional sd")) return "Additional SD";
-        if (containsAny(q, "first rm") || containsWord(q, "rm1")) return "RM_FIRST";
-        if (containsAny(q, "last rm") || containsWord(q, "rm2")) return "RM_LAST";
-        if (containsWord(q, "emd")) return "EMD";
-        if (containsWord(q, "sd")) return "SD";
-        return null;
+    private List<String> detectRequestedDepositTypes(String q) {
+        List<String> types = new ArrayList<>();
+        if (containsAny(q, "withheld", "withold")) types.add("withheld");
+        if (containsAny(q, "additional sd")) types.add("additional sd");
+        if (containsAny(q, "first rm") || containsWord(q, "rm1")) types.add("rm_first");
+        if (containsAny(q, "last rm") || containsWord(q, "rm2")) types.add("rm_last");
+        if (containsAny(q, "retention") || (containsWord(q, "rm") && !types.contains("rm_first") && !types.contains("rm_last"))) {
+            types.add("rm_first");
+            types.add("rm_last");
+        }
+        if (containsWord(q, "emd")) types.add("emd");
+        if ((containsAny(q, "security deposit") || containsWord(q, "sd")) && !types.contains("additional sd")) {
+            types.add("sd");
+        }
+        return types;
+    }
+
+    private String formatDepositTypesLabel(List<String> typesLower) {
+        if (typesLower.size() == 1) {
+            return switch (typesLower.get(0)) {
+                case "withheld" -> "Withheld";
+                case "sd" -> "Security Deposit (SD)";
+                case "additional sd" -> "Additional SD";
+                case "rm_first" -> "First RM";
+                case "rm_last" -> "Last RM";
+                case "emd" -> "EMD";
+                default -> typesLower.get(0).toUpperCase(Locale.ENGLISH);
+            };
+        }
+        if (typesLower.size() == 2 && typesLower.contains("rm_first") && typesLower.contains("rm_last")) {
+            return "Retention Money (RM)";
+        }
+        return typesLower.stream()
+                .map(t -> t.toUpperCase(Locale.ENGLISH))
+                .collect(Collectors.joining(" + "));
     }
 
     private String detectDepositStatusMode(String q) {
-        if (containsAny(q, "pending", "not received")) return "PENDING";
-        if (containsAny(q, "received", "released")) return "RECEIVED";
+        if (containsAny(q, "not received", "unreleased") || (containsAny(q, "pending") && !containsAny(q, "balance"))) {
+            return "PENDING";
+        }
+        if (containsAny(q, "received", "released") && !containsAny(q, "balance", "pending")) {
+            return "RECEIVED";
+        }
         return "ALL";
     }
 

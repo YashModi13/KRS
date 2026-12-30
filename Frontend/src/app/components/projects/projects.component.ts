@@ -503,11 +503,20 @@ export class ProjectsComponent implements OnInit, OnDestroy {
     this.excelFileToUpload = null;
   }
 
-  onExcelFileSelected(event: any) {
-    const file = event.target.files?.[0];
-    if (file) {
-      this.excelFileToUpload = file;
+  onExcelFileSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
     }
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith('.xlsx') && !lower.endsWith('.xls')) {
+      this.excelFileToUpload = null;
+      this.toastService.error(Constants.TENDERS_DEPOSITS.EXCEL_FILE_ONLY_MSG);
+      return;
+    }
+    this.excelFileToUpload = file;
   }
 
   uploadExcelFile() {
