@@ -327,6 +327,12 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
 
 ## 8. Recent Updates Log
 
+- **2026-12-30:**
+  - **Login Page Arrow Icon Bug Fix & UI Polish (`login.component.{ts,html,css}`):**
+    - Fixed the broken hollow white square icon next to **Sign In** (and Forgot Password / OTP / Success buttons) caused by a CSS class collision between `login.component.css` `.btn-icon` and the global `.btn-icon` button border/padding rule in `styles.css`; renamed the inline arrow SVG class to `.btn-arrow-icon` with explicit borderless styling.
+    - Upgraded the **Brand Panel** with live `organizationTitle` pill badge from `AppSettingsService`, non-cropping `object-fit: contain` logo frame, layered radial gradient backdrop, and a compact mobile brand header under `900px` (keeping the brand panel clean without feature highlight cards).
+    - Polished the **Sign In Card** with balanced spacing (removed fixed empty `min-height` gap below the submit button), visible input borders & clean Light/Dark `:-webkit-autofill` styling, `autocomplete="current-password"`, `height: 100vh; overflow-y: auto` on `.login-wrapper` to prevent vertical clipping, and refined button gradient/shadow/hover states.
+
 - **2026-12-29:**
   - Implemented **RBAC-Filtered AI Assistant Chatbox & Settings Config** (Liquibase `v55_create_ai_assistant_settings.sql`):
     - Added singleton `krs_schema.ai_settings` (+ `v56_ai_settings_dynamic_provider.sql` `custom_base_url`), per-user `ai_chat_sessions` / `ai_chat_messages` (`v57_create_ai_chat_history.sql`), `AiSettings`, `AiChatSession`, `AiChatMessage`, repositories, `AiDbContextService` (strictly read-only, secret-free DB context with resolved department names, deterministic Indian `₹` formatting, specific project/tender lookup, Markdown tables, filtered by caller's active `VIEW` permissions + smart built-in fallback query engine), `AiAssistantService` (generic multi-AI adapter supporting `AUTO` key-prefix detection, `BUILT_IN`, `GROQ`, `GEMINI`, `OPENROUTER`, `OPENAI`, `ANTHROPIC`, `XAI`, and `CUSTOM` SSRF-safe HTTPS OpenAI-compatible endpoints, plus live `/models` discovery, unsaved-key testing, and owner-verified chat history CRUD), and `AiAssistantController` (`GET /api/ai/status`, `POST /api/ai/chat`, `GET/DELETE /api/ai/sessions`, `GET /api/ai/sessions/{id}/messages`, `DELETE /api/ai/sessions/{id}`, `GET /api/ai/settings`, `SUPER_ADMIN`-only `PUT /api/ai/settings`, `POST /api/ai/settings/test`, `POST /api/ai/settings/models`). Excluded `/api/ai/` from `RealtimeEventInterceptor`.

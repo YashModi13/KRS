@@ -56,6 +56,7 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
   forgotSuccessMsg = '';
 
   appName = Constants.APP.NAME;
+  organizationTitle = Constants.APP.SUBTITLE;
   loginTagline = Constants.SETTINGS.DEFAULT_LOGIN_TAGLINE;
   loginFooter = Constants.SETTINGS.DEFAULT_LOGIN_FOOTER;
   logoUrl = Constants.SETTINGS.DEFAULT_LOGO_PATH;
@@ -84,6 +85,7 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
 
     this.settingsSub = this.appSettingsService.settings$.subscribe(cfg => {
       this.appName = cfg.appName;
+      this.organizationTitle = cfg.organizationTitle || Constants.APP.SUBTITLE;
       this.loginTagline = cfg.loginTagline;
       this.loginFooter = cfg.loginFooter;
       this.logoUrl = this.appSettingsService.getLogoUrl(cfg);
