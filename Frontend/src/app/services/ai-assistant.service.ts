@@ -22,6 +22,7 @@ export interface AiSettings {
   customBaseUrl?: string;
   apiKeyConfigured?: boolean;
   apiKeySource?: 'ENV' | 'DB' | 'NONE';
+  detectedProvider?: string;
   apiKey?: string;
   clearApiKey?: boolean;
   maxTokens: number;

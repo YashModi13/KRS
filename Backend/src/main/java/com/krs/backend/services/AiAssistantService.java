@@ -178,7 +178,7 @@ public class AiAssistantService {
         if (Boolean.TRUE.equals(incoming.get("clearApiKey"))) {
             current.setApiKey(null);
         } else if (incoming.containsKey("apiKey") && incoming.get("apiKey") != null) {
-            String rawKey = String.valueOf(incoming.get("apiKey")).trim();
+            String rawKey = sanitizeApiKey(String.valueOf(incoming.get("apiKey")));
             if (!rawKey.isEmpty()) {
                 current.setApiKey(rawKey);
             }
@@ -237,6 +237,7 @@ public class AiAssistantService {
         if (!hasText(apiKey)) {
             throw new IllegalArgumentException(noKeyConfiguredMsg);
         }
+        assertKeyMatchesSelectedProvider(normalizeProvider(cfg.getProvider()), apiKey);
         if ("CUSTOM".equals(provider) && !hasText(cfg.getCustomBaseUrl())) {
             throw new IllegalArgumentException("Please enter an HTTPS Base URL for the Custom OpenAI-compatible provider.");
         }
@@ -271,6 +272,7 @@ public class AiAssistantService {
         if (!hasText(apiKey)) {
             throw new IllegalArgumentException(noKeyConfiguredMsg);
         }
+        assertKeyMatchesSelectedProvider(normalizeProvider(cfg.getProvider()), apiKey);
         try {
             List<String> models = fetchLiveModels(cfg, provider, apiKey);
             return Map.of(
@@ -508,17 +510,23 @@ public class AiAssistantService {
         payload.put("max_tokens", cfg.getMaxTokens() != null ? cfg.getMaxTokens() : 1024);
         payload.put("temperature", cfg.getTemperature() != null ? cfg.getTemperature() : 0.2);
 
-        HttpRequest req = HttpRequest.newBuilder()
+        HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                 .uri(URI.create(endpoint))
                 .timeout(Duration.ofSeconds(requestTimeoutSeconds))
                 .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + apiKey)
+                .header("Accept", "application/json")
+                .header("User-Agent", "KRS-Construction-App/1.0")
+                .header("Authorization", "Bearer " + apiKey);
+        if (endpoint.contains("openrouter.ai")) {
+            reqBuilder.header("X-Title", safeName(cfg.getAssistantName()));
+        }
+        HttpRequest req = reqBuilder
                 .POST(HttpRequest.BodyPublishers.ofString(MAPPER.writeValueAsString(payload)))
                 .build();
 
         HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            throw new IllegalStateException("Provider returned HTTP " + resp.statusCode());
+            throw new IllegalStateException(extractProviderErrorMessage("Provider", resp.statusCode(), resp.body(), apiKey));
         }
         JsonNode root = MAPPER.readTree(resp.body());
         JsonNode content = root.path("choices").path(0).path("message").path("content");
@@ -564,13 +572,14 @@ public class AiAssistantService {
                 .uri(URI.create(url))
                 .timeout(Duration.ofSeconds(requestTimeoutSeconds))
                 .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
                 .header("x-goog-api-key", apiKey)
                 .POST(HttpRequest.BodyPublishers.ofString(MAPPER.writeValueAsString(payload)))
                 .build();
 
         HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            throw new IllegalStateException("Gemini returned HTTP " + resp.statusCode());
+            throw new IllegalStateException(extractProviderErrorMessage("Gemini", resp.statusCode(), resp.body(), apiKey));
         }
         JsonNode root = MAPPER.readTree(resp.body());
         JsonNode textNode = root.path("candidates").path(0).path("content").path("parts").path(0).path("text");
@@ -603,6 +612,7 @@ public class AiAssistantService {
                 .uri(URI.create(anthropicUrl))
                 .timeout(Duration.ofSeconds(requestTimeoutSeconds))
                 .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
                 .header("x-api-key", apiKey)
                 .header("anthropic-version", anthropicVersion)
                 .POST(HttpRequest.BodyPublishers.ofString(MAPPER.writeValueAsString(payload)))
@@ -610,7 +620,7 @@ public class AiAssistantService {
 
         HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            throw new IllegalStateException("Anthropic returned HTTP " + resp.statusCode());
+            throw new IllegalStateException(extractProviderErrorMessage("Anthropic", resp.statusCode(), resp.body(), apiKey));
         }
         JsonNode root = MAPPER.readTree(resp.body());
         JsonNode textNode = root.path("content").path(0).path("text");
@@ -634,12 +644,19 @@ public class AiAssistantService {
                     .build();
             HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-                throw new IllegalStateException("Gemini models endpoint returned HTTP " + resp.statusCode());
+                throw new IllegalStateException(extractProviderErrorMessage("Gemini models", resp.statusCode(), resp.body(), apiKey));
             }
             List<String> list = new ArrayList<>();
             for (JsonNode node : MAPPER.readTree(resp.body()).path("models")) {
                 String name = node.path("name").asText("").replaceFirst("^models/", "");
-                if (!name.isBlank() && name.startsWith("gemini")) {
+                boolean canGenerate = false;
+                for (JsonNode method : node.path("supportedGenerationMethods")) {
+                    if ("generateContent".equalsIgnoreCase(method.asText(""))) {
+                        canGenerate = true;
+                        break;
+                    }
+                }
+                if (!name.isBlank() && name.startsWith("gemini") && canGenerate) {
                     list.add(name);
                 }
             }
@@ -647,15 +664,19 @@ public class AiAssistantService {
             return list;
         }
         String modelsUrl = deriveModelsEndpoint(resolveOpenAiEndpoint(provider, cfg.getCustomBaseUrl()));
-        HttpRequest req = HttpRequest.newBuilder()
+        HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                 .uri(URI.create(modelsUrl))
                 .timeout(Duration.ofSeconds(15))
-                .header("Authorization", "Bearer " + apiKey)
-                .GET()
-                .build();
+                .header("Accept", "application/json")
+                .header("User-Agent", "KRS-Construction-App/1.0")
+                .header("Authorization", "Bearer " + apiKey);
+        if (modelsUrl.contains("openrouter.ai")) {
+            reqBuilder.header("X-Title", safeName(cfg.getAssistantName()));
+        }
+        HttpRequest req = reqBuilder.GET().build();
         HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            throw new IllegalStateException("Models endpoint returned HTTP " + resp.statusCode());
+            throw new IllegalStateException(extractProviderErrorMessage("Models endpoint", resp.statusCode(), resp.body(), apiKey));
         }
         List<String> list = new ArrayList<>();
         for (JsonNode node : MAPPER.readTree(resp.body()).path("data")) {
@@ -804,12 +825,92 @@ public class AiAssistantService {
 
     private String resolveEffectiveKeyForSettings(AiSettings cfg, Map<String, Object> overrides) {
         if (overrides != null && overrides.get("apiKey") != null) {
-            String candidate = String.valueOf(overrides.get("apiKey")).trim();
+            String candidate = sanitizeApiKey(String.valueOf(overrides.get("apiKey")));
             if (!candidate.isEmpty()) {
                 return candidate;
             }
         }
         return resolveEffectiveApiKey(cfg);
+    }
+
+    private String sanitizeApiKey(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String k = raw.trim();
+        if ((k.startsWith("\"") && k.endsWith("\"")) || (k.startsWith("'") && k.endsWith("'"))) {
+            k = k.substring(1, k.length() - 1).trim();
+        }
+        if (k.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            k = k.substring(7).trim();
+        }
+        return k;
+    }
+
+    private void assertKeyMatchesSelectedProvider(String configuredProvider, String apiKey) {
+        if ("AUTO".equals(configuredProvider) || "CUSTOM".equals(configuredProvider) || "BUILT_IN".equals(configuredProvider)) {
+            return;
+        }
+        String detected = detectProviderFromKey(apiKey);
+        if (!"CUSTOM".equals(detected) && !detected.equals(configuredProvider)) {
+            throw new IllegalArgumentException(
+                    "Your API key looks like a " + friendlyProviderName(detected)
+                            + " key, but " + friendlyProviderName(configuredProvider)
+                            + " is selected. Switch the provider card to " + friendlyProviderName(detected)
+                            + " (or Auto-Detect), or paste a valid " + friendlyProviderName(configuredProvider) + " key."
+            );
+        }
+    }
+
+    private String friendlyProviderName(String provider) {
+        return switch (provider) {
+            case "GROQ" -> "Groq";
+            case "GEMINI" -> "Google Gemini";
+            case "OPENROUTER" -> "OpenRouter";
+            case "OPENAI" -> "OpenAI";
+            case "ANTHROPIC" -> "Anthropic Claude";
+            case "XAI" -> "xAI Grok";
+            case "BUILT_IN" -> "Built-in";
+            default -> provider;
+        };
+    }
+
+    private String extractProviderErrorMessage(String label, int statusCode, String body, String apiKey) {
+        String detail = "";
+        if (hasText(body)) {
+            try {
+                JsonNode root = MAPPER.readTree(body);
+                String msg = root.path("error").path("message").asText("");
+                if (!hasText(msg)) {
+                    msg = root.path("message").asText("");
+                }
+                if (hasText(msg)) {
+                    detail = msg.trim();
+                }
+            } catch (IOException ignored) {
+                // Non-JSON provider response body; keep concise HTTP status message
+            }
+        }
+        if (hasText(apiKey) && detail.contains(apiKey)) {
+            detail = detail.replace(apiKey, "[REDACTED]");
+        }
+        if (detail.length() > 180) {
+            detail = detail.substring(0, 177) + "...";
+        }
+        String hint = switch (statusCode) {
+            case 401 -> "Check that your API key is valid and matches the selected provider.";
+            case 403 -> "Access denied — verify API key permissions or region availability.";
+            case 404 -> "Model or endpoint not found — click 'Load Live Models' to pick an active model.";
+            case 429 -> "Rate limit / quota reached — wait a moment or switch model/provider.";
+            default -> "";
+        };
+        StringBuilder sb = new StringBuilder(label).append(" returned HTTP ").append(statusCode);
+        if (hasText(detail)) {
+            sb.append(": ").append(detail);
+        } else if (hasText(hint)) {
+            sb.append(" — ").append(hint);
+        }
+        return sb.toString();
     }
 
     private Map<String, Object> buildChatResponse(
@@ -893,6 +994,7 @@ public class AiAssistantService {
         dto.put("customBaseUrl", cfg.getCustomBaseUrl() != null ? cfg.getCustomBaseUrl() : "");
         dto.put("apiKeyConfigured", envConfigured || dbConfigured);
         dto.put("apiKeySource", keySource);
+        dto.put("detectedProvider", (envConfigured || dbConfigured) ? detectProviderFromKey(apiKey) : "");
         dto.put("maxTokens", cfg.getMaxTokens() != null ? cfg.getMaxTokens() : 1024);
         dto.put("temperature", cfg.getTemperature() != null ? cfg.getTemperature() : 0.2);
         dto.put("fallbackToBuiltin", Boolean.TRUE.equals(cfg.getFallbackToBuiltin()));
@@ -904,9 +1006,9 @@ public class AiAssistantService {
 
     private String resolveEffectiveApiKey(AiSettings cfg) {
         if (hasText(envApiKey)) {
-            return envApiKey.trim();
+            return sanitizeApiKey(envApiKey);
         }
-        return hasText(cfg.getApiKey()) ? cfg.getApiKey().trim() : "";
+        return hasText(cfg.getApiKey()) ? sanitizeApiKey(cfg.getApiKey()) : "";
     }
 
     private String normalizeProvider(String raw) {

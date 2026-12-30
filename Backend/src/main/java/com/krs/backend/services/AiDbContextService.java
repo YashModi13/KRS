@@ -117,6 +117,7 @@ public class AiDbContextService {
     private final DepositService depositService;
     private final NewTenderService newTenderService;
     private final AiAnalyticsQueryService analyticsQueryService;
+    private final AiSmartSearchService smartSearchService;
 
     public AiDbContextService(
             ProjectRepository projectRepository,
@@ -138,7 +139,8 @@ public class AiDbContextService {
             RelatedToMasterRepository relatedToMasterRepository,
             DepositService depositService,
             NewTenderService newTenderService,
-            AiAnalyticsQueryService analyticsQueryService
+            AiAnalyticsQueryService analyticsQueryService,
+            AiSmartSearchService smartSearchService
     ) {
         this.projectRepository = projectRepository;
         this.approvalRepository = approvalRepository;
@@ -160,6 +162,7 @@ public class AiDbContextService {
         this.depositService = depositService;
         this.newTenderService = newTenderService;
         this.analyticsQueryService = analyticsQueryService;
+        this.smartSearchService = smartSearchService;
     }
 
     public static String formatZoneLabel(ZoneId userZone) {
@@ -364,7 +367,7 @@ public class AiDbContextService {
                 || containsAnyWord(q, "daily");
         if (!hit) return false;
         if (!canView(allowed, "DAILY_TASKS") && !canView(allowed, "DASHBOARD")) appendDenied(out, "Daily Tasks");
-        else appendTasksReadable(out, today, limit);
+        else appendTasksReadable(out, q, today, limit);
         return true;
     }
 
@@ -468,9 +471,11 @@ public class AiDbContextService {
         if (canView(allowed, "DAILY_TASKS") || canView(allowed, "DASHBOARD")) {
             out.append("• **Tasks** — `Pending tasks for today`, `Overdue tasks`, `Count tasks by priority`\n");
         }
-        out.append("\n**SQL-Style Analytics (safe DB `CriteriaBuilder`, zero raw SQL):**\n");
-        out.append("• `SUM, AVG, MIN, MAX of RA bills gross` · `AVG contract of running projects`\n");
-        out.append("• `Deposits grouped by status` · `RA bills above 50 lakh in 2026`\n");
+        out.append("\n**SQL-Style Queries (`CriteriaBuilder`, zero raw SQL, OOM-safe):**\n");
+        out.append("• Aggregates: `SUM, AVG, MIN, MAX RA bills` · `AVG contract of running projects`\n");
+        out.append("• Filters & BETWEEN: `RA bills between 10 lakh and 1 crore` · `Projects in 2026`\n");
+        out.append("• Sort / Limit / Offset: `RA bills order by amount desc limit 3 offset 2` · `page 2`\n");
+        out.append("• Group / Distinct: `Deposits grouped by status` · `DISTINCT departments in projects`\n");
         return out.toString().trim();
     }
 
@@ -484,43 +489,63 @@ public class AiDbContextService {
     ) {
         if (q.length() < 3) return null;
         List<String> distinctive = extractKeywords(q).stream()
-                .filter(kw -> kw.length() >= 4 && !GENERIC_MODULE_WORDS.contains(kw))
+                .filter(kw -> kw.length() >= 3 && !GENERIC_MODULE_WORDS.contains(kw)
+                        && !kw.equals("date") && !kw.equals("closed") && !kw.equals("close")
+                        && !kw.equals("updated") && !kw.equals("days") && !kw.equals("sort")
+                        && !kw.equals("order") && !kw.equals("summary") && !kw.equals("alerts"))
                 .toList();
         if (distinctive.isEmpty()) return null;
 
-        String searchTerm = pickBestSearchTerm(distinctive);
-        int bounded = Math.min(Math.max(limit, 1), 5);
+        int bounded = Math.min(Math.max(limit, 1), 6);
+        boolean wantsRaBill = containsAny(q, "ra bill", "ra bills") || containsAnyWord(q, "bill", "bills", "rab");
+        boolean wantsDeposit = containsAny(q, "deposit", "deposits", "withheld") || containsAnyWord(q, "sd", "rm", "emd");
+        boolean wantsTender = containsAny(q, "new tender", "new tenders") || containsAnyWord(q, "tender", "tenders");
 
+        // 1. Explicit RA Bill cross-column search (e.g. "patan girls hostel ra bill")
+        if (wantsRaBill && canView(allowed, "RA_BILLS")) {
+            List<RaBill> matchedBills = smartSearchService.searchRaBillsMultiWord(distinctive, bounded);
+            if (!matchedBills.isEmpty()) {
+                return buildRaBillTable("Matching RA Bills (" + String.join(" ", distinctive) + ")", matchedBills);
+            }
+        }
+
+        // 2. Explicit Deposit cross-column search (e.g. "patan girls hostel deposit")
+        if (wantsDeposit && canView(allowed, "DEPOSITS") && !containsAny(q, "withheld balance")) {
+            List<ProjectDeposit> matchedDeps = smartSearchService.searchDepositsMultiWord(distinctive, bounded);
+            if (!matchedDeps.isEmpty()) {
+                StringBuilder out = new StringBuilder("### Matching Deposits (" + String.join(" ", distinctive) + ")\n");
+                appendDepositRowsTable(out, matchedDeps, "Results");
+                return out.toString().trim();
+            }
+        }
+
+        // 3. Project multi-word cross-column search (e.g. "patan girls hostol project details show")
         if ((canView(allowed, "PROJECTS") || canView(allowed, "DASHBOARD"))
                 && !containsAny(q, "highest", "lowest", "largest", "smallest", "summary", "overview")) {
-            List<Project> matchedProjects = projectRepository.searchActiveProjectsBounded(searchTerm, PageRequest.of(0, bounded));
+            List<Project> matchedProjects = smartSearchService.searchProjectsMultiWord(distinctive, deptNames, Math.min(bounded, 4));
             if (!matchedProjects.isEmpty()) {
                 Map<Long, BigDecimal> addlMap = loadApprovalSumsForProjects(matchedProjects);
                 return buildProjectDeepDetails(matchedProjects, allowed, deptNames, addlMap, today);
             }
         }
 
-        if (canView(allowed, "NEW_TENDERS")
+        // 4. New Tender multi-word cross-column search
+        if ((wantsTender || canView(allowed, "NEW_TENDERS")) && canView(allowed, "NEW_TENDERS")
                 && !containsAny(q, "deadline", "not submitted", "not awarded", "award", "summary", "overview")) {
-            List<NewTender> matchedTenders = newTenderRepository.searchVisibleTendersBounded(searchTerm, PageRequest.of(0, bounded));
+            List<NewTender> matchedTenders = smartSearchService.searchNewTendersMultiWord(distinctive, deptNames, bounded);
             if (!matchedTenders.isEmpty()) {
                 return buildTenderDeepDetails(matchedTenders, deptNames, zone);
             }
         }
 
+        // 5. Fallback RA Bill search when user typed only a bill number/agency name
         if (canView(allowed, "RA_BILLS")) {
-            List<RaBill> matchedBills = raBillRepository.searchByBillNumberBounded(searchTerm, PageRequest.of(0, bounded));
+            List<RaBill> matchedBills = smartSearchService.searchRaBillsMultiWord(distinctive, bounded);
             if (!matchedBills.isEmpty()) {
                 return buildRaBillTable("Matching RA Bills", matchedBills);
             }
         }
         return null;
-    }
-
-    private String pickBestSearchTerm(List<String> distinctive) {
-        return distinctive.stream()
-                .max(Comparator.comparingInt(s -> (s.matches(".*\\d.*") ? 100 : 0) + s.length()))
-                .orElse(distinctive.get(0));
     }
 
     private String buildProjectDeepDetails(
@@ -723,7 +748,7 @@ public class AiDbContextService {
             out.append("\n");
         }
         if (canView(allowed, "DAILY_TASKS") || canView(allowed, "DASHBOARD")) {
-            appendTasksReadable(out, today, limit);
+            appendTasksReadable(out, "", today, limit);
         }
     }
 
@@ -969,6 +994,31 @@ public class AiDbContextService {
         BigDecimal emdPendingTotal = toBd(stats, 5);
         double awardPct = submitted > 0 ? (awarded * 100.0) / submitted : 0.0;
 
+        if (containsAny(q, "not submitted", "unsubmitted") && !containsAny(q, "summary", "pipeline", "all")) {
+            List<Map<String, Object>> reminders = newTenderService.getSubmissionRemindersBounded(zone, limit);
+            out.append("### Not Submitted Tenders (").append(notSubmitted).append(")\n");
+            if (reminders.isEmpty()) {
+                out.append("All tenders are submitted! ✅\n");
+            } else {
+                reminders.forEach(r -> out.append("• Tender ID: **").append(orDash(str(r.get("tenderId")))).append("** | Pkg: ")
+                        .append(orDash(str(r.get("packageOrNotice")))).append(" — Due `")
+                        .append(formatAnyDateTime(r.get("lastSubmissionDatetime"))).append("` · **")
+                        .append(orDash(str(r.get("timeLeftText")))).append("**\n"));
+            }
+            return;
+        }
+        if (containsAny(q, "emd pending", "not awarded") && !containsAny(q, "summary", "pipeline", "all")) {
+            out.append("### Not Awarded · Pending EMD (").append(emdPendingCount).append(" · **").append(formatInr(emdPendingTotal)).append("**)\n");
+            if (emdPendingCount == 0) {
+                out.append("No Not Awarded tenders with pending EMD. ✅\n");
+            } else {
+                List<NewTender> list = newTenderRepository.findNotAwardedEmdPendingBounded(PageRequest.of(0, limit));
+                list.forEach(t -> out.append("• Tender ID: **").append(orDash(t.getTenderId())).append("** — EMD **")
+                        .append(formatInr(t.getEmdAmt())).append("** (Position: ").append(orDash(t.getOurPosition())).append(")\n"));
+            }
+            return;
+        }
+
         out.append("### New Tender Pipeline\n");
         out.append("| Metric | Value |\n| --- | --- |\n");
         out.append("| Submitted Tenders | **").append(submitted).append("** |\n");
@@ -1134,24 +1184,46 @@ public class AiDbContextService {
 
     private void appendDepositTypesFocused(StringBuilder out, String q, List<String> typesLower, int limit) {
         Object[] stats = unwrapSingleRow(depositRepository.summarizePositiveByTypes(typesLower));
-        long count = toLong(stats, 0);
+        long totalCount = toLong(stats, 0);
         BigDecimal total = toBd(stats, 1);
         BigDecimal received = toBd(stats, 2);
-        BigDecimal balance = toBd(stats, 3);
+        BigDecimal pending = toBd(stats, 3);
+        long receivedCount = toLong(stats, 4);
+        long pendingCount = toLong(stats, 5);
         String label = formatDepositTypesLabel(typesLower);
         String statusMode = detectDepositStatusMode(q);
 
-        out.append("### ").append(label).append(" Balance & Summary\n");
-        out.append("| Metric | Value |\n| --- | --- |\n");
-        out.append("| Active Entries (> ₹0) | **").append(count).append("** |\n");
-        out.append("| Total ").append(label).append(" | **").append(formatInr(total)).append("** |\n");
-        out.append("| Released / Received | **").append(formatInr(received)).append("** |\n");
-        out.append("| **Balance / Pending** | **").append(formatInr(balance)).append("** |\n");
+        if ("PENDING".equals(statusMode)) {
+            out.append("### Pending ").append(label).append(" — **").append(formatInr(pending)).append("**\n");
+            out.append("**").append(pendingCount).append(" pending entry(ies)** out of **").append(totalCount)
+                    .append(" total** (`Total: ").append(formatInr(total))
+                    .append("` · `Received: ").append(formatInr(received)).append("`).\n");
+        } else if ("RECEIVED".equals(statusMode)) {
+            out.append("### Received / Released ").append(label).append(" — **").append(formatInr(received)).append("**\n");
+            out.append("**").append(receivedCount).append(" received entry(ies)** out of **").append(totalCount)
+                    .append(" total** (`Total: ").append(formatInr(total))
+                    .append("` · `Pending Balance: ").append(formatInr(pending)).append("`).\n");
+        } else {
+            out.append("### ").append(label).append(" Balance & Summary\n");
+            out.append("| Metric | Value |\n| --- | --- |\n");
+            out.append("| Active Entries (> ₹0) | **").append(totalCount).append("** |\n");
+            out.append("| Total ").append(label).append(" | **").append(formatInr(total)).append("** |\n");
+            out.append("| Released / Received (").append(receivedCount).append(") | **").append(formatInr(received)).append("** |\n");
+            out.append("| **Balance / Pending (").append(pendingCount).append(")** | **").append(formatInr(pending)).append("** |\n");
+        }
 
         List<ProjectDeposit> rows = depositRepository.findPositiveByTypesBounded(typesLower, statusMode, PageRequest.of(0, limit));
-        if (!rows.isEmpty()) {
-            appendDepositRowsTable(out, rows, label + " Entries" + ("ALL".equals(statusMode) ? "" : " (" + statusMode + ")"));
+        if (rows.isEmpty()) {
+            out.append("\nNo matching ").append("ALL".equals(statusMode) ? "" : statusMode.toLowerCase(Locale.ENGLISH) + " ")
+                    .append(label).append(" entries found.\n");
+            return;
         }
+        String tableHeading = switch (statusMode) {
+            case "PENDING" -> "Pending " + label + " Entries";
+            case "RECEIVED" -> "Received " + label + " Entries";
+            default -> "All " + label + " Entries";
+        };
+        appendDepositRowsTable(out, rows, tableHeading);
     }
 
     private void appendDepositRowsTable(StringBuilder out, List<ProjectDeposit> rows, String heading) {
@@ -1206,10 +1278,12 @@ public class AiDbContextService {
     }
 
     private String detectDepositStatusMode(String q) {
-        if (containsAny(q, "not received", "unreleased") || (containsAny(q, "pending") && !containsAny(q, "balance"))) {
+        boolean asksPending = containsAny(q, "not received", "unreleased", "pending", "baki", "unpaid");
+        boolean asksReceived = containsAny(q, "received", "released", "cleared", "paid");
+        if (asksPending && !asksReceived) {
             return "PENDING";
         }
-        if (containsAny(q, "received", "released") && !containsAny(q, "balance", "pending")) {
+        if (asksReceived && !asksPending) {
             return "RECEIVED";
         }
         return "ALL";
@@ -1231,13 +1305,47 @@ public class AiDbContextService {
         sb.append("\n");
     }
 
-    private void appendTasksReadable(StringBuilder out, LocalDate today, int limit) {
+    private void appendTasksReadable(StringBuilder out, String q, LocalDate today, int limit) {
         Object[] stats = unwrapSingleRow(todoGoalRepository.summarizePendingTodos(today));
         long pendingTotal = toLong(stats, 0);
         long dueToday = toLong(stats, 1);
         long overdue = toLong(stats, 2);
         long upcoming = toLong(stats, 3);
         long projPendingCount = dailyTaskRepository.countPendingTasks();
+
+        if (containsAny(q, "overdue")) {
+            List<TodoGoal> overdueRows = todoGoalRepository.findPendingTodosBounded(PageRequest.of(0, 25)).stream()
+                    .filter(t -> t.getTargetDate() != null && t.getTargetDate().isBefore(today))
+                    .limit(limit)
+                    .toList();
+            out.append("### Overdue Tasks (").append(overdue).append(" Total)\n");
+            if (overdueRows.isEmpty()) {
+                out.append("No overdue tasks! 🎉\n");
+            } else {
+                overdueRows.forEach(t -> out.append("• **[").append(t.getPriority() != null ? t.getPriority().name() : "-").append("]** ")
+                        .append(clampText(t.getTaskDescription(), 110))
+                        .append(" _(`").append(formatDate(t.getTargetDate())).append("`)_\n"));
+            }
+            return;
+        }
+        if (containsAny(q, "today tasks", "tasks today", "due today", "for today") && !containsAny(q, "summary", "all")) {
+            List<TodoGoal> todayRows = todoGoalRepository.findPendingTodosBounded(PageRequest.of(0, 25)).stream()
+                    .filter(t -> today.equals(t.getTargetDate()))
+                    .limit(limit)
+                    .toList();
+            out.append("### Tasks Due Today (").append(dueToday).append(" · ").append(overdue).append(" Overdue Carry-Forward)\n");
+            if (todayRows.isEmpty()) {
+                out.append("No tasks specifically scheduled for today (").append(formatDate(today)).append(").");
+                if (overdue > 0) {
+                    out.append(" However, there are **").append(overdue).append(" overdue task(s)** pending — ask `overdue tasks` to list them.");
+                }
+                out.append("\n");
+            } else {
+                todayRows.forEach(t -> out.append("• **[").append(t.getPriority() != null ? t.getPriority().name() : "-").append("]** ")
+                        .append(clampText(t.getTaskDescription(), 110)).append("\n"));
+            }
+            return;
+        }
 
         out.append("### Tasks Summary (As of ").append(today.format(DATE_FMT)).append(")\n");
         out.append("| Bucket | Count |\n| --- | --- |\n");
@@ -1538,7 +1646,7 @@ public class AiDbContextService {
     }
 
     private String normalizeQuery(String q) {
-        return q == null ? "" : q.toLowerCase(Locale.ENGLISH).replaceAll("\\s+", " ").trim();
+        return AiSmartSearchService.normalizeTypos(q);
     }
 
     private List<String> extractKeywords(String q) {

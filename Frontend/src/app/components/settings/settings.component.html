@@ -406,7 +406,7 @@
           <label for="aiApiKeyInput">
             Provider API Key
             <span class="settings-key-badge" [class.ok]="aiSettings.apiKeyConfigured">
-              {{ aiSettings.apiKeyConfigured ? ('Configured (' + aiSettings.apiKeySource + ')') : 'Not Configured' }}
+              {{ aiSettings.apiKeyConfigured ? ('Configured (' + aiSettings.apiKeySource + (aiSettings.detectedProvider ? ' · ' + aiSettings.detectedProvider : '') + ')') : 'Not Configured' }}
             </span>
             <span *ngIf="detectedAiProviderLabel" class="settings-key-badge ok">
               Detected: {{ detectedAiProviderLabel }}

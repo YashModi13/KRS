@@ -25,7 +25,9 @@ public interface ProjectDepositRepository extends JpaRepository<ProjectDeposit, 
     @Query("SELECT COUNT(d), " +
            "COALESCE(SUM(d.amount), 0), " +
            "COALESCE(SUM(CASE WHEN LOWER(COALESCE(d.status, '')) = 'received' THEN d.amount ELSE 0 END), 0), " +
-           "COALESCE(SUM(CASE WHEN LOWER(COALESCE(d.status, '')) <> 'received' THEN d.amount ELSE 0 END), 0) " +
+           "COALESCE(SUM(CASE WHEN LOWER(COALESCE(d.status, '')) <> 'received' THEN d.amount ELSE 0 END), 0), " +
+           "COALESCE(SUM(CASE WHEN LOWER(COALESCE(d.status, '')) = 'received' THEN 1 ELSE 0 END), 0), " +
+           "COALESCE(SUM(CASE WHEN LOWER(COALESCE(d.status, '')) <> 'received' THEN 1 ELSE 0 END), 0) " +
            "FROM ProjectDeposit d WHERE d.amount IS NOT NULL AND d.amount > 0 " +
            "AND LOWER(COALESCE(d.depositType, '')) IN :types")
     Object[] summarizePositiveByTypes(@Param("types") List<String> types);
