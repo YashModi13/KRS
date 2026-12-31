@@ -361,8 +361,7 @@ public class RaBillService {
     public RaBill buildNextBillTemplate(Long projectId) {
         Project project = findProjectOrThrow(projectId);
         List<RaBill> existing = raBillRepository.findByProjectIdOrderByBillSequenceNoAscIdAsc(projectId);
-        entityManager.detach(project);
-        resolveDepartmentDisplayOnProject(project);
+        Project projectSnapshot = buildScalarProjectSnapshot(project);
 
         int nextSeq = existing.size() + 1;
         for (RaBill b : existing) {
@@ -400,7 +399,7 @@ public class RaBillService {
         RaBillRateSettings defaults = getDefaultRatesInternal();
 
         return RaBill.builder()
-                .project(project)
+                .project(projectSnapshot)
                 .billSequenceNo(nextSeq)
                 .raBillNumber(formatOrdinalBillLabel(nextSeq, false))
                 .isFinalBill(false)
@@ -432,6 +431,35 @@ public class RaBillService {
                 .invoiceSubmitted(true)
                 .billDeposited(false)
                 .status(DEFAULT_STATUS)
+                .build();
+    }
+
+    private Project buildScalarProjectSnapshot(Project source) {
+        String rawDept = source.getDepartmentName();
+        String deptDisplay = rawDept;
+        if (rawDept != null && !rawDept.isBlank()) {
+            deptDisplay = departmentMasterService.getAllDepartmentMasters().stream()
+                    .filter(d -> d != null && d.getId() != null && d.getId().toString().equals(rawDept.trim()))
+                    .map(d -> d.getName())
+                    .findFirst()
+                    .orElse(rawDept);
+        }
+        return Project.builder()
+                .id(source.getId())
+                .tenderId(source.getTenderId())
+                .noticeNo(source.getNoticeNo())
+                .packageNo(source.getPackageNo())
+                .departmentName(deptDisplay)
+                .nameOfWork(source.getNameOfWork())
+                .workOrderNumber(source.getWorkOrderNumber())
+                .workOrderDate(source.getWorkOrderDate())
+                .estimatedTenderCost(source.getEstimatedTenderCost())
+                .tenderedCost(source.getTenderedCost())
+                .finalContractAmount(source.getFinalContractAmount())
+                .securityDepositAmount(source.getSecurityDepositAmount())
+                .sdFdrNo(source.getSdFdrNo())
+                .timeLimit(source.getTimeLimit())
+                .status(source.getStatus())
                 .build();
     }
 

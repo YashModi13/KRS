@@ -1,5 +1,6 @@
 package com.krs.backend.controllers;
 
+import com.krs.backend.dto.ProjectListItemDto;
 import com.krs.backend.models.Project;
 import com.krs.backend.models.ProjectLocation;
 import com.krs.backend.models.ProjectTimeLimit;
@@ -479,6 +480,7 @@ public class ProjectController {
     }
 
     @GetMapping
+    @Transactional(readOnly = true)
     @PreAuthorize("@rbac.can('PROJECTS', 'VIEW') or @rbac.can('DASHBOARD', 'VIEW') or @rbac.can('RA_BILLS', 'VIEW') or @rbac.can('APPROVALS', 'VIEW') or @rbac.can('TIME_EXTENSIONS', 'VIEW') or @rbac.can('COMPLETION', 'VIEW')")
     public Map<String, Object> getAllProjects(
             @RequestParam(defaultValue = "10") int limit,
@@ -519,37 +521,45 @@ public class ProjectController {
         Page<Project> projectPage = projectRepository.findAll(spec, pageRequest);
         long total = projectPage.getTotalElements();
         List<Project> projects = projectPage.getContent();
-        
-        for (Project p : projects) {
-            entityManager.detach(p);
-            p.setLocations(null);
-            p.setRaBills(null);
-            p.setApprovals(null);
-            p.setTimeLimitItems(null);
-        }
 
-        resolveMasterDisplayNames(projects);
-        
+        Map<String, String> deptMap = buildDepartmentNameMap();
+        Map<String, String> relatedToMap = buildRelatedToNameMap();
+        Map<String, String> refPersonMap = buildRefPersonNameMap();
+
+        List<ProjectListItemDto> dtos = projects.stream()
+                .map(p -> ProjectListItemDto.from(p, deptMap, relatedToMap, refPersonMap))
+                .toList();
+
         Map<String, Object> response = new HashMap<>();
-        response.put("data", projects);
+        response.put("data", dtos);
         response.put("total", total);
         return response;
+    }
+
+    private Map<String, String> buildDepartmentNameMap() {
+        return departmentMasterService.getAllDepartmentMasters().stream()
+                .filter(d -> d != null && d.getId() != null && d.getName() != null)
+                .collect(Collectors.toMap(d -> d.getId().toString(), d -> d.getName(), (a, b) -> a));
+    }
+
+    private Map<String, String> buildRelatedToNameMap() {
+        return relatedToMasterService.getAllRelatedToMasters().stream()
+                .filter(r -> r != null && r.getId() != null && r.getName() != null)
+                .collect(Collectors.toMap(r -> r.getId().toString(), r -> r.getName(), (a, b) -> a));
+    }
+
+    private Map<String, String> buildRefPersonNameMap() {
+        return refPersonMasterService.getAllRefPersonMasters().stream()
+                .filter(r -> r != null && r.getId() != null && r.getName() != null)
+                .collect(Collectors.toMap(r -> r.getId().toString(), r -> r.getName(), (a, b) -> a));
     }
 
     private void resolveMasterDisplayNames(List<Project> projects) {
         if (projects == null || projects.isEmpty()) return;
 
-        Map<String, String> deptMap = departmentMasterService.getAllDepartmentMasters().stream()
-                .filter(d -> d != null && d.getId() != null && d.getName() != null)
-                .collect(Collectors.toMap(d -> d.getId().toString(), d -> d.getName(), (a, b) -> a));
-
-        Map<String, String> relatedToMap = relatedToMasterService.getAllRelatedToMasters().stream()
-                .filter(r -> r != null && r.getId() != null && r.getName() != null)
-                .collect(Collectors.toMap(r -> r.getId().toString(), r -> r.getName(), (a, b) -> a));
-
-        Map<String, String> refPersonMap = refPersonMasterService.getAllRefPersonMasters().stream()
-                .filter(r -> r != null && r.getId() != null && r.getName() != null)
-                .collect(Collectors.toMap(r -> r.getId().toString(), r -> r.getName(), (a, b) -> a));
+        Map<String, String> deptMap = buildDepartmentNameMap();
+        Map<String, String> relatedToMap = buildRelatedToNameMap();
+        Map<String, String> refPersonMap = buildRefPersonNameMap();
 
         for (Project p : projects) {
             if (p.getDepartmentName() != null && !p.getDepartmentName().trim().isEmpty()) {

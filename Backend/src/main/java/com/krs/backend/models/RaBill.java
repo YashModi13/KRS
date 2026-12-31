@@ -25,7 +25,7 @@ public class RaBill {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "project_id")
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
-    @JsonIgnoreProperties({"locations", "raBills", "approvals", "timeLimitItems", "documents", "hibernateLazyInitializer", "handler"})
+    @JsonIgnoreProperties({"locations", "raBills", "approvals", "timeLimitItems", "documents", "negotiationRounds", "hibernateLazyInitializer", "handler"})
     private Project project;
 
     @Column(name = "total_ra_bill_amount")

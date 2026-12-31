@@ -1,5 +1,6 @@
 package com.krs.backend.models;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
@@ -20,6 +21,7 @@ public class DailyTask {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "project_id")
+    @JsonIgnoreProperties({"locations", "raBills", "approvals", "timeLimitItems", "documents", "negotiationRounds", "hibernateLazyInitializer", "handler"})
     private Project project;
 
     @Column(name = "task_description", columnDefinition = "TEXT")
