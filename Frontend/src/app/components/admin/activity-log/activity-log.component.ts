@@ -2,17 +2,19 @@ import { Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { Subject, Subscription } from 'rxjs';
+import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import {
   ActivityLogEntry,
   ActivityLogFilters,
-  ActivityLogService
+  ActivityLogService,
+  ActivityLogSummary
 } from '../../../services/activity-log.service';
 import { Project, ProjectService } from '../../../services/project.service';
 import { PermissionService } from '../../../services/permission.service';
 import { ToastService } from '../../../services/toast.service';
 import { RealtimeService } from '../../../services/realtime.service';
-import { formatIstDateTime } from '../../../utils/date-time.util';
+import { formatIstDateTime, getTodayIstIso } from '../../../utils/date-time.util';
 import { Constants } from '../../../utils/constant';
 
 interface DiffField {
@@ -36,11 +38,18 @@ export class ActivityLogComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly toastService = inject(ToastService);
   private readonly realtimeService = inject(RealtimeService);
+
+  private readonly searchSubject = new Subject<string>();
   private wsSub?: Subscription;
+  private searchSub?: Subscription;
 
   readonly pageSizes = Constants.PAGINATION.OPTIONS;
+  readonly ICONS = Constants.ICONS;
+
   logs: ActivityLogEntry[] = [];
   filtersMeta: ActivityLogFilters = { users: [], modules: [], actions: [] };
+  summary: ActivityLogSummary = { total: 0, created: 0, updated: 0, deleted: 0 };
+  projectOptions: Project[] = [];
 
   searchText = '';
   fromDate = '';
@@ -49,7 +58,7 @@ export class ActivityLogComponent implements OnInit, OnDestroy {
   selectedModule = '';
   selectedAction = '';
   selectedProjectId: number | null = null;
-  projectOptions: Project[] = [];
+  activePreset: 'all' | 'today' | '7d' | '30d' | 'custom' = 'all';
 
   page = 0;
   size = 25;
@@ -61,10 +70,17 @@ export class ActivityLogComponent implements OnInit, OnDestroy {
   selectedDiffs: DiffField[] = [];
 
   ngOnInit(): void {
+    this.searchSub = this.searchSubject.pipe(
+      debounceTime(320),
+      distinctUntilChanged()
+    ).subscribe(() => this.loadLogs(true));
+
     this.loadFilterOptions();
     this.loadLogs();
+
     this.wsSub = this.realtimeService.events$.subscribe(ev => {
       if (ev.topics?.includes('ALL') || ev.topics?.includes('USERS')) {
+        this.loadFilterOptions();
         this.loadLogs(false);
       }
     });
@@ -72,18 +88,40 @@ export class ActivityLogComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.wsSub?.unsubscribe();
+    this.searchSub?.unsubscribe();
+  }
+
+  get hasActiveFilters(): boolean {
+    return !!this.searchText.trim()
+      || !!this.fromDate
+      || !!this.toDate
+      || !!this.selectedUser
+      || !!this.selectedModule
+      || !!this.selectedAction
+      || this.selectedProjectId !== null;
+  }
+
+  get showingFrom(): number {
+    return this.total === 0 ? 0 : this.page * this.size + 1;
+  }
+
+  get showingTo(): number {
+    return Math.min((this.page + 1) * this.size, this.total);
   }
 
   loadFilterOptions(): void {
     this.activityLogService.getFilterOptions().subscribe({
       next: res => {
         this.filtersMeta = res || { users: [], modules: [], actions: [] };
+        if (res?.summary) {
+          this.summary = res.summary;
+        }
       },
       error: () => {
         this.filtersMeta = { users: [], modules: [], actions: [] };
       }
     });
-    this.projectService.getAllProjects(500, 0).subscribe({
+    this.projectService.getAllProjects(200, 0).subscribe({
       next: (res: any) => {
         this.projectOptions = Array.isArray(res) ? res : (res?.content || res?.data || []);
       },
@@ -121,6 +159,37 @@ export class ActivityLogComponent implements OnInit, OnDestroy {
     });
   }
 
+  refreshAll(): void {
+    this.loadFilterOptions();
+    this.loadLogs(false);
+  }
+
+  onSearchInput(): void {
+    this.searchSubject.next(this.searchText);
+  }
+
+  applyDatePreset(preset: 'all' | 'today' | '7d' | '30d'): void {
+    this.activePreset = preset;
+    const todayIso = getTodayIstIso();
+    if (preset === 'all') {
+      this.fromDate = '';
+      this.toDate = '';
+    } else if (preset === 'today') {
+      this.fromDate = todayIso;
+      this.toDate = todayIso;
+    } else {
+      const daysBack = preset === '7d' ? 6 : 29;
+      this.fromDate = this.shiftIsoDate(todayIso, -daysBack);
+      this.toDate = todayIso;
+    }
+    this.loadLogs(true);
+  }
+
+  onManualDateChange(): void {
+    this.activePreset = (this.fromDate || this.toDate) ? 'custom' : 'all';
+    this.loadLogs(true);
+  }
+
   clearFilters(): void {
     this.searchText = '';
     this.fromDate = '';
@@ -129,11 +198,32 @@ export class ActivityLogComponent implements OnInit, OnDestroy {
     this.selectedModule = '';
     this.selectedAction = '';
     this.selectedProjectId = null;
+    this.activePreset = 'all';
     this.loadLogs(true);
   }
 
   formatIst(ts: string): string {
     return `${formatIstDateTime(ts, true)} IST`;
+  }
+
+  formatIstDate(ts: string): string {
+    const full = formatIstDateTime(ts, false);
+    return full.split(',')[0] || full;
+  }
+
+  formatIstTime(ts: string): string {
+    const full = formatIstDateTime(ts, true);
+    const parts = full.split(',');
+    return parts.length > 1 ? `${parts[1].trim()} IST` : full;
+  }
+
+  getUserInitial(name?: string | null): string {
+    const trimmed = (name || '?').trim();
+    return trimmed ? trimmed.charAt(0).toUpperCase() : '?';
+  }
+
+  getDiffCount(entry: ActivityLogEntry): number {
+    return this.parseChanges(entry.changesJson).length;
   }
 
   getActionClass(action: string): string {
@@ -143,6 +233,11 @@ export class ActivityLogComponent implements OnInit, OnDestroy {
     if (a === 'SUBMIT' || a === 'UPLOAD') return 'badge-submit';
     if (a === 'ROLLBACK') return 'badge-rollback';
     return 'badge-update';
+  }
+
+  isMobileDevice(device?: string | null): boolean {
+    const d = (device || '').toLowerCase();
+    return d.includes('android') || d.includes('ios') || d.includes('iphone') || d.includes('ipad');
   }
 
   openDetail(entry: ActivityLogEntry): void {
@@ -177,6 +272,12 @@ export class ActivityLogComponent implements OnInit, OnDestroy {
     }
     this.page = target;
     this.loadLogs();
+  }
+
+  private shiftIsoDate(dateIso: string, deltaDays: number): string {
+    const [y, m, d] = dateIso.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+    return dt.toISOString().slice(0, 10);
   }
 
   private parseChanges(raw?: string | null): DiffField[] {

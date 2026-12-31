@@ -1,70 +1,166 @@
-<div class="page-container">
-  <div class="page-hdr">
-    <div>
-      <h1>User Activity Log</h1>
-      <p class="subtitle">Immutable audit trail of every create, edit, submit, and delete across the system (Indian Standard Time — IST)</p>
+<div class="act-page">
+  <!-- Header -->
+  <div class="act-header">
+    <div class="act-header-left">
+      <div class="act-title-row">
+        <img [src]="ICONS.ERROR_LOGS" alt="" class="act-hdr-icon">
+        <h1 class="act-title">User Activity Log</h1>
+      </div>
+      <p class="act-subtitle">
+        Immutable audit trail of every create, edit, submit, and delete across KRS Construction · All times in <strong>IST (Asia/Kolkata)</strong>
+      </p>
     </div>
-    <div class="hdr-badges">
-      <span class="badge-readonly">🔒 Read-Only · Cannot Edit or Delete</span>
-      <span class="badge-count">{{ total }} Entries</span>
+    <div class="act-header-right">
+      <span class="act-pill-lock" title="Audit logs cannot be modified or deleted by any user">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        Read-Only · Immutable
+      </span>
+      <button type="button" class="btn btn-secondary act-refresh-btn" (click)="refreshAll()" [disabled]="isLoading">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+        </svg>
+        Refresh
+      </button>
     </div>
   </div>
 
-  <!-- Filter Toolbar -->
-  <div class="card filter-card">
-    <div class="filter-grid">
-      <div class="filter-field filter-search">
+  <!-- 4-Card KPI Summary Strip -->
+  <div class="act-kpi-grid">
+    <div class="act-kpi-card kpi-blue">
+      <div class="act-kpi-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <line x1="16" y1="13" x2="8" y2="13"></line>
+          <line x1="16" y1="17" x2="8" y2="17"></line>
+        </svg>
+      </div>
+      <div>
+        <div class="act-kpi-label">Total Logged Events</div>
+        <div class="act-kpi-val">{{ summary.total | number:'1.0-0' }}</div>
+      </div>
+    </div>
+
+    <div class="act-kpi-card kpi-green">
+      <div class="act-kpi-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="16"></line>
+          <line x1="8" y1="12" x2="16" y2="12"></line>
+        </svg>
+      </div>
+      <div>
+        <div class="act-kpi-label">Creates &amp; Submissions</div>
+        <div class="act-kpi-val">{{ summary.created | number:'1.0-0' }}</div>
+      </div>
+    </div>
+
+    <div class="act-kpi-card kpi-purple">
+      <div class="act-kpi-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+        </svg>
+      </div>
+      <div>
+        <div class="act-kpi-label">Updates &amp; Status</div>
+        <div class="act-kpi-val">{{ summary.updated | number:'1.0-0' }}</div>
+      </div>
+    </div>
+
+    <div class="act-kpi-card kpi-red">
+      <div class="act-kpi-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+          <path d="M10 11v6"></path>
+          <path d="M14 11v6"></path>
+        </svg>
+      </div>
+      <div>
+        <div class="act-kpi-label">Deletes &amp; Rollbacks</div>
+        <div class="act-kpi-val">{{ summary.deleted | number:'1.0-0' }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter Panel -->
+  <div class="card act-filter-card">
+    <div class="act-preset-row">
+      <span class="act-preset-lbl">Quick Range (IST):</span>
+      <button type="button" class="act-preset-chip" [class.active]="activePreset === 'all'" (click)="applyDatePreset('all')">All Time</button>
+      <button type="button" class="act-preset-chip" [class.active]="activePreset === 'today'" (click)="applyDatePreset('today')">Today</button>
+      <button type="button" class="act-preset-chip" [class.active]="activePreset === '7d'" (click)="applyDatePreset('7d')">Last 7 Days</button>
+      <button type="button" class="act-preset-chip" [class.active]="activePreset === '30d'" (click)="applyDatePreset('30d')">Last 30 Days</button>
+      <span class="act-matched-pill">{{ total }} matching</span>
+    </div>
+
+    <div class="act-filter-grid">
+      <div class="act-field act-field-search">
         <label for="actSearch">Search</label>
-        <input id="actSearch" type="text" [(ngModel)]="searchText" (keyup.enter)="loadLogs(true)"
-               placeholder="Search user, project, tender ID, record, description..." class="form-control">
+        <div class="act-search-wrap">
+          <svg class="act-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input id="actSearch" type="text" [(ngModel)]="searchText" (ngModelChange)="onSearchInput()"
+                 (keyup.enter)="loadLogs(true)"
+                 placeholder="Search user, project, tender ID, record ID, description..." class="act-input act-search-input">
+        </div>
       </div>
-      <div class="filter-field">
+
+      <div class="act-field">
         <label for="actFrom">From Date</label>
-        <input id="actFrom" type="date" [(ngModel)]="fromDate" (change)="loadLogs(true)" class="form-control">
+        <input id="actFrom" type="date" [(ngModel)]="fromDate" (change)="onManualDateChange()" class="act-input">
       </div>
-      <div class="filter-field">
+      <div class="act-field">
         <label for="actTo">To Date</label>
-        <input id="actTo" type="date" [(ngModel)]="toDate" (change)="loadLogs(true)" class="form-control">
+        <input id="actTo" type="date" [(ngModel)]="toDate" (change)="onManualDateChange()" class="act-input">
       </div>
-      <div class="filter-field">
+      <div class="act-field">
         <label for="actUser">User</label>
-        <select id="actUser" [(ngModel)]="selectedUser" (change)="loadLogs(true)" class="form-control">
+        <select id="actUser" [(ngModel)]="selectedUser" (change)="loadLogs(true)" class="act-input">
           <option value="">All Users</option>
           <option *ngFor="let u of filtersMeta.users" [value]="u">{{ u }}</option>
         </select>
       </div>
-      <div class="filter-field">
+      <div class="act-field">
         <label for="actModule">Tab / Module</label>
-        <select id="actModule" [(ngModel)]="selectedModule" (change)="loadLogs(true)" class="form-control">
+        <select id="actModule" [(ngModel)]="selectedModule" (change)="loadLogs(true)" class="act-input">
           <option value="">All Modules</option>
           <option *ngFor="let m of filtersMeta.modules" [value]="m">{{ m }}</option>
         </select>
       </div>
-      <div class="filter-field">
+      <div class="act-field">
         <label for="actProject">Project</label>
-        <select id="actProject" [(ngModel)]="selectedProjectId" (change)="loadLogs(true)" class="form-control">
+        <select id="actProject" [(ngModel)]="selectedProjectId" (change)="loadLogs(true)" class="act-input">
           <option [ngValue]="null">All Projects</option>
           <option *ngFor="let p of projectOptions" [ngValue]="p.id">#{{ p.tenderId }} — {{ p.packageNo || p.nameOfWork }}</option>
         </select>
       </div>
-      <div class="filter-field">
+      <div class="act-field">
         <label for="actAction">Action</label>
-        <select id="actAction" [(ngModel)]="selectedAction" (change)="loadLogs(true)" class="form-control">
+        <select id="actAction" [(ngModel)]="selectedAction" (change)="loadLogs(true)" class="act-input">
           <option value="">All Actions</option>
           <option *ngFor="let a of filtersMeta.actions" [value]="a">{{ a }}</option>
         </select>
       </div>
     </div>
-    <div class="filter-actions">
+
+    <div class="act-filter-actions">
+      <button type="button" class="btn btn-secondary" *ngIf="hasActiveFilters" (click)="clearFilters()">✕ Clear Filters</button>
       <button type="button" class="btn btn-primary" (click)="loadLogs(true)">Apply Filters</button>
-      <button type="button" class="btn btn-secondary" (click)="clearFilters()">Clear</button>
     </div>
   </div>
 
-  <!-- Table -->
-  <div class="card table-card">
-    <div class="table-responsive">
-      <table class="data-table">
+  <!-- Table Card -->
+  <div class="card act-table-card">
+    <div class="act-table-wrap">
+      <table class="act-table">
         <thead>
           <tr>
             <th>Date &amp; Time (IST)</th>
@@ -72,108 +168,195 @@
             <th>Action</th>
             <th>Module</th>
             <th>Project / Tender</th>
-            <th>Record ID</th>
-            <th>Description</th>
-            <th>Browser / Device</th>
-            <th>Open</th>
+            <th>Record</th>
+            <th>Activity Summary</th>
+            <th>Device</th>
+            <th class="text-center">Open</th>
           </tr>
         </thead>
         <tbody>
+          <!-- Loading State -->
           <tr *ngIf="isLoading">
-            <td colspan="9" class="empty-cell">Loading activity log...</td>
-          </tr>
-          <tr *ngIf="!isLoading && logs.length === 0">
-            <td colspan="9" class="empty-cell">No activity log entries match your filters.</td>
-          </tr>
-          <tr *ngFor="let entry of logs" class="clickable-row" (click)="openDetail(entry)"
-              role="button" tabindex="0" (keydown.enter)="openDetail(entry)" (keydown.space)="$event.preventDefault(); openDetail(entry)">
-            <td class="nowrap">{{ formatIst(entry.createdAt) }}</td>
-            <td>
-              <div class="user-cell">
-                <strong>{{ entry.username }}</strong>
-                <span class="muted-id" *ngIf="entry.userId">ID: {{ entry.userId }}</span>
+            <td colspan="9" class="act-state-cell">
+              <div class="act-empty-box">
+                <div class="spinner" style="width: 28px; height: 28px; border-width: 3px;"></div>
+                <div class="act-empty-title">Loading audit trail...</div>
               </div>
             </td>
-            <td><span class="action-badge" [ngClass]="getActionClass(entry.action)">{{ entry.action }}</span></td>
-            <td>{{ entry.moduleLabel }}</td>
-            <td>{{ entry.projectRef || '—' }}</td>
-            <td class="mono">{{ entry.recordId || '—' }}</td>
-            <td class="desc-cell">{{ entry.description || entry.recordLabel || '—' }}</td>
-            <td class="device-cell">{{ entry.browserDevice || '—' }}</td>
+          </tr>
+
+          <!-- Empty State -->
+          <tr *ngIf="!isLoading && logs.length === 0">
+            <td colspan="9" class="act-state-cell">
+              <div class="act-empty-box">
+                <div class="act-empty-icon">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    <path d="M9 12l2 2 4-4"></path>
+                  </svg>
+                </div>
+                <div class="act-empty-title">
+                  {{ hasActiveFilters ? 'No activity entries match your filters' : 'No activity recorded yet' }}
+                </div>
+                <p class="act-empty-sub">
+                  {{ hasActiveFilters
+                    ? 'Try widening the date range or clearing one of your selected filters.'
+                    : 'Every create, edit, submit, award, rollback, and delete across all users is captured here automatically in IST — even if the original record is later deleted.' }}
+                </p>
+                <button *ngIf="hasActiveFilters" type="button" class="btn btn-secondary" (click)="clearFilters()">
+                  Reset All Filters
+                </button>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Rows -->
+          <tr *ngFor="let entry of logs" class="act-row" (click)="openDetail(entry)"
+              role="button" tabindex="0"
+              (keydown.enter)="openDetail(entry)"
+              (keydown.space)="$event.preventDefault(); openDetail(entry)">
+            <td class="act-date-cell">
+              <div class="act-date-main">{{ formatIstDate(entry.createdAt) }}</div>
+              <div class="act-date-sub">{{ formatIstTime(entry.createdAt) }}</div>
+            </td>
             <td>
-              <button *ngIf="entry.targetRoute" type="button" class="btn-link" (click)="openRecord(entry, $event)">
+              <div class="act-user-cell">
+                <span class="act-avatar">{{ getUserInitial(entry.username) }}</span>
+                <div>
+                  <div class="act-username">{{ entry.username }}</div>
+                  <div class="act-muted" *ngIf="entry.userId">ID #{{ entry.userId }}</div>
+                </div>
+              </div>
+            </td>
+            <td>
+              <span class="act-action-pill" [ngClass]="getActionClass(entry.action)">
+                <span class="act-pill-dot"></span>
+                {{ entry.action }}
+              </span>
+            </td>
+            <td>
+              <span class="act-module-chip">{{ entry.moduleLabel }}</span>
+            </td>
+            <td>
+              <span *ngIf="entry.projectRef" class="act-proj-text">{{ entry.projectRef }}</span>
+              <span *ngIf="!entry.projectRef" class="act-muted">—</span>
+            </td>
+            <td>
+              <span class="act-rec-id" *ngIf="entry.recordId">#{{ entry.recordId }}</span>
+              <span *ngIf="!entry.recordId" class="act-muted">—</span>
+            </td>
+            <td class="act-desc-cell">
+              <div class="act-desc-text">{{ entry.description || entry.recordLabel || '—' }}</div>
+              <span class="act-diff-chip" *ngIf="getDiffCount(entry) as cnt">
+                {{ cnt }} field{{ cnt === 1 ? '' : 's' }} captured · View diff
+              </span>
+            </td>
+            <td>
+              <span class="act-device-chip" [title]="entry.ipAddress ? 'IP: ' + entry.ipAddress : ''">
+                {{ isMobileDevice(entry.browserDevice) ? '📱' : '💻' }} {{ entry.browserDevice || 'Unknown' }}
+              </span>
+            </td>
+            <td class="text-center">
+              <button *ngIf="entry.targetRoute" type="button" class="act-open-btn" (click)="openRecord(entry, $event)">
                 View →
               </button>
-              <span *ngIf="!entry.targetRoute" class="muted-id">—</span>
+              <span *ngIf="!entry.targetRoute" class="act-muted">—</span>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <div class="pagination-bar" *ngIf="total > 0">
-      <div class="page-size">
-        <label for="actPageSize">Rows:</label>
-        <select id="actPageSize" [(ngModel)]="size" (change)="loadLogs(true)" class="form-control mini-select">
+    <!-- Pagination -->
+    <div class="act-pagination" *ngIf="total > 0">
+      <div class="act-page-size">
+        <label for="actPageSize">Rows per page:</label>
+        <select id="actPageSize" [(ngModel)]="size" (change)="loadLogs(true)" class="act-mini-select">
           <option *ngFor="let s of pageSizes" [ngValue]="s">{{ s }}</option>
         </select>
       </div>
-      <div class="page-info">
-        Page {{ page + 1 }} of {{ totalPages || 1 }} ({{ total }} total)
+      <div class="act-page-info">
+        Showing <strong>{{ showingFrom }}–{{ showingTo }}</strong> of <strong>{{ total }}</strong>
       </div>
-      <div class="page-btns">
-        <button type="button" class="btn btn-secondary" [disabled]="page <= 0" (click)="changePage(-1)">Previous</button>
-        <button type="button" class="btn btn-secondary" [disabled]="page + 1 >= totalPages" (click)="changePage(1)">Next</button>
+      <div class="act-page-btns">
+        <button type="button" class="btn btn-secondary act-pg-btn" [disabled]="page <= 0" (click)="changePage(-1)">← Previous</button>
+        <button type="button" class="btn btn-secondary act-pg-btn" [disabled]="page + 1 >= totalPages" (click)="changePage(1)">Next →</button>
       </div>
     </div>
   </div>
 </div>
 
 <!-- Detail Modal -->
-<div *ngIf="selectedLog as log" class="modal-backdrop" (click)="closeDetail()" (keydown.escape)="closeDetail()">
-  <div class="modal-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
-    <div class="modal-hdr">
-      <div>
-        <h3>Activity Detail #{{ log.id }}</h3>
-        <p class="modal-sub">{{ formatIst(log.createdAt) }} · {{ log.username }}<span *ngIf="log.userId"> (ID: {{ log.userId }})</span></p>
+<div *ngIf="selectedLog as log" class="act-modal-backdrop" (click)="closeDetail()" (keydown.escape)="closeDetail()">
+  <div class="act-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <div class="act-modal-hdr">
+      <div class="act-modal-title-wrap">
+        <span class="act-action-pill" [ngClass]="getActionClass(log.action)">
+          <span class="act-pill-dot"></span>
+          {{ log.action }}
+        </span>
+        <div>
+          <h3>Activity Log #{{ log.id }} — {{ log.moduleLabel }}</h3>
+          <p class="act-modal-sub">{{ formatIst(log.createdAt) }} · Performed by <strong>{{ log.username }}</strong><span *ngIf="log.userId"> (ID #{{ log.userId }})</span></p>
+        </div>
       </div>
-      <button type="button" class="btn-close" (click)="closeDetail()" aria-label="Close">✕</button>
+      <button type="button" class="act-modal-close" (click)="closeDetail()" aria-label="Close modal">✕</button>
     </div>
-    <div class="modal-body">
-      <div class="meta-grid">
-        <div><span class="meta-lbl">Action</span><span class="action-badge" [ngClass]="getActionClass(log.action)">{{ log.action }}</span></div>
-        <div><span class="meta-lbl">Module</span><strong>{{ log.moduleLabel }}</strong></div>
-        <div><span class="meta-lbl">Project / Tender</span><strong>{{ log.projectRef || '—' }}</strong></div>
-        <div><span class="meta-lbl">Record ID</span><strong class="mono">{{ log.recordId || '—' }}</strong></div>
-        <div><span class="meta-lbl">Browser / Device</span><span>{{ log.browserDevice || '—' }}</span></div>
-        <div><span class="meta-lbl">IP Address</span><span class="mono">{{ log.ipAddress || '—' }}</span></div>
+
+    <div class="act-modal-body">
+      <div class="act-meta-grid">
+        <div class="act-meta-card">
+          <span class="act-meta-lbl">Project / Tender</span>
+          <strong class="act-meta-val">{{ log.projectRef || '—' }}</strong>
+        </div>
+        <div class="act-meta-card">
+          <span class="act-meta-lbl">Record ID</span>
+          <strong class="act-meta-val act-mono">{{ log.recordId ? ('#' + log.recordId) : '—' }}</strong>
+        </div>
+        <div class="act-meta-card">
+          <span class="act-meta-lbl">Browser / Device</span>
+          <strong class="act-meta-val">{{ log.browserDevice || 'Unknown' }}</strong>
+        </div>
+        <div class="act-meta-card">
+          <span class="act-meta-lbl">IP Address</span>
+          <strong class="act-meta-val act-mono">{{ log.ipAddress || '—' }}</strong>
+        </div>
       </div>
 
-      <div class="desc-box" *ngIf="log.description">{{ log.description }}</div>
+      <div class="act-summary-box" *ngIf="log.description">
+        <span class="act-meta-lbl">Summary</span>
+        <div>{{ log.description }}</div>
+      </div>
 
-      <div *ngIf="selectedDiffs.length > 0" class="diff-section">
-        <h4>Changed Fields (Old Value → New Value)</h4>
-        <table class="diff-table">
-          <thead>
-            <tr>
-              <th>Field</th>
-              <th>Old Value</th>
-              <th>New Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let f of selectedDiffs">
-              <td class="field-lbl">{{ f.label || f.field }}</td>
-              <td class="old-val">{{ f.oldValue || '—' }}</td>
-              <td class="new-val">{{ f.newValue || '—' }}</td>
-            </tr>
-          </tbody>
-        </table>
+      <div *ngIf="selectedDiffs.length > 0" class="act-diff-wrap">
+        <h4>Field Changes (Old Value → New Value)</h4>
+        <div class="act-diff-table-box">
+          <table class="act-diff-table">
+            <thead>
+              <tr>
+                <th>Field</th>
+                <th>Old Value</th>
+                <th>New Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let f of selectedDiffs">
+                <td class="act-diff-field">{{ f.label || f.field }}</td>
+                <td class="act-diff-old">{{ f.oldValue || '—' }}</td>
+                <td class="act-diff-new">{{ f.newValue || '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
-    <div class="modal-footer">
-      <button *ngIf="log.targetRoute" type="button" class="btn btn-primary" (click)="openRecord(log)">Open Related Record →</button>
-      <button type="button" class="btn btn-secondary" (click)="closeDetail()">Close</button>
+
+    <div class="act-modal-footer">
+      <span class="act-footer-note">🔒 Entries remain permanently even if the record is deleted.</span>
+      <div class="act-footer-btns">
+        <button *ngIf="log.targetRoute" type="button" class="btn btn-primary" (click)="openRecord(log)">Open Related Record →</button>
+        <button type="button" class="btn btn-secondary" (click)="closeDetail()">Close</button>
+      </div>
     </div>
   </div>
 </div>

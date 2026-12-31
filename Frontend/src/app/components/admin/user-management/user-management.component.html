@@ -485,8 +485,14 @@
         <tbody>
           <tr *ngFor="let group of filteredUserMatrixGroups">
             <td class="rbac-page-cell">
-              <div class="rbac-page-name">{{ group.label }}</div>
-              <div class="rbac-page-route">{{ group.routeUrl }}</div>
+              <div class="um-mod-info" style="display: flex; align-items: center; gap: 10px;">
+                <img *ngIf="getPageIconUrl(group.pageName) as iconUrl; else userModalEmoji" [src]="iconUrl" alt="" class="krs-nav-icon-img">
+                <ng-template #userModalEmoji><span aria-hidden="true">{{ getPageIcon(group.pageName) }}</span></ng-template>
+                <div>
+                  <div class="rbac-page-name">{{ group.label }}</div>
+                  <div class="rbac-page-route">{{ group.routeUrl }}</div>
+                </div>
+              </div>
             </td>
             <td *ngFor="let act of actionOrder" class="text-center">
               <ng-container *ngIf="group.actions[act] as cell; else naUserCell">

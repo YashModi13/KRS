@@ -181,7 +181,8 @@
             <tbody>
               <tr *ngFor="let row of prefPages">
                 <td class="mt-mp-name">
-                  <span class="mt-mp-icon" aria-hidden="true">{{ row.icon }}</span>
+                  <img *ngIf="getPrefIconUrl(row) as iconUrl; else fallbackPrefIcon" [src]="iconUrl" alt="" class="krs-nav-icon-img">
+                  <ng-template #fallbackPrefIcon><span class="mt-mp-icon" aria-hidden="true">{{ row.icon }}</span></ng-template>
                   <span>{{ row.label }}</span>
                 </td>
                 <td class="text-center">

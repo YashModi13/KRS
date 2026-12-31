@@ -32,10 +32,18 @@ export interface ActivityLogResponse {
   totalPages: number;
 }
 
+export interface ActivityLogSummary {
+  total: number;
+  created: number;
+  updated: number;
+  deleted: number;
+}
+
 export interface ActivityLogFilters {
   users: string[];
   modules: string[];
   actions: string[];
+  summary?: ActivityLogSummary;
 }
 
 export interface ActivityLogQuery {

@@ -167,11 +167,27 @@ public class ActivityLogService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getFilterOptions() {
+        Object[] raw = activityLogRepository.summarizeCounts();
+        Object[] row = (raw != null && raw.length == 1 && raw[0] instanceof Object[] nested) ? nested : raw;
+        Map<String, Long> summary = new LinkedHashMap<>();
+        summary.put("total", toLongValue(row, 0));
+        summary.put("created", toLongValue(row, 1));
+        summary.put("updated", toLongValue(row, 2));
+        summary.put("deleted", toLongValue(row, 3));
+
         Map<String, Object> options = new LinkedHashMap<>();
         options.put("users", activityLogRepository.findDistinctUsers());
         options.put("modules", activityLogRepository.findDistinctModules());
         options.put("actions", activityLogRepository.findDistinctActions());
+        options.put("summary", summary);
         return options;
+    }
+
+    private long toLongValue(Object[] row, int idx) {
+        if (row == null || idx >= row.length || row[idx] == null) {
+            return 0L;
+        }
+        return row[idx] instanceof Number n ? n.longValue() : 0L;
     }
 
     private void persistEntry(

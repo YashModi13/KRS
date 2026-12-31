@@ -8,6 +8,29 @@ export const BACKEND_URLS = {
 
 export const API_BASE_URL = IS_LOCAL_ENVIRONMENT ? BACKEND_URLS.LOCAL : BACKEND_URLS.PRODUCTION;
 
+const KRS_ICONS = {
+  DASHBOARD: 'assets/icons/Dashboard.png',
+  NEW_TENDERS: 'assets/icons/New Tender.png',
+  PROJECTS: 'assets/icons/Projects.png',
+  ACTIVE_PROJECTS: 'assets/icons/Active Projects.png',
+  AWARDED: 'assets/icons/Awarded.png',
+  CONTRACT_VALUE: 'assets/icons/Contract Value.png',
+  RA_BILLS: 'assets/icons/RA Bills.png',
+  DEPOSITS: 'assets/icons/Deposits.png',
+  RETENTION_MONEY: 'assets/icons/Retention Money Held.png',
+  SECURITY_DEPOSITS: 'assets/icons/Security Deposits.png',
+  USER_MANAGEMENT: 'assets/icons/User Management.png',
+  ROLE_MANAGEMENT: 'assets/icons/Role Management.png',
+  MASTER_DATA: 'assets/icons/Master Data.png',
+  ERROR_LOGS: 'assets/icons/System Error Logs.png',
+  EMAIL_SETTINGS: 'assets/icons/Email & 2FA.png',
+  DB_BACKUP: 'assets/icons/Data Backup.png',
+  SETTINGS: 'assets/icons/Settings.png',
+  EDIT: 'assets/icons/Edit.png',
+  DELETE: 'assets/icons/Delete.png',
+  SAVE: 'assets/icons/Save.png'
+};
+
 export const Constants = {
 
   PAGINATION: {
@@ -28,28 +51,7 @@ export const Constants = {
     DEFAULT_LANGUAGE: "en",
     LOCALE: "en-IN"
   },
-  ICONS: {
-    DASHBOARD: 'assets/icons/Dashboard.png',
-    NEW_TENDERS: 'assets/icons/New Tender.png',
-    PROJECTS: 'assets/icons/Projects.png',
-    ACTIVE_PROJECTS: 'assets/icons/Active Projects.png',
-    AWARDED: 'assets/icons/Awarded.png',
-    CONTRACT_VALUE: 'assets/icons/Contract Value.png',
-    RA_BILLS: 'assets/icons/RA Bills.png',
-    DEPOSITS: 'assets/icons/Deposits.png',
-    RETENTION_MONEY: 'assets/icons/Retention Money Held.png',
-    SECURITY_DEPOSITS: 'assets/icons/Security Deposits.png',
-    USER_MANAGEMENT: 'assets/icons/User Management.png',
-    ROLE_MANAGEMENT: 'assets/icons/Role Management.png',
-    MASTER_DATA: 'assets/icons/Master Data.png',
-    ERROR_LOGS: 'assets/icons/System Error Logs.png',
-    EMAIL_SETTINGS: 'assets/icons/Email & 2FA.png',
-    DB_BACKUP: 'assets/icons/Data Backup.png',
-    SETTINGS: 'assets/icons/Settings.png',
-    EDIT: 'assets/icons/Edit.png',
-    DELETE: 'assets/icons/Delete.png',
-    SAVE: 'assets/icons/Save.png'
-  },
+  ICONS: KRS_ICONS,
   LOADING: {
     DEFAULT_MESSAGE: "Loading, please wait...",
     SHOW_DELAY_MS: 120,
@@ -260,6 +262,22 @@ export const Constants = {
     ROLE_SAVED_MSG: "Role permissions updated successfully.",
     USER_SAVED_MSG: "User permission overrides updated successfully.",
     SUPER_ADMIN_NOTE: "SUPER_ADMIN retains full unrestricted access to every module and action.",
+    PAGE_ICON_URLS: {
+      DASHBOARD: KRS_ICONS.DASHBOARD,
+      NEW_TENDERS: KRS_ICONS.NEW_TENDERS,
+      PROJECTS: KRS_ICONS.PROJECTS,
+      RA_BILLS: KRS_ICONS.RA_BILLS,
+      RAB_FDR: KRS_ICONS.RA_BILLS,
+      DEPOSITS: KRS_ICONS.DEPOSITS,
+      USER_MANAGEMENT: KRS_ICONS.USER_MANAGEMENT,
+      ROLE_MANAGEMENT: KRS_ICONS.ROLE_MANAGEMENT,
+      MASTER_DATA: KRS_ICONS.MASTER_DATA,
+      ERROR_LOGS: KRS_ICONS.ERROR_LOGS,
+      ACTIVITY_LOG: KRS_ICONS.ERROR_LOGS,
+      EMAIL_SETTINGS: KRS_ICONS.EMAIL_SETTINGS,
+      DB_BACKUP: KRS_ICONS.DB_BACKUP,
+      SETTINGS: KRS_ICONS.SETTINGS
+    } as Record<string, string>,
     PAGE_LABELS: {
       DASHBOARD: 'Dashboard',
       NEW_TENDERS: 'New Tender',

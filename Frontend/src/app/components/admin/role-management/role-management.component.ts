@@ -253,6 +253,10 @@ export class RoleManagementComponent implements OnInit, OnDestroy {
     return Constants.RBAC.PAGE_ICONS[pageName] || '📄';
   }
 
+  getPageIconUrl(pageName: string): string | null {
+    return Constants.RBAC.PAGE_ICON_URLS[pageName] || null;
+  }
+
   getShortActionLabel(actionName: string): string {
     const map: Record<string, string> = {
       VIEW: 'View',

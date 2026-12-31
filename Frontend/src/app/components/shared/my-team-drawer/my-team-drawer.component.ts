@@ -1,5 +1,6 @@
 import { Component, EventEmitter, HostListener, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Constants } from '../../../utils/constant';
 import { FormsModule } from '@angular/forms';
 import {
   MyTeamResponse,
@@ -161,6 +162,26 @@ export class MyTeamDrawerComponent implements OnChanges, OnDestroy {
 
   isRowAllEnabled(row: TeamNotifPagePref): boolean {
     return row.allowCreate && row.allowUpdate && row.allowDelete;
+  }
+
+  getPrefIconUrl(row: TeamNotifPagePref): string | null {
+    const map = Constants.RBAC.PAGE_ICON_URLS;
+    const key = (row.pageKey || '').toUpperCase().trim();
+    if (key && map[key]) return map[key];
+    const lbl = (row.label || '').toLowerCase().trim();
+    if (lbl.includes('rab fdr') || lbl.includes('ra bill')) return Constants.ICONS.RA_BILLS;
+    if (lbl.includes('tender')) return Constants.ICONS.NEW_TENDERS;
+    if (lbl.includes('project')) return Constants.ICONS.PROJECTS;
+    if (lbl.includes('deposit')) return Constants.ICONS.DEPOSITS;
+    if (lbl.includes('user')) return Constants.ICONS.USER_MANAGEMENT;
+    if (lbl.includes('role')) return Constants.ICONS.ROLE_MANAGEMENT;
+    if (lbl.includes('master')) return Constants.ICONS.MASTER_DATA;
+    if (lbl.includes('email') || lbl.includes('2fa')) return Constants.ICONS.EMAIL_SETTINGS;
+    if (lbl.includes('backup')) return Constants.ICONS.DB_BACKUP;
+    if (lbl.includes('error') || lbl.includes('activity')) return Constants.ICONS.ERROR_LOGS;
+    if (lbl.includes('setting')) return Constants.ICONS.SETTINGS;
+    if (lbl.includes('dashboard')) return Constants.ICONS.DASHBOARD;
+    return null;
   }
 
   toggleRow(row: TeamNotifPagePref): void {

@@ -19,4 +19,12 @@ public interface ActivityLogRepository extends JpaRepository<ActivityLog, Long>,
 
     @Query("SELECT DISTINCT a.action FROM ActivityLog a WHERE a.action IS NOT NULL ORDER BY a.action ASC")
     List<String> findDistinctActions();
+
+    @Query("SELECT " +
+           "COUNT(a), " +
+           "COALESCE(SUM(CASE WHEN UPPER(a.action) IN ('CREATE', 'AWARD', 'SUBMIT', 'UPLOAD') THEN 1 ELSE 0 END), 0), " +
+           "COALESCE(SUM(CASE WHEN UPPER(a.action) IN ('UPDATE', 'STATUS_CHANGE', 'RESTORE') THEN 1 ELSE 0 END), 0), " +
+           "COALESCE(SUM(CASE WHEN UPPER(a.action) IN ('DELETE', 'ROLLBACK') THEN 1 ELSE 0 END), 0) " +
+           "FROM ActivityLog a")
+    Object[] summarizeCounts();
 }

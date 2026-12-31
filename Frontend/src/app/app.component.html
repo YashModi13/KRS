@@ -195,14 +195,14 @@
           </button>
         </div>
 
-        <div class="notif-list" (scroll)="onScroll($event)">
+        <div class="notif-list" #notifList (scroll)="onScroll($event)">
           <div *ngIf="filteredNotifications.length === 0 && !isLoading" class="empty-notif">
             <span *ngIf="activeNotifFilter === 'all'">No notifications found</span>
             <span *ngIf="activeNotifFilter === 'unread'">No unread notifications 🎉</span>
             <span *ngIf="activeNotifFilter === 'read'">No read notifications yet</span>
           </div>
 
-          <div class="notif-item notif-card-v2" *ngFor="let notif of filteredNotifications"
+          <div class="notif-item notif-card-v2" *ngFor="let notif of filteredNotifications; trackBy: trackByNotifId"
             [class.unread]="!notif.isRead"
             [class.is-read]="notif.isRead"
             [class.expanded-card]="notif.isExpanded"

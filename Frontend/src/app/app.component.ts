@@ -1,4 +1,4 @@
-import { Component, HostListener, inject, OnInit } from '@angular/core';
+import { Component, ElementRef, HostListener, inject, OnInit, ViewChild } from '@angular/core';
 import { RouterOutlet, RouterLink, RouterLinkActive, Router, NavigationEnd } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { filter } from 'rxjs/operators';
@@ -96,6 +96,8 @@ export class AppComponent implements OnInit {
   title = '';
   subTitle = '';
 
+  @ViewChild('notifList') private notifListRef?: ElementRef<HTMLElement>;
+
   isSidebarCollapsed = false;
   isNotifOpen = false;
   notifications: Notification[] = [];
@@ -109,6 +111,10 @@ export class AppComponent implements OnInit {
   hasMore = true;
 
   activeNotifFilter: 'all' | 'unread' | 'read' = 'all';
+  private readonly expandedNotifIds = new Set<number>();
+  private readonly stickyUnreadIds = new Set<number>();
+  private readonly archivedNotifIds = new Set<number>();
+  private readonly pendingReadOverrides = new Map<number, boolean>();
 
   get computedUnreadCount(): number {
     const unreadInList = this.notifications.filter(n => !n.isRead).length;
@@ -121,7 +127,7 @@ export class AppComponent implements OnInit {
 
   get filteredNotifications(): Notification[] {
     if (this.activeNotifFilter === 'unread') {
-      return this.notifications.filter(n => !n.isRead);
+      return this.notifications.filter(n => !n.isRead || this.stickyUnreadIds.has(n.id));
     }
     if (this.activeNotifFilter === 'read') {
       return this.notifications.filter(n => n.isRead);
@@ -129,8 +135,13 @@ export class AppComponent implements OnInit {
     return this.notifications;
   }
 
+  trackByNotifId(_index: number, notif: Notification): number {
+    return notif.id;
+  }
+
   setNotifFilter(filter: 'all' | 'unread' | 'read') {
     this.activeNotifFilter = filter;
+    this.stickyUnreadIds.clear();
   }
 
   ngOnInit() {
@@ -200,6 +211,10 @@ export class AppComponent implements OnInit {
       this.loggedInRole = '';
       this.notifications = [];
       this.unreadCount = 0;
+      this.expandedNotifIds.clear();
+      this.stickyUnreadIds.clear();
+      this.archivedNotifIds.clear();
+      this.pendingReadOverrides.clear();
       this.isMyTeamOpen = false;
       this.myTeamData = null;
       this.isAiChatOpen = false;
@@ -220,13 +235,10 @@ export class AppComponent implements OnInit {
     this.wsSubs.push(
       this.realtimeService.onTopicsSilent([T.NOTIFICATIONS], () => {
         this.notificationService.fetchUnreadCount();
-        this.offset = 0;
-        this.hasMore = true;
-        this.notificationService.fetchNotifications(this.limit, 0).subscribe({
+        const fetchLimit = Math.min(200, Math.max(this.limit, this.notifications.length));
+        this.notificationService.fetchNotifications(fetchLimit, 0).subscribe({
           next: data => {
-            this.notifications = data || [];
-            this.offset = this.notifications.length;
-            this.hasMore = this.notifications.length >= this.limit;
+            this.mergeIncomingNotifications(data || [], fetchLimit);
           }
         });
       }),
@@ -447,17 +459,85 @@ export class AppComponent implements OnInit {
     this.shownPopupIds.clear();
   }
 
+  private mergeIncomingNotifications(incoming: Notification[], fetchLimit: number): void {
+    const listEl = this.notifListRef?.nativeElement;
+    const prevScrollTop = listEl ? listEl.scrollTop : 0;
+    const prevScrollHeight = listEl ? listEl.scrollHeight : 0;
+    const existingIds = new Set(this.notifications.map(n => n.id));
+    const existingById = new Map(this.notifications.map(n => [n.id, n]));
+
+    const visibleIncoming = incoming.filter(item => !this.archivedNotifIds.has(item.id));
+    const merged: Notification[] = visibleIncoming.map(item => {
+      const prev = existingById.get(item.id);
+      const overrideRead = this.pendingReadOverrides.get(item.id);
+      const isRead = overrideRead !== undefined ? overrideRead : item.isRead;
+      return {
+        ...item,
+        isRead,
+        read: isRead,
+        isExpanded: this.expandedNotifIds.has(item.id) || Boolean(prev?.isExpanded)
+      };
+    });
+
+    // Count items genuinely prepended ahead of the user's previously visible top item
+    const prevTopId = this.notifications[0]?.id;
+    let prependedCount = 0;
+    if (prevTopId !== undefined && merged.length > 0 && merged[0].id !== prevTopId) {
+      for (const item of merged) {
+        if (item.id === prevTopId) {
+          break;
+        }
+        if (!existingIds.has(item.id)) {
+          prependedCount++;
+        }
+      }
+    }
+
+    // Keep any extra already-loaded pages beyond the 200 refresh cap
+    if (this.notifications.length > fetchLimit) {
+      const mergedIds = new Set(merged.map(n => n.id));
+      for (const existing of this.notifications) {
+        if (!mergedIds.has(existing.id) && !this.archivedNotifIds.has(existing.id)) {
+          merged.push(existing);
+        }
+      }
+    }
+
+    this.notifications = merged;
+    this.offset = this.notifications.length;
+    if (fetchLimit >= this.notifications.length) {
+      this.hasMore = incoming.length >= fetchLimit;
+    }
+
+    if (listEl && this.isNotifOpen && prevScrollTop > 0 && prependedCount > 0) {
+      requestAnimationFrame(() => {
+        const delta = listEl.scrollHeight - prevScrollHeight;
+        if (delta > 0) {
+          listEl.scrollTop = prevScrollTop + delta;
+        }
+      });
+    }
+  }
+
   loadMoreNotifications() {
     if (this.isLoading || !this.hasMore) return;
     this.isLoading = true;
     
     this.notificationService.fetchNotifications(this.limit, this.offset).subscribe({
       next: data => {
-        if (data.length < this.limit) {
+        const rows = data || [];
+        if (rows.length < this.limit) {
           this.hasMore = false;
         }
-        this.notifications = [...this.notifications, ...data];
-        this.offset += this.limit;
+        const existingIds = new Set(this.notifications.map(n => n.id));
+        const appended = rows
+          .filter(n => !existingIds.has(n.id) && !this.archivedNotifIds.has(n.id))
+          .map(n => ({
+            ...n,
+            isExpanded: this.expandedNotifIds.has(n.id)
+          }));
+        this.notifications = [...this.notifications, ...appended];
+        this.offset = this.notifications.length;
         this.isLoading = false;
       },
       error: () => {
@@ -481,6 +561,8 @@ export class AppComponent implements OnInit {
     this.isNotifOpen = !this.isNotifOpen;
     if (this.isNotifOpen) {
       this.isMyTeamOpen = false;
+    } else {
+      this.stickyUnreadIds.clear();
     }
   }
 
@@ -519,12 +601,35 @@ export class AppComponent implements OnInit {
   }
 
   toggleNotification(notif: Notification) {
-    notif.isExpanded = !notif.isExpanded;
+    if (typeof window !== 'undefined' && window.getSelection()?.toString().trim()) {
+      return;
+    }
+    const nextExpanded = !notif.isExpanded;
+    notif.isExpanded = nextExpanded;
+    if (nextExpanded) {
+      this.expandedNotifIds.add(notif.id);
+    } else {
+      this.expandedNotifIds.delete(notif.id);
+      this.stickyUnreadIds.delete(notif.id);
+    }
     if (!notif.isRead) {
+      if (nextExpanded && this.activeNotifFilter === 'unread') {
+        this.stickyUnreadIds.add(notif.id);
+      }
       notif.isRead = true;
       notif.read = true;
       this.unreadCount = Math.max(0, this.unreadCount - 1);
-      this.notificationService.markAsRead(notif.id).subscribe();
+      this.pendingReadOverrides.set(notif.id, true);
+      this.notificationService.markAsRead(notif.id).subscribe({
+        next: () => this.pendingReadOverrides.delete(notif.id),
+        error: () => {
+          this.pendingReadOverrides.delete(notif.id);
+          notif.isRead = false;
+          notif.read = false;
+          this.stickyUnreadIds.delete(notif.id);
+          this.unreadCount++;
+        }
+      });
     }
   }
 
@@ -534,10 +639,15 @@ export class AppComponent implements OnInit {
       notif.isRead = true;
       notif.read = true;
       this.unreadCount = Math.max(0, this.unreadCount - 1);
-      this.notificationService.markAsRead(notif.id).subscribe();
+      this.pendingReadOverrides.set(notif.id, true);
+      this.notificationService.markAsRead(notif.id).subscribe({
+        next: () => this.pendingReadOverrides.delete(notif.id),
+        error: () => this.pendingReadOverrides.delete(notif.id)
+      });
     }
     const target = resolveNotificationTarget(notif, this.permissionService);
     if (target) {
+      this.stickyUnreadIds.clear();
       this.isNotifOpen = false;
       this.notificationFocusService.setFocused(notif, target.url);
       this.router.navigateByUrl(target.url);
@@ -546,35 +656,64 @@ export class AppComponent implements OnInit {
 
   archiveNotification(notif: Notification, event: Event) {
     event.stopPropagation();
+    this.archivedNotifIds.add(notif.id);
+    this.expandedNotifIds.delete(notif.id);
+    this.stickyUnreadIds.delete(notif.id);
     this.notifications = this.notifications.filter(n => n.id !== notif.id);
     if (!notif.isRead) {
       this.unreadCount = Math.max(0, this.unreadCount - 1);
     }
-    this.notificationService.archive(notif.id).subscribe();
+    this.notificationService.archive(notif.id).subscribe({
+      error: () => this.archivedNotifIds.delete(notif.id)
+    });
   }
 
   toggleSingleRead(notif: Notification, event: Event) {
     event.stopPropagation();
+    this.stickyUnreadIds.delete(notif.id);
     if (notif.isRead) {
       notif.isRead = false;
       notif.read = false;
       this.unreadCount++;
-      this.notificationService.markAsUnread(notif.id).subscribe();
+      this.pendingReadOverrides.set(notif.id, false);
+      this.notificationService.markAsUnread(notif.id).subscribe({
+        next: () => this.pendingReadOverrides.delete(notif.id),
+        error: () => {
+          this.pendingReadOverrides.delete(notif.id);
+          notif.isRead = true;
+          notif.read = true;
+          this.unreadCount = Math.max(0, this.unreadCount - 1);
+        }
+      });
     } else {
       notif.isRead = true;
       notif.read = true;
       this.unreadCount = Math.max(0, this.unreadCount - 1);
-      this.notificationService.markAsRead(notif.id).subscribe();
+      this.pendingReadOverrides.set(notif.id, true);
+      this.notificationService.markAsRead(notif.id).subscribe({
+        next: () => this.pendingReadOverrides.delete(notif.id),
+        error: () => {
+          this.pendingReadOverrides.delete(notif.id);
+          notif.isRead = false;
+          notif.read = false;
+          this.unreadCount++;
+        }
+      });
     }
   }
 
   markAllAsRead() {
+    this.stickyUnreadIds.clear();
     this.notifications.forEach(n => {
       n.isRead = true;
       n.read = true;
+      this.pendingReadOverrides.set(n.id, true);
     });
     this.unreadCount = 0;
-    this.notificationService.markAllAsRead().subscribe();
+    this.notificationService.markAllAsRead().subscribe({
+      next: () => this.pendingReadOverrides.clear(),
+      error: () => this.pendingReadOverrides.clear()
+    });
   }
 
   timeAgo(dateString: string): string {

@@ -691,6 +691,14 @@ export class UserManagementComponent implements OnInit, OnDestroy {
     );
   }
 
+  getPageIcon(pageName: string): string {
+    return Constants.RBAC.PAGE_ICONS[pageName] || '📄';
+  }
+
+  getPageIconUrl(pageName: string): string | null {
+    return Constants.RBAC.PAGE_ICON_URLS[pageName] || null;
+  }
+
   getOverrideCount(): number {
     return this.userMatrixRows.filter(r => r.userOverride !== null).length;
   }

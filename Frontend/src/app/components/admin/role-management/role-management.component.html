@@ -147,7 +147,8 @@
                 </div>
                 <div class="rm-page-chips" *ngIf="!summary.isProtected && summary.pages.length > 0">
                   <span class="rm-page-chip" *ngFor="let p of getOrderedSummaryPages(summary).slice(0, 4)">
-                    {{ getPageIcon(p) }} {{ getPageLabel(p) }}
+                    <img *ngIf="getPageIconUrl(p) as iconUrl; else chipEmoji" [src]="iconUrl" alt="" class="krs-btn-icon-img" style="margin-right: 4px;">
+                    <ng-template #chipEmoji>{{ getPageIcon(p) }} </ng-template>{{ getPageLabel(p) }}
                   </span>
                   <span class="rm-page-chip more" *ngIf="summary.pages.length > 4">
                     +{{ summary.pages.length - 4 }} more
@@ -328,7 +329,8 @@
         >
           <!-- Module Identity -->
           <div class="rm-mod-info">
-            <span class="rm-mod-icon">{{ mod.icon }}</span>
+            <img *ngIf="getPageIconUrl(mod.pageName) as iconUrl; else modEmoji" [src]="iconUrl" alt="" class="krs-nav-icon-img">
+            <ng-template #modEmoji><span class="rm-mod-icon">{{ mod.icon }}</span></ng-template>
             <div>
               <div class="rm-mod-name">{{ mod.label }}</div>
               <div class="rm-mod-route">{{ mod.routeUrl }}</div>
@@ -362,7 +364,7 @@
                 </span>
               </ng-container>
             </div>
-            <button type="button"
+            <button
               *ngIf="!r.isProtected && permissionService.can(PAGE_KEY, ACTION.EDIT) && mod.rows.length > 1"
               type="button"
               class="rm-mod-all-btn"
@@ -428,7 +430,8 @@
             <tr *ngFor="let mod of sec.modules; trackBy: trackByModule">
               <td class="rbac-page-cell">
                 <div class="rm-mod-info">
-                  <span class="rm-mod-icon sm">{{ mod.icon }}</span>
+                  <img *ngIf="getPageIconUrl(mod.pageName) as iconUrl; else modalModEmoji" [src]="iconUrl" alt="" class="krs-nav-icon-img">
+                  <ng-template #modalModEmoji><span class="rm-mod-icon sm">{{ mod.icon }}</span></ng-template>
                   <div>
                     <div class="rbac-page-name">{{ mod.label }}</div>
                     <div class="rbac-page-route">{{ mod.routeUrl }}</div>
@@ -560,7 +563,8 @@
           <tr *ngFor="let group of filteredRoleMatrixGroups">
             <td class="rbac-page-cell">
               <div class="rm-mod-info">
-                <span class="rm-mod-icon sm">{{ group.icon }}</span>
+                <img *ngIf="getPageIconUrl(group.pageName) as iconUrl; else singleModalEmoji" [src]="iconUrl" alt="" class="krs-nav-icon-img">
+                <ng-template #singleModalEmoji><span class="rm-mod-icon sm">{{ group.icon }}</span></ng-template>
                 <div>
                   <div class="rbac-page-name">{{ group.label }}</div>
                   <div class="rbac-page-route">{{ group.routeUrl }}</div>
