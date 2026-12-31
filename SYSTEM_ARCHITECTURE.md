@@ -327,6 +327,13 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
 
 ## 8. Recent Updates Log
 
+- **2026-12-31: Activity Log Full-Database Filter Options**
+  - Replaced paginated `projectService.getAllProjects(200, 0)` in `/admin/activity-log` with `ActivityLogRepository.findDistinctProjects()` (`GROUP BY projectId` across all rows of `activity_logs`, including deleted projects and with zero pagination cap), returned as `projects` from `GET /api/admin/activity-logs/filters`.
+  - Confirmed all filter dropdowns (`User`, `Tab / Module`, `Project`, `Action`), KPI aggregates, and search/date filters execute directly against the full database, and expanded search to also match `action`, `moduleKey`, and `browserDevice`.
+
+- **2026-12-31: Activity Log Always-Visible Numbered Pagination**
+  - Updated `/admin/activity-log` (`activity-log.component.{ts,html,css}`) so the server-side pagination bar is always visible below the table (even when `0` rows match), adding `First («)`, `Prev`, dynamic numbered page buttons (`visiblePages`), `Next`, `Last (»)`, `Page X of Y`, and `Rows per page` (`10 / 25 / 50 / 100`).
+
 - **2026-12-31: Notification Drawer Single-Click Expand & Scroll Stability Fix**
   - Fixed unread notifications collapsing after the first click and causing scroll jumps (`app.component.{ts,html}`, `styles.css`). Root cause: `markAsRead` triggers a `NOTIFICATIONS` WebSocket event that previously replaced `this.notifications` with fresh objects lacking `isExpanded` and without `trackBy`, while the `Unread` tab immediately evicted the clicked card before reading.
   - Added `expandedNotifIds`, `stickyUnreadIds` (keeps clicked unread card visible while expanded in the `Unread` tab), `archivedNotifIds`, `pendingReadOverrides`, `trackByNotifId`, scroll-position preservation in `mergeIncomingNotifications(...)`, `overflow-anchor: none` on `.notif-list`, text-selection guard in `toggleNotification(...)`, and removed hover `translateY(-1px)` jitter.

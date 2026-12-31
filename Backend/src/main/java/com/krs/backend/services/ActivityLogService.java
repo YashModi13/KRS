@@ -175,10 +175,27 @@ public class ActivityLogService {
         summary.put("updated", toLongValue(row, 2));
         summary.put("deleted", toLongValue(row, 3));
 
+        List<Map<String, Object>> projects = new ArrayList<>();
+        for (Object[] projRow : activityLogRepository.findDistinctProjects()) {
+            if (projRow == null || projRow.length == 0 || projRow[0] == null) {
+                continue;
+            }
+            Long projId = projRow[0] instanceof Number n ? n.longValue() : null;
+            if (projId == null) {
+                continue;
+            }
+            String ref = projRow.length > 1 && projRow[1] != null ? projRow[1].toString().trim() : "";
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", projId);
+            item.put("label", !ref.isEmpty() ? ref : ("Project #" + projId));
+            projects.add(item);
+        }
+
         Map<String, Object> options = new LinkedHashMap<>();
         options.put("users", activityLogRepository.findDistinctUsers());
         options.put("modules", activityLogRepository.findDistinctModules());
         options.put("actions", activityLogRepository.findDistinctActions());
+        options.put("projects", projects);
         options.put("summary", summary);
         return options;
     }
@@ -273,12 +290,15 @@ public class ActivityLogService {
                 String like = "%" + search.trim().toLowerCase(Locale.ENGLISH) + "%";
                 predicates.add(cb.or(
                         cb.like(cb.lower(cb.coalesce(root.get("username"), "")), like),
+                        cb.like(cb.lower(cb.coalesce(root.get("action"), "")), like),
                         cb.like(cb.lower(cb.coalesce(root.get("moduleLabel"), "")), like),
+                        cb.like(cb.lower(cb.coalesce(root.get("moduleKey"), "")), like),
                         cb.like(cb.lower(cb.coalesce(root.get("projectRef"), "")), like),
                         cb.like(cb.lower(cb.coalesce(root.get("tenderId"), "")), like),
                         cb.like(cb.lower(cb.coalesce(root.get("recordLabel"), "")), like),
                         cb.like(cb.lower(cb.coalesce(root.get("recordId"), "")), like),
-                        cb.like(cb.lower(cb.coalesce(root.get("description"), "")), like)
+                        cb.like(cb.lower(cb.coalesce(root.get("description"), "")), like),
+                        cb.like(cb.lower(cb.coalesce(root.get("browserDevice"), "")), like)
                 ));
             }
             return cb.and(predicates.toArray(new Predicate[0]));

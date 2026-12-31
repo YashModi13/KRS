@@ -39,10 +39,16 @@ export interface ActivityLogSummary {
   deleted: number;
 }
 
+export interface ActivityLogProjectOption {
+  id: number;
+  label: string;
+}
+
 export interface ActivityLogFilters {
   users: string[];
   modules: string[];
   actions: string[];
+  projects?: ActivityLogProjectOption[];
   summary?: ActivityLogSummary;
 }
 

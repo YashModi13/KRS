@@ -10,7 +10,6 @@ import {
   ActivityLogService,
   ActivityLogSummary
 } from '../../../services/activity-log.service';
-import { Project, ProjectService } from '../../../services/project.service';
 import { PermissionService } from '../../../services/permission.service';
 import { ToastService } from '../../../services/toast.service';
 import { RealtimeService } from '../../../services/realtime.service';
@@ -33,7 +32,6 @@ interface DiffField {
 })
 export class ActivityLogComponent implements OnInit, OnDestroy {
   private readonly activityLogService = inject(ActivityLogService);
-  private readonly projectService = inject(ProjectService);
   private readonly permissionService = inject(PermissionService);
   private readonly router = inject(Router);
   private readonly toastService = inject(ToastService);
@@ -47,9 +45,8 @@ export class ActivityLogComponent implements OnInit, OnDestroy {
   readonly ICONS = Constants.ICONS;
 
   logs: ActivityLogEntry[] = [];
-  filtersMeta: ActivityLogFilters = { users: [], modules: [], actions: [] };
+  filtersMeta: ActivityLogFilters = { users: [], modules: [], actions: [], projects: [] };
   summary: ActivityLogSummary = { total: 0, created: 0, updated: 0, deleted: 0 };
-  projectOptions: Project[] = [];
 
   searchText = '';
   fromDate = '';
@@ -109,23 +106,40 @@ export class ActivityLogComponent implements OnInit, OnDestroy {
     return Math.min((this.page + 1) * this.size, this.total);
   }
 
+  get displayTotalPages(): number {
+    return Math.max(1, this.totalPages);
+  }
+
+  get visiblePages(): number[] {
+    const totalP = this.displayTotalPages;
+    const maxButtons = 5;
+    let start = Math.max(0, this.page - Math.floor(maxButtons / 2));
+    const end = Math.min(totalP - 1, start + maxButtons - 1);
+    start = Math.max(0, end - maxButtons + 1);
+    const pages: number[] = [];
+    for (let i = start; i <= end; i++) {
+      pages.push(i);
+    }
+    return pages;
+  }
+
   loadFilterOptions(): void {
     this.activityLogService.getFilterOptions().subscribe({
       next: res => {
-        this.filtersMeta = res || { users: [], modules: [], actions: [] };
+        this.filtersMeta = {
+          users: res?.users || [],
+          modules: res?.modules || [],
+          actions: res?.actions || [],
+          projects: res?.projects || [],
+          summary: res?.summary
+        };
         if (res?.summary) {
           this.summary = res.summary;
         }
       },
       error: () => {
-        this.filtersMeta = { users: [], modules: [], actions: [] };
+        this.filtersMeta = { users: [], modules: [], actions: [], projects: [] };
       }
-    });
-    this.projectService.getAllProjects(200, 0).subscribe({
-      next: (res: any) => {
-        this.projectOptions = Array.isArray(res) ? res : (res?.content || res?.data || []);
-      },
-      error: () => { this.projectOptions = []; }
     });
   }
 
@@ -265,13 +279,17 @@ export class ActivityLogComponent implements OnInit, OnDestroy {
     this.router.navigateByUrl(entry.targetRoute);
   }
 
-  changePage(delta: number): void {
-    const target = this.page + delta;
-    if (target < 0 || (this.totalPages > 0 && target >= this.totalPages)) {
+  goToPage(target: number): void {
+    const maxPage = Math.max(0, this.totalPages - 1);
+    if (target < 0 || target > maxPage || target === this.page) {
       return;
     }
     this.page = target;
     this.loadLogs();
+  }
+
+  changePage(delta: number): void {
+    this.goToPage(this.page + delta);
   }
 
   private shiftIsoDate(dateIso: string, deltaDays: number): string {

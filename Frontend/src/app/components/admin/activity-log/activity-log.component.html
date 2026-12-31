@@ -139,7 +139,7 @@
         <label for="actProject">Project</label>
         <select id="actProject" [(ngModel)]="selectedProjectId" (change)="loadLogs(true)" class="act-input">
           <option [ngValue]="null">All Projects</option>
-          <option *ngFor="let p of projectOptions" [ngValue]="p.id">#{{ p.tenderId }} — {{ p.packageNo || p.nameOfWork }}</option>
+          <option *ngFor="let p of filtersMeta.projects" [ngValue]="p.id">{{ p.label }}</option>
         </select>
       </div>
       <div class="act-field">
@@ -268,7 +268,7 @@
     </div>
 
     <!-- Pagination -->
-    <div class="act-pagination" *ngIf="total > 0">
+    <div class="act-pagination">
       <div class="act-page-size">
         <label for="actPageSize">Rows per page:</label>
         <select id="actPageSize" [(ngModel)]="size" (change)="loadLogs(true)" class="act-mini-select">
@@ -276,11 +276,28 @@
         </select>
       </div>
       <div class="act-page-info">
-        Showing <strong>{{ showingFrom }}–{{ showingTo }}</strong> of <strong>{{ total }}</strong>
+        <ng-container *ngIf="total > 0; else emptyPageInfo">
+          Showing <strong>{{ showingFrom }}–{{ showingTo }}</strong> of <strong>{{ total }}</strong>
+          <span class="act-page-sep">·</span>
+          Page <strong>{{ page + 1 }}</strong> of <strong>{{ displayTotalPages }}</strong>
+        </ng-container>
+        <ng-template #emptyPageInfo>Showing <strong>0</strong> of <strong>0</strong></ng-template>
       </div>
       <div class="act-page-btns">
-        <button type="button" class="btn btn-secondary act-pg-btn" [disabled]="page <= 0" (click)="changePage(-1)">← Previous</button>
-        <button type="button" class="btn btn-secondary act-pg-btn" [disabled]="page + 1 >= totalPages" (click)="changePage(1)">Next →</button>
+        <button type="button" class="btn btn-secondary act-pg-btn" [disabled]="page <= 0 || total === 0" (click)="goToPage(0)" title="First page" aria-label="First page">«</button>
+        <button type="button" class="btn btn-secondary act-pg-btn" [disabled]="page <= 0 || total === 0" (click)="changePage(-1)">← Prev</button>
+        <button
+          *ngFor="let p of visiblePages"
+          type="button"
+          class="act-pg-num"
+          [class.active]="p === page"
+          [disabled]="total === 0"
+          (click)="goToPage(p)"
+        >
+          {{ p + 1 }}
+        </button>
+        <button type="button" class="btn btn-secondary act-pg-btn" [disabled]="total === 0 || page + 1 >= totalPages" (click)="changePage(1)">Next →</button>
+        <button type="button" class="btn btn-secondary act-pg-btn" [disabled]="total === 0 || page + 1 >= totalPages" (click)="goToPage(totalPages - 1)" title="Last page" aria-label="Last page">»</button>
       </div>
     </div>
   </div>
