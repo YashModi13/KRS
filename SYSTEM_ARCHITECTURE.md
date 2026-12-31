@@ -327,9 +327,12 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
 
 ## 8. Recent Updates Log
 
+- **2026-12-31: RAB FDR Panel UI Redesign & Always-Visible Pagination**
+  - Upgraded `rab-fdr-panel.component.{ts,html,css}` with KRS theme-aware styling (table card, clickable KPI filter cards, search icon + clear button, match counter pill, rich empty state, `<output for="rfAutoAmt">` a11y label, polished modal) and always-visible numbered pagination (`Rows per page: 10/25/50/100`, `Showing X–Y of Z · Page P of T`, `«`, `Prev`, page buttons, `Next`, `»`).
+
 - **2026-12-31: Detailed Permission Audit Diffs & Live WebSocket Permission Sync**
   - Fixed `app.component.ts` WebSocket handler for `PERMISSIONS`/`ROLES`/`USERS` to pass `force = true` to `permissionService.loadMyPermissions(true)` (previously `loadMyPermissions()` returned cached empty `of([])` when already loaded, blocking live permission updates without page refresh).
-  - Updated `PermissionService` & `PermissionController` (`saveRolePermissions`, `saveAllRolesPermissionMatrix`, `saveUserOverrides`) to record exact Old → New permission diffs (`<PAGE> · <ACTION>: Allowed → Denied` or `Inherit (Role) → Allow/Deny Override`), target Role/User ID, label, route, browser/device, and IP in `activity_logs` via `ActivityLogService.recordManualWithMeta(...)` (skipping the empty generic row via `ATTR_SKIP_HIERARCHY_NOTIF` while preserving live `PERMISSIONS,ROLES,USERS` WebSocket broadcasts).
+  - Updated `PermissionService` & `PermissionController` (`saveRolePermissionsWithAudit`, `saveAllRolesPermissionMatrixWithAudit`, `saveUserOverridesWithAudit`) to return `PermissionSaveResult` (keeping `PermissionService` acyclic with zero `ActivityLogService` dependency) and persist exact Old → New permission diffs from `PermissionController` via `ActivityLogService.recordManualWithMeta(...)` (skipping the empty generic row via `ATTR_SKIP_HIERARCHY_NOTIF` while preserving live `PERMISSIONS,ROLES,USERS` WebSocket broadcasts).
   - Updated `/admin/activity-log` (`activity-log.component.ts`) to silently auto-refresh (debounced `500ms`) on all non-presence/non-notification `DATA_CHANGED` WebSocket events.
 
 - **2026-12-31: Project Documents S3 Upload Audit & Hardening**

@@ -1,52 +1,65 @@
 <div class="rf-wrapper">
   <!-- Header -->
   <div class="rf-hdr" *ngIf="!compact">
-    <div>
-      <h3><img [src]="ICONS.RA_BILLS" alt="" class="krs-nav-icon-img" style="margin-right: 6px;"> RAB FDR (FDR Given Against RA Bills)</h3>
+    <div class="rf-hdr-left">
+      <h3><img [src]="ICONS.RA_BILLS" alt="" class="krs-nav-icon-img"> RAB FDR (FDR Given Against RA Bills)</h3>
       <p class="rf-sub">Tracked separately from SD &amp; RM — never deducted twice from RA Bills or added into project totals.</p>
     </div>
-    <button *ngIf="showAddButton && canEdit" type="button" class="btn btn-primary" (click)="openCreateModal()">+ Add RAB FDR</button>
+    <button *ngIf="showAddButton && canEdit" type="button" class="btn btn-primary rf-add-btn" (click)="openCreateModal()">+ Add RAB FDR</button>
   </div>
 
-  <!-- 5 Separate KPI Totals -->
+  <!-- 5 Separate Clickable KPI Totals -->
   <div class="rf-kpi-grid">
-    <div class="rf-kpi blue">
-      <div class="rf-kpi-lbl">Submitted ({{ summary.submittedCount }})</div>
-      <div class="rf-kpi-val">₹{{ summary.submittedAmount | number:'1.0-0' }}</div>
-    </div>
-    <div class="rf-kpi amber">
-      <div class="rf-kpi-lbl">Pending Release ({{ summary.pendingReleaseCount }})</div>
-      <div class="rf-kpi-val">₹{{ summary.pendingReleaseAmount | number:'1.0-0' }}</div>
-    </div>
-    <div class="rf-kpi green">
-      <div class="rf-kpi-lbl">Released ({{ summary.releasedCount }})</div>
-      <div class="rf-kpi-val">₹{{ summary.releasedAmount | number:'1.0-0' }}</div>
-    </div>
-    <div class="rf-kpi purple">
-      <div class="rf-kpi-lbl">Upcoming ≤30d ({{ summary.upcomingCount }})</div>
-      <div class="rf-kpi-val">₹{{ summary.upcomingAmount | number:'1.0-0' }}</div>
-    </div>
-    <div class="rf-kpi red">
-      <div class="rf-kpi-lbl">Overdue ({{ summary.overdueCount }})</div>
-      <div class="rf-kpi-val">₹{{ summary.overdueAmount | number:'1.0-0' }}</div>
-    </div>
+    <button type="button" class="rf-kpi blue" [class.clickable]="!compact" [class.active]="!compact && statusFilter === 'Submitted'" (click)="toggleKpiFilter('Submitted')">
+      <span class="rf-kpi-lbl">Submitted ({{ summary.submittedCount }})</span>
+      <span class="rf-kpi-val">₹{{ summary.submittedAmount | number:'1.0-0' }}</span>
+    </button>
+    <button type="button" class="rf-kpi amber" [class.clickable]="!compact" [class.active]="!compact && statusFilter === 'Pending'" (click)="toggleKpiFilter('Pending')">
+      <span class="rf-kpi-lbl">Pending Release ({{ summary.pendingReleaseCount }})</span>
+      <span class="rf-kpi-val">₹{{ summary.pendingReleaseAmount | number:'1.0-0' }}</span>
+    </button>
+    <button type="button" class="rf-kpi green" [class.clickable]="!compact" [class.active]="!compact && statusFilter === 'Released'" (click)="toggleKpiFilter('Released')">
+      <span class="rf-kpi-lbl">Released ({{ summary.releasedCount }})</span>
+      <span class="rf-kpi-val">₹{{ summary.releasedAmount | number:'1.0-0' }}</span>
+    </button>
+    <button type="button" class="rf-kpi purple" [class.clickable]="!compact" [class.active]="!compact && statusFilter === 'UPCOMING'" (click)="toggleKpiFilter('UPCOMING')">
+      <span class="rf-kpi-lbl">Upcoming ≤30d ({{ summary.upcomingCount }})</span>
+      <span class="rf-kpi-val">₹{{ summary.upcomingAmount | number:'1.0-0' }}</span>
+    </button>
+    <button type="button" class="rf-kpi red" [class.clickable]="!compact" [class.active]="!compact && statusFilter === 'OVERDUE'" (click)="toggleKpiFilter('OVERDUE')">
+      <span class="rf-kpi-lbl">Overdue ({{ summary.overdueCount }})</span>
+      <span class="rf-kpi-val">₹{{ summary.overdueAmount | number:'1.0-0' }}</span>
+    </button>
   </div>
 
-  <!-- Table (hidden in compact Dashboard summary mode unless rows exist) -->
-  <ng-container *ngIf="!compact">
+  <!-- Table Card (hidden in compact Dashboard summary mode) -->
+  <div class="rf-table-card" *ngIf="!compact">
     <div class="rf-toolbar">
-      <input type="text" [(ngModel)]="searchQuery" class="rf-input" placeholder="Search project, RA bill no., FDR no., department...">
-      <select [(ngModel)]="statusFilter" class="rf-input" style="max-width: 190px;">
-        <option value="ALL">All Statuses</option>
-        <option value="Pending">Pending</option>
-        <option value="Submitted">Submitted</option>
-        <option value="Released">Released</option>
-        <option value="UPCOMING">Upcoming (≤30d)</option>
-        <option value="OVERDUE">Overdue</option>
-      </select>
+      <div class="rf-search-wrap">
+        <svg class="rf-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <label for="rfSearchInput" class="sr-only">Search RAB FDR entries</label>
+        <input id="rfSearchInput" type="text" [(ngModel)]="searchQuery" (ngModelChange)="onFilterChange()" class="rf-input rf-search-input" placeholder="Search project, RA bill no., FDR no., bank, department...">
+        <button *ngIf="searchQuery" type="button" class="rf-clear-x" (click)="searchQuery = ''; onFilterChange()" title="Clear search" aria-label="Clear search">✕</button>
+      </div>
+      <div class="rf-toolbar-right">
+        <label for="rfStatusFilter" class="sr-only">Filter by status</label>
+        <select id="rfStatusFilter" [(ngModel)]="statusFilter" (ngModelChange)="onFilterChange()" class="rf-input rf-status-select">
+          <option value="ALL">All Statuses</option>
+          <option value="Pending">Pending</option>
+          <option value="Submitted">Submitted</option>
+          <option value="Released">Released</option>
+          <option value="UPCOMING">Upcoming (≤30d)</option>
+          <option value="OVERDUE">Overdue</option>
+        </select>
+        <button *ngIf="hasActiveFilters" type="button" class="btn btn-secondary rf-clear-btn" (click)="clearFilters()">Clear</button>
+        <span class="rf-match-pill">{{ totalFiltered }} {{ totalFiltered === 1 ? 'entry' : 'entries' }}</span>
+      </div>
     </div>
 
-    <div class="table-responsive">
+    <div class="table-responsive rf-table-wrap">
       <table class="rf-table">
         <thead>
           <tr>
@@ -57,57 +70,113 @@
             <th>FDR No. &amp; Bank</th>
             <th>Submission / Maturity</th>
             <th>Release Due Date &amp; Rule</th>
-            <th>Status</th>
-            <th *ngIf="canEdit">Actions</th>
+            <th class="text-center">Status</th>
+            <th *ngIf="canEdit" class="text-center">Actions</th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let r of filteredRows">
+          <tr *ngFor="let r of pagedRows" class="rf-row">
             <td>
-              <strong>{{ r.projectName }}</strong>
+              <div class="rf-proj-name">{{ r.projectName }}</div>
               <div class="rf-mini">{{ r.departmentName || '—' }}</div>
             </td>
             <td>
-              <strong>{{ r.raBillNo }}</strong>
+              <span class="rf-bill-chip">{{ r.raBillNo }}</span>
               <div class="rf-mini">{{ r.raBillDate ? (r.raBillDate | date:'dd MMM yyyy') : '—' }}</div>
             </td>
-            <td class="text-right">₹{{ r.raBillAmount | number:'1.0-0' }}</td>
-            <td class="text-right">
-              <strong>₹{{ (r.fdrAmount || 0) | number:'1.2-2' }}</strong>
+            <td class="text-right rf-num">₹{{ r.raBillAmount | number:'1.0-0' }}</td>
+            <td class="text-right rf-num">
+              <strong class="rf-amt-accent">₹{{ (r.fdrAmount || 0) | number:'1.2-2' }}</strong>
               <div class="rf-mini">{{ r.fdrPercent }}%</div>
             </td>
             <td>
-              {{ r.fdrNo || '—' }}
+              <div class="rf-strong">{{ r.fdrNo || '—' }}</div>
               <div class="rf-mini">{{ r.bankName || '—' }}</div>
             </td>
             <td>
-              <div>Sub: {{ r.submissionDate ? (r.submissionDate | date:'dd MMM yyyy') : '—' }}</div>
+              <div class="rf-date-line">Sub: {{ r.submissionDate ? (r.submissionDate | date:'dd MMM yyyy') : '—' }}</div>
               <div class="rf-mini">Mat: {{ r.maturityDate ? (r.maturityDate | date:'dd MMM yyyy') : '—' }}</div>
             </td>
             <td>
-              <div>
+              <div class="rf-due-line">
                 <strong>{{ r.releaseDueDate ? (r.releaseDueDate | date:'dd MMM yyyy') : 'Not Set' }}</strong>
                 <span *ngIf="r.alertStatus === 'OVERDUE'" class="rf-pill red">Overdue</span>
                 <span *ngIf="r.alertStatus === 'UPCOMING'" class="rf-pill amber">Due Soon</span>
               </div>
               <div class="rf-mini">{{ r.releaseRuleLabel || 'No department rule' }}</div>
             </td>
-            <td>
+            <td class="text-center">
               <span class="rf-status" [ngClass]="r.status.toLowerCase()">{{ r.status }}</span>
               <div class="rf-mini" *ngIf="r.actualReleaseDate">{{ r.actualReleaseDate | date:'dd MMM yyyy' }}</div>
             </td>
-            <td *ngIf="canEdit" class="rf-actions">
-              <button type="button" class="btn-mini" (click)="openEditModal(r)" title="Edit RAB FDR"><img [src]="ICONS.EDIT" alt="Edit" class="krs-btn-icon-img"></button>
-              <button type="button" class="btn-mini danger" (click)="deleteRow(r)" title="Delete RAB FDR"><img [src]="ICONS.DELETE" alt="Delete" class="krs-btn-icon-img"></button>
+            <td *ngIf="canEdit" class="text-center">
+              <div class="rf-actions">
+                <button type="button" class="btn-mini" (click)="openEditModal(r)" title="Edit RAB FDR"><img [src]="ICONS.EDIT" alt="Edit" class="krs-btn-icon-img"></button>
+                <button type="button" class="btn-mini danger" (click)="deleteRow(r)" title="Delete RAB FDR"><img [src]="ICONS.DELETE" alt="Delete" class="krs-btn-icon-img"></button>
+              </div>
             </td>
           </tr>
-          <tr *ngIf="filteredRows.length === 0">
-            <td [attr.colspan]="canEdit ? 9 : 8" class="rf-empty">No RAB FDR entries recorded yet.</td>
+          <tr *ngIf="pagedRows.length === 0">
+            <td [attr.colspan]="canEdit ? 9 : 8" class="rf-empty-cell">
+              <div class="rf-empty-box">
+                <div class="rf-empty-icon" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                    <line x1="7" y1="9" x2="17" y2="9"></line>
+                    <line x1="7" y1="13" x2="13" y2="13"></line>
+                  </svg>
+                </div>
+                <div class="rf-empty-title">
+                  {{ hasActiveFilters ? 'No RAB FDR entries match your filters' : 'No RAB FDR entries recorded yet' }}
+                </div>
+                <p class="rf-empty-sub">
+                  {{ hasActiveFilters
+                    ? 'Try clearing your search text or selecting another status.'
+                    : 'Track FDRs submitted against RA Bills separately from SD and RM deposits.' }}
+                </p>
+                <button *ngIf="hasActiveFilters" type="button" class="btn btn-secondary rf-empty-btn" (click)="clearFilters()">Reset Filters</button>
+                <button *ngIf="!hasActiveFilters && showAddButton && canEdit" type="button" class="btn btn-primary rf-empty-btn" (click)="openCreateModal()">+ Add RAB FDR</button>
+              </div>
+            </td>
           </tr>
         </tbody>
       </table>
     </div>
-  </ng-container>
+
+    <!-- Always-Visible Numbered Pagination Bar -->
+    <div class="rf-pagination">
+      <div class="rf-page-size">
+        <label for="rfPageSize">Rows per page:</label>
+        <select id="rfPageSize" [(ngModel)]="pageSize" (ngModelChange)="onPageSizeChange()" class="rf-mini-select">
+          <option *ngFor="let s of pageSizes" [ngValue]="s">{{ s }}</option>
+        </select>
+        <span class="rf-showing">
+          <ng-container *ngIf="totalFiltered > 0; else emptyRfInfo">
+            Showing <strong>{{ showingFrom }}–{{ showingTo }}</strong> of <strong>{{ totalFiltered }}</strong>
+            <span class="rf-page-sep">·</span>
+            Page <strong>{{ page + 1 }}</strong> of <strong>{{ totalPages }}</strong>
+          </ng-container>
+          <ng-template #emptyRfInfo>Showing <strong>0</strong> of <strong>0</strong></ng-template>
+        </span>
+      </div>
+      <div class="rf-page-btns">
+        <button type="button" class="rf-pg-btn" [disabled]="page <= 0 || totalFiltered === 0" (click)="goToPage(0)" title="First Page" aria-label="First Page">«</button>
+        <button type="button" class="rf-pg-btn" [disabled]="page <= 0 || totalFiltered === 0" (click)="changePage(-1)">Prev</button>
+        <button
+          *ngFor="let p of visiblePages"
+          type="button"
+          class="rf-pg-btn"
+          [class.active]="p === page"
+          [disabled]="totalFiltered === 0"
+          (click)="goToPage(p)"
+        >
+          {{ p + 1 }}
+        </button>
+        <button type="button" class="rf-pg-btn" [disabled]="totalFiltered === 0 || page + 1 >= totalPages" (click)="changePage(1)">Next</button>
+        <button type="button" class="rf-pg-btn" [disabled]="totalFiltered === 0 || page + 1 >= totalPages" (click)="goToPage(totalPages - 1)" title="Last Page" aria-label="Last Page">»</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- Add / Edit RAB FDR Modal -->
@@ -143,8 +212,8 @@
           <input id="rfPct" type="number" step="0.1" [(ngModel)]="form.fdrPercent">
         </div>
         <div class="rf-field">
-          <label>RAB FDR Amount (Auto)</label>
-          <div class="rf-auto-box">₹{{ autoFdrAmount | number:'1.2-2' }}</div>
+          <label for="rfAutoAmt">RAB FDR Amount (Auto)</label>
+          <output id="rfAutoAmt" class="rf-auto-box">₹{{ autoFdrAmount | number:'1.2-2' }}</output>
         </div>
         <div class="rf-field">
           <label for="rfNo">FDR No.</label>

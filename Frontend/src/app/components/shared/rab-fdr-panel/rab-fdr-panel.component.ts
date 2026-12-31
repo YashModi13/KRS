@@ -32,6 +32,7 @@ export class RabFdrPanelComponent implements OnInit, OnDestroy {
   @Input() projectIdFilter: number | null = null;
 
   readonly statusOptions = Constants.TENDERS_DEPOSITS.RAB_FDR_STATUS_OPTIONS;
+  readonly pageSizes = Constants.PAGINATION.OPTIONS;
   readonly ICONS = Constants.ICONS;
 
   rows: RabFdrRecord[] = [];
@@ -46,6 +47,8 @@ export class RabFdrPanelComponent implements OnInit, OnDestroy {
   };
   searchQuery = '';
   statusFilter = 'ALL';
+  page = 0;
+  pageSize = 10;
 
   showModal = false;
   editingId: number | null = null;
@@ -55,6 +58,10 @@ export class RabFdrPanelComponent implements OnInit, OnDestroy {
     return this.permissionService.can(Constants.PAGE_KEYS.RA_BILLS, Constants.ACTION_KEYS.CREATE)
       || this.permissionService.can(Constants.PAGE_KEYS.RA_BILLS, Constants.ACTION_KEYS.EDIT)
       || this.permissionService.can(Constants.PAGE_KEYS.DEPOSITS, Constants.ACTION_KEYS.EDIT);
+  }
+
+  get hasActiveFilters(): boolean {
+    return !!this.searchQuery.trim() || this.statusFilter !== 'ALL';
   }
 
   get filteredRows(): RabFdrRecord[] {
@@ -68,8 +75,74 @@ export class RabFdrPanelComponent implements OnInit, OnDestroy {
         || (r.tenderId || '').toLowerCase().includes(q)
         || (r.raBillNo || '').toLowerCase().includes(q)
         || (r.fdrNo || '').toLowerCase().includes(q)
+        || (r.bankName || '').toLowerCase().includes(q)
         || (r.departmentName || '').toLowerCase().includes(q);
     });
+  }
+
+  get totalFiltered(): number {
+    return this.filteredRows.length;
+  }
+
+  get totalPages(): number {
+    return Math.max(1, Math.ceil(this.totalFiltered / this.pageSize));
+  }
+
+  get pagedRows(): RabFdrRecord[] {
+    const safePage = Math.min(this.page, this.totalPages - 1);
+    const start = safePage * this.pageSize;
+    return this.filteredRows.slice(start, start + this.pageSize);
+  }
+
+  get showingFrom(): number {
+    return this.totalFiltered === 0 ? 0 : Math.min(this.page, this.totalPages - 1) * this.pageSize + 1;
+  }
+
+  get showingTo(): number {
+    return Math.min((Math.min(this.page, this.totalPages - 1) + 1) * this.pageSize, this.totalFiltered);
+  }
+
+  get visiblePages(): number[] {
+    const totalP = this.totalPages;
+    const maxButtons = 5;
+    let start = Math.max(0, this.page - Math.floor(maxButtons / 2));
+    const end = Math.min(totalP - 1, start + maxButtons - 1);
+    start = Math.max(0, end - maxButtons + 1);
+    const pages: number[] = [];
+    for (let i = start; i <= end; i++) {
+      pages.push(i);
+    }
+    return pages;
+  }
+
+  onFilterChange(): void {
+    this.page = 0;
+  }
+
+  onPageSizeChange(): void {
+    this.page = 0;
+  }
+
+  clearFilters(): void {
+    this.searchQuery = '';
+    this.statusFilter = 'ALL';
+    this.page = 0;
+  }
+
+  toggleKpiFilter(target: string): void {
+    if (this.compact) return;
+    this.statusFilter = this.statusFilter === target ? 'ALL' : target;
+    this.page = 0;
+  }
+
+  goToPage(target: number): void {
+    const maxPage = this.totalPages - 1;
+    if (target < 0 || target > maxPage || target === this.page) return;
+    this.page = target;
+  }
+
+  changePage(delta: number): void {
+    this.goToPage(this.page + delta);
   }
 
   get autoFdrAmount(): number {
@@ -103,6 +176,9 @@ export class RabFdrPanelComponent implements OnInit, OnDestroy {
     this.rabFdrService.getAll(this.projectIdFilter).subscribe({
       next: res => {
         this.rows = res.data || [];
+        if (this.page >= this.totalPages) {
+          this.page = Math.max(0, this.totalPages - 1);
+        }
         if (res.summary) {
           this.summary = res.summary;
         }

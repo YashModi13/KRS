@@ -38,12 +38,24 @@ public class PermissionService {
     private static final String SOURCE_NONE = "NONE";
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
+    public record PermissionAuditEntry(
+            String recordId,
+            String recordLabel,
+            String description,
+            String changesJson,
+            String targetRoute
+    ) {}
+
+    public record PermissionSaveResult(
+            Map<String, Object> response,
+            List<PermissionAuditEntry> auditEntries
+    ) {}
+
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PageActionMappingRepository pageActionRepo;
     private final RolePageActionMappingRepository roleActionRepo;
     private final UserPageActionMappingRepository userActionRepo;
-    private final ActivityLogService activityLogService;
 
     @Value("${app.messages.rbac.role-not-found:Role not found.}")
     private String roleNotFoundMsg;
@@ -59,15 +71,13 @@ public class PermissionService {
             RoleRepository roleRepository,
             PageActionMappingRepository pageActionRepo,
             RolePageActionMappingRepository roleActionRepo,
-            UserPageActionMappingRepository userActionRepo,
-            ActivityLogService activityLogService
+            UserPageActionMappingRepository userActionRepo
     ) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.pageActionRepo = pageActionRepo;
         this.roleActionRepo = roleActionRepo;
         this.userActionRepo = userActionRepo;
-        this.activityLogService = activityLogService;
     }
 
     @Transactional(readOnly = true)
@@ -156,23 +166,25 @@ public class PermissionService {
 
     @Transactional
     public Map<String, Object> saveAllRolesPermissionMatrix(Map<String, List<Long>> rolePermissions) {
-        return saveAllRolesPermissionMatrix(rolePermissions, "System", null, null);
+        return saveAllRolesPermissionMatrixWithAudit(rolePermissions, "System").response();
     }
 
     @Transactional
-    public Map<String, Object> saveAllRolesPermissionMatrix(
+    public PermissionSaveResult saveAllRolesPermissionMatrixWithAudit(
             Map<String, List<Long>> rolePermissions,
-            String actor,
-            String userAgent,
-            String ipAddress
+            String actor
     ) {
+        List<PermissionAuditEntry> audits = new ArrayList<>();
         if (rolePermissions != null) {
             List<PageActionMapping> activeMappings = pageActionRepo.findByIsActiveTrue();
             for (Map.Entry<String, List<Long>> entry : rolePermissions.entrySet()) {
-                applyBulkRolePermissions(entry.getKey(), entry.getValue(), activeMappings, actor, userAgent, ipAddress);
+                PermissionAuditEntry audit = applyBulkRolePermissions(entry.getKey(), entry.getValue(), activeMappings, actor);
+                if (audit != null) {
+                    audits.add(audit);
+                }
             }
         }
-        return getAllRolesPermissionMatrixInternal();
+        return new PermissionSaveResult(getAllRolesPermissionMatrixInternal(), audits);
     }
 
     private Map<String, Object> buildSingleRoleSummary(
@@ -231,24 +243,22 @@ public class PermissionService {
         return row;
     }
 
-    private void applyBulkRolePermissions(
+    private PermissionAuditEntry applyBulkRolePermissions(
             String rawRoleId,
             List<Long> grantedPageActionIds,
             List<PageActionMapping> activeMappings,
-            String actor,
-            String userAgent,
-            String ipAddress
+            String actor
     ) {
         Long roleId;
         try {
             roleId = Long.parseLong(rawRoleId);
         } catch (NumberFormatException ignored) {
             // Skip invalid non-numeric role keys in bulk matrix payload
-            return;
+            return null;
         }
         Optional<Role> roleOpt = roleRepository.findById(roleId);
         if (roleOpt.isEmpty() || isSuperAdminRole(roleOpt.get())) {
-            return;
+            return null;
         }
         Role role = roleOpt.get();
         Set<Long> beforeIds = collectRoleGrantedIds(role.getId());
@@ -269,18 +279,16 @@ public class PermissionService {
                 ));
             }
         }
-        if (!diffs.isEmpty()) {
-            recordPermissionAudit(
-                    actor,
-                    String.valueOf(role.getId()),
-                    "Role: " + role.getName(),
-                    actor + " updated permissions for role " + role.getName() + " (" + diffs.size() + " change" + (diffs.size() == 1 ? "" : "s") + ")",
-                    diffs,
-                    "/admin/roles",
-                    userAgent,
-                    ipAddress
-            );
+        if (diffs.isEmpty()) {
+            return null;
         }
+        return buildPermissionAuditEntry(
+                String.valueOf(role.getId()),
+                "Role: " + role.getName(),
+                actor + " updated permissions for role " + role.getName() + " (" + diffs.size() + " change" + (diffs.size() == 1 ? "" : "s") + ")",
+                diffs,
+                "/admin/roles"
+        );
     }
 
     private Map<String, Object> getAllRolesPermissionMatrixInternal() {
@@ -335,16 +343,14 @@ public class PermissionService {
 
     @Transactional
     public Map<String, Object> saveRolePermissions(Long roleId, List<Long> grantedPageActionIds) {
-        return saveRolePermissions(roleId, grantedPageActionIds, "System", null, null);
+        return saveRolePermissionsWithAudit(roleId, grantedPageActionIds, "System").response();
     }
 
     @Transactional
-    public Map<String, Object> saveRolePermissions(
+    public PermissionSaveResult saveRolePermissionsWithAudit(
             Long roleId,
             List<Long> grantedPageActionIds,
-            String actor,
-            String userAgent,
-            String ipAddress
+            String actor
     ) {
         Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new IllegalArgumentException(roleNotFoundMsg));
@@ -372,20 +378,18 @@ public class PermissionService {
                 ));
             }
         }
+        List<PermissionAuditEntry> audits = new ArrayList<>();
         if (!diffs.isEmpty()) {
-            recordPermissionAudit(
-                    actor,
+            audits.add(buildPermissionAuditEntry(
                     String.valueOf(role.getId()),
                     "Role: " + role.getName(),
                     actor + " updated permissions for role " + role.getName() + " (" + diffs.size() + " change" + (diffs.size() == 1 ? "" : "s") + ")",
                     diffs,
-                    "/admin/roles",
-                    userAgent,
-                    ipAddress
-            );
+                    "/admin/roles"
+            ));
         }
 
-        return buildRoleMatrixResponseInternal(role);
+        return new PermissionSaveResult(buildRoleMatrixResponseInternal(role), audits);
     }
 
     @Transactional(readOnly = true)
@@ -397,16 +401,14 @@ public class PermissionService {
 
     @Transactional
     public Map<String, Object> saveUserOverrides(Long userId, List<Map<String, Object>> overrides) {
-        return saveUserOverrides(userId, overrides, "System", null, null);
+        return saveUserOverridesWithAudit(userId, overrides, "System").response();
     }
 
     @Transactional
-    public Map<String, Object> saveUserOverrides(
+    public PermissionSaveResult saveUserOverridesWithAudit(
             Long userId,
             List<Map<String, Object>> overrides,
-            String actor,
-            String userAgent,
-            String ipAddress
+            String actor
     ) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException(userNotFoundMsg));
@@ -437,20 +439,18 @@ public class PermissionService {
                 }
             }
         }
+        List<PermissionAuditEntry> audits = new ArrayList<>();
         if (!diffs.isEmpty()) {
-            recordPermissionAudit(
-                    actor,
+            audits.add(buildPermissionAuditEntry(
                     String.valueOf(user.getId()),
                     "User: " + user.getUsername(),
                     actor + " updated permission overrides for user " + user.getUsername() + " (" + diffs.size() + " change" + (diffs.size() == 1 ? "" : "s") + ")",
                     diffs,
-                    "/admin/users?editId=" + user.getId(),
-                    userAgent,
-                    ipAddress
-            );
+                    "/admin/users?editId=" + user.getId()
+            ));
         }
 
-        return buildUserMatrixResponseInternal(user);
+        return new PermissionSaveResult(buildUserMatrixResponseInternal(user), audits);
     }
 
     private String formatMappingKey(PageActionMapping pam) {
@@ -481,15 +481,12 @@ public class PermissionService {
         return item;
     }
 
-    private void recordPermissionAudit(
-            String actor,
+    private PermissionAuditEntry buildPermissionAuditEntry(
             String recordId,
             String recordLabel,
             String description,
             List<Map<String, String>> diffs,
-            String targetRoute,
-            String userAgent,
-            String ipAddress
+            String targetRoute
     ) {
         String changesJson = null;
         try {
@@ -499,21 +496,7 @@ public class PermissionService {
         } catch (JsonProcessingException ignored) {
             // Keep audit entry even if JSON diff serialization fails
         }
-        activityLogService.recordManualWithMeta(
-                actor,
-                "UPDATE",
-                "ROLE_MANAGEMENT",
-                "Permissions",
-                null,
-                null,
-                recordId,
-                recordLabel,
-                description,
-                changesJson,
-                targetRoute,
-                userAgent,
-                ipAddress
-        );
+        return new PermissionAuditEntry(recordId, recordLabel, description, changesJson, targetRoute);
     }
 
     private List<PermissionDTO> buildUserPermissionsInternal(User user) {

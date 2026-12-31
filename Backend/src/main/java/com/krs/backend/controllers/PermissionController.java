@@ -1,7 +1,10 @@
 package com.krs.backend.controllers;
 
 import com.krs.backend.dto.PermissionDTO;
+import com.krs.backend.services.ActivityLogService;
 import com.krs.backend.services.PermissionService;
+import com.krs.backend.services.PermissionService.PermissionAuditEntry;
+import com.krs.backend.services.PermissionService.PermissionSaveResult;
 import com.krs.backend.websocket.RealtimeEventInterceptor;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
@@ -25,9 +28,11 @@ import java.util.Map;
 public class PermissionController {
 
     private final PermissionService permissionService;
+    private final ActivityLogService activityLogService;
 
-    public PermissionController(PermissionService permissionService) {
+    public PermissionController(PermissionService permissionService, ActivityLogService activityLogService) {
         this.permissionService = permissionService;
+        this.activityLogService = activityLogService;
     }
 
     @GetMapping("/me")
@@ -61,6 +66,31 @@ public class PermissionController {
         return (ip != null && !ip.isBlank()) ? ip : request.getRemoteAddr();
     }
 
+    private void recordAuditEntries(List<PermissionAuditEntry> entries, String actor, HttpServletRequest request) {
+        if (entries == null || entries.isEmpty()) {
+            return;
+        }
+        String userAgent = request.getHeader("User-Agent");
+        String ip = extractIp(request);
+        for (PermissionAuditEntry entry : entries) {
+            activityLogService.recordManualWithMeta(
+                    actor,
+                    "UPDATE",
+                    "ROLE_MANAGEMENT",
+                    "Permissions",
+                    null,
+                    null,
+                    entry.recordId(),
+                    entry.recordLabel(),
+                    entry.description(),
+                    entry.changesJson(),
+                    entry.targetRoute(),
+                    userAgent,
+                    ip
+            );
+        }
+    }
+
     @PutMapping("/roles/matrix")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Object> saveAllRolesPermissionMatrix(
@@ -71,9 +101,9 @@ public class PermissionController {
         request.setAttribute(RealtimeEventInterceptor.ATTR_SKIP_HIERARCHY_NOTIF, Boolean.TRUE);
         String actor = principal != null ? principal.getName() : "System";
         try {
-            return ResponseEntity.ok(permissionService.saveAllRolesPermissionMatrix(
-                    rolePermissions, actor, request.getHeader("User-Agent"), extractIp(request)
-            ));
+            PermissionSaveResult result = permissionService.saveAllRolesPermissionMatrixWithAudit(rolePermissions, actor);
+            recordAuditEntries(result.auditEntries(), actor, request);
+            return ResponseEntity.ok(result.response());
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
@@ -100,9 +130,9 @@ public class PermissionController {
         request.setAttribute(RealtimeEventInterceptor.ATTR_SKIP_HIERARCHY_NOTIF, Boolean.TRUE);
         String actor = principal != null ? principal.getName() : "System";
         try {
-            return ResponseEntity.ok(permissionService.saveRolePermissions(
-                    roleId, grantedPageActionIds, actor, request.getHeader("User-Agent"), extractIp(request)
-            ));
+            PermissionSaveResult result = permissionService.saveRolePermissionsWithAudit(roleId, grantedPageActionIds, actor);
+            recordAuditEntries(result.auditEntries(), actor, request);
+            return ResponseEntity.ok(result.response());
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
@@ -129,9 +159,9 @@ public class PermissionController {
         request.setAttribute(RealtimeEventInterceptor.ATTR_SKIP_HIERARCHY_NOTIF, Boolean.TRUE);
         String actor = principal != null ? principal.getName() : "System";
         try {
-            return ResponseEntity.ok(permissionService.saveUserOverrides(
-                    userId, overrides, actor, request.getHeader("User-Agent"), extractIp(request)
-            ));
+            PermissionSaveResult result = permissionService.saveUserOverridesWithAudit(userId, overrides, actor);
+            recordAuditEntries(result.auditEntries(), actor, request);
+            return ResponseEntity.ok(result.response());
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
