@@ -16,27 +16,27 @@
 <div class="rab-kpi-grid">
   <div class="rab-kpi-card">
     <span class="rab-kpi-label">Active Projects</span>
-    <span class="rab-kpi-val accent">{{ globalSummary.activeProjects }}</span>
+    <span class="rab-kpi-val accent">{{ displayedKpiSummary.activeProjects }}</span>
   </div>
   <div class="rab-kpi-card">
     <span class="rab-kpi-label">Projects Billed</span>
-    <span class="rab-kpi-val">{{ globalSummary.projectsBilled }}</span>
+    <span class="rab-kpi-val">{{ displayedKpiSummary.projectsBilled }}</span>
   </div>
   <div class="rab-kpi-card">
     <span class="rab-kpi-label">Total RA Bills</span>
-    <span class="rab-kpi-val">{{ globalSummary.totalBills }}</span>
+    <span class="rab-kpi-val">{{ displayedKpiSummary.totalBills }}</span>
   </div>
   <div class="rab-kpi-card">
     <span class="rab-kpi-label">Total Gross Billed</span>
-    <span class="rab-kpi-val accent">₹{{ globalSummary.totalGrossBilled | number:'1.0-0' }}</span>
+    <span class="rab-kpi-val accent">₹{{ displayedKpiSummary.totalGrossBilled | number:'1.0-0' }}</span>
   </div>
   <div class="rab-kpi-card">
     <span class="rab-kpi-label">Total Net Payment</span>
-    <span class="rab-kpi-val green">₹{{ globalSummary.totalNetPayment | number:'1.0-0' }}</span>
+    <span class="rab-kpi-val green">₹{{ displayedKpiSummary.totalNetPayment | number:'1.0-0' }}</span>
   </div>
   <div class="rab-kpi-card">
     <span class="rab-kpi-label">Withheld Balance</span>
-    <span class="rab-kpi-val amber">₹{{ globalSummary.totalWithheldBalance | number:'1.0-0' }}</span>
+    <span class="rab-kpi-val amber">₹{{ displayedKpiSummary.totalWithheldBalance | number:'1.0-0' }}</span>
   </div>
 </div>
 
@@ -48,7 +48,7 @@
         Active Projects ({{ globalSummary.activeProjects }})
       </button>
       <button type="button" class="rab-view-tab" [class.active]="viewMode === 'bills'" (click)="switchViewMode('bills')">
-        All Submitted Bills ({{ globalSummary.totalBills }})
+        All Submitted Bills ({{ globalSummary.allBillsCount ?? globalSummary.totalBills }})
       </button>
     </div>
 
@@ -192,7 +192,7 @@
                     <button *ngIf="permissionService.can(PAGE_KEY, ACTION.CREATE)" type="button" class="btn btn-primary rab-btn-sm" (click)="openCreateModalForProject(row.projectId)">
                       + Submit Bill
                     </button>
-                    <button type="button" *ngIf="row.billCount > 0" type="button" class="btn btn-secondary rab-btn-sm" (click)="toggleExpandProject(row)">
+                    <button *ngIf="row.billCount > 0" type="button" class="btn btn-secondary rab-btn-sm" (click)="toggleExpandProject(row)">
                       {{ expandedProjectId === row.projectId ? 'Hide' : 'View Bills' }}
                     </button>
                   </div>

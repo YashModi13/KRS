@@ -243,7 +243,7 @@ export class AppComponent implements OnInit {
         });
       }),
       this.realtimeService.onTopicsSilent([T.PERMISSIONS, T.ROLES, T.USERS], () => {
-        this.permissionService.loadMyPermissions().subscribe({
+        this.permissionService.loadMyPermissions(true).subscribe({
           next: () => {
             this.redirectIfCurrentRouteRevoked();
             this.loadAiStatus();

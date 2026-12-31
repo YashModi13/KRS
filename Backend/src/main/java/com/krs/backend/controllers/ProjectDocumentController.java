@@ -96,10 +96,14 @@ public class ProjectDocumentController {
     @DeleteMapping("/documents/{documentId}")
     @PreAuthorize("@rbac.can('PROJECTS', 'DELETE')")
     public ResponseEntity<?> deleteDocument(@PathVariable Long documentId, Principal principal) {
-        String currentUser = principal != null ? principal.getName() : "System Admin";
-        documentService.deleteDocument(documentId, currentUser);
-        Map<String, Boolean> res = new HashMap<>();
-        res.put("success", true);
-        return ResponseEntity.ok(res);
+        try {
+            String currentUser = principal != null ? principal.getName() : "System Admin";
+            documentService.deleteDocument(documentId, currentUser);
+            Map<String, Boolean> res = new HashMap<>();
+            res.put("success", true);
+            return ResponseEntity.ok(res);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 }

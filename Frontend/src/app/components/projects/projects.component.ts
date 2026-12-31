@@ -875,10 +875,38 @@ export class ProjectsComponent implements OnInit, OnDestroy {
       this.toastService.error(Constants.FILE_UPLOAD.TOO_LARGE_MSG);
       return;
     }
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (!Constants.FILE_UPLOAD.ALLOWED_EXTENSIONS.includes(ext)) {
+      this.toastService.error(Constants.FILE_UPLOAD.INVALID_TYPE_MSG);
+      return;
+    }
     this.selectedFileToUpload = file;
     if (!this.uploadDocumentName) {
       this.uploadDocumentName = file.name;
     }
+  }
+
+  readonly documentAcceptAttr = Constants.FILE_UPLOAD.ACCEPT_ATTR;
+
+  isCloudDocument(doc: ProjectDocument): boolean {
+    return doc.storageType === 'S3' || !!doc.locationPath?.startsWith('s3://');
+  }
+
+  canPreviewDocument(doc: ProjectDocument): boolean {
+    const name = (doc.fileName || doc.documentName || '').toLowerCase();
+    return name.endsWith('.pdf') || name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.webp');
+  }
+
+  previewDocument(doc: ProjectDocument) {
+    if (!doc.id) return;
+    this.projectService.downloadProjectDocument(doc.id, true).subscribe({
+      next: (blob) => {
+        const blobUrl = URL.createObjectURL(blob);
+        window.open(blobUrl, '_blank', 'noopener,noreferrer');
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      },
+      error: () => this.toastService.error(Constants.FILE_UPLOAD.DOWNLOAD_FAILED_MSG)
+    });
   }
 
   submitUploadDocument() {

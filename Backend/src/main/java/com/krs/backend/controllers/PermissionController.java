@@ -2,6 +2,8 @@ package com.krs.backend.controllers;
 
 import com.krs.backend.dto.PermissionDTO;
 import com.krs.backend.services.PermissionService;
+import com.krs.backend.websocket.RealtimeEventInterceptor;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -54,13 +56,24 @@ public class PermissionController {
         return ResponseEntity.ok(permissionService.getAllRolesPermissionMatrix());
     }
 
+    private String extractIp(HttpServletRequest request) {
+        String ip = request.getHeader("X-Forwarded-For");
+        return (ip != null && !ip.isBlank()) ? ip : request.getRemoteAddr();
+    }
+
     @PutMapping("/roles/matrix")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Object> saveAllRolesPermissionMatrix(
-            @RequestBody Map<String, List<Long>> rolePermissions
+            @RequestBody Map<String, List<Long>> rolePermissions,
+            Principal principal,
+            HttpServletRequest request
     ) {
+        request.setAttribute(RealtimeEventInterceptor.ATTR_SKIP_HIERARCHY_NOTIF, Boolean.TRUE);
+        String actor = principal != null ? principal.getName() : "System";
         try {
-            return ResponseEntity.ok(permissionService.saveAllRolesPermissionMatrix(rolePermissions));
+            return ResponseEntity.ok(permissionService.saveAllRolesPermissionMatrix(
+                    rolePermissions, actor, request.getHeader("User-Agent"), extractIp(request)
+            ));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
@@ -80,10 +93,16 @@ public class PermissionController {
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Object> updateRolePermissions(
             @PathVariable Long roleId,
-            @RequestBody List<Long> grantedPageActionIds
+            @RequestBody List<Long> grantedPageActionIds,
+            Principal principal,
+            HttpServletRequest request
     ) {
+        request.setAttribute(RealtimeEventInterceptor.ATTR_SKIP_HIERARCHY_NOTIF, Boolean.TRUE);
+        String actor = principal != null ? principal.getName() : "System";
         try {
-            return ResponseEntity.ok(permissionService.saveRolePermissions(roleId, grantedPageActionIds));
+            return ResponseEntity.ok(permissionService.saveRolePermissions(
+                    roleId, grantedPageActionIds, actor, request.getHeader("User-Agent"), extractIp(request)
+            ));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
@@ -103,10 +122,16 @@ public class PermissionController {
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Object> updateUserPermissions(
             @PathVariable Long userId,
-            @RequestBody List<Map<String, Object>> overrides
+            @RequestBody List<Map<String, Object>> overrides,
+            Principal principal,
+            HttpServletRequest request
     ) {
+        request.setAttribute(RealtimeEventInterceptor.ATTR_SKIP_HIERARCHY_NOTIF, Boolean.TRUE);
+        String actor = principal != null ? principal.getName() : "System";
         try {
-            return ResponseEntity.ok(permissionService.saveUserOverrides(userId, overrides));
+            return ResponseEntity.ok(permissionService.saveUserOverrides(
+                    userId, overrides, actor, request.getHeader("User-Agent"), extractIp(request)
+            ));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }

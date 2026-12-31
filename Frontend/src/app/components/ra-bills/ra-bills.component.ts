@@ -58,6 +58,20 @@ export class RaBillsComponent implements OnInit, OnDestroy {
     totalWithheldBalance: 0
   };
 
+  get displayedKpiSummary(): RaBillGlobalSummary {
+    if (this.viewMode === 'bills') {
+      return {
+        activeProjects: this.globalSummary.activeProjects,
+        projectsBilled: this.globalSummary.allProjectsBilled ?? this.globalSummary.projectsBilled,
+        totalBills: this.globalSummary.allBillsCount ?? this.globalSummary.totalBills,
+        totalGrossBilled: this.globalSummary.allGrossBilled ?? this.globalSummary.totalGrossBilled,
+        totalNetPayment: this.globalSummary.allNetPayment ?? this.globalSummary.totalNetPayment,
+        totalWithheldBalance: this.globalSummary.allWithheldBalance ?? this.globalSummary.totalWithheldBalance
+      };
+    }
+    return this.globalSummary;
+  }
+
   // Expanded inline bill rows per project
   expandedProjectId: number | null = null;
   expandedBills: RaBill[] = [];

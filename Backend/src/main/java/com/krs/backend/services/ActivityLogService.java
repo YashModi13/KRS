@@ -106,6 +106,28 @@ public class ActivityLogService {
             String changesJson,
             String targetRoute
     ) {
+        recordManualWithMeta(actorUsername, action, moduleKey, moduleLabel, projectId, tenderId,
+                recordId, recordLabel, description, changesJson, targetRoute, null, null);
+    }
+
+    public void recordManualWithMeta(
+            String actorUsername,
+            String action,
+            String moduleKey,
+            String moduleLabel,
+            Long projectId,
+            String tenderId,
+            String recordId,
+            String recordLabel,
+            String description,
+            String changesJson,
+            String targetRoute,
+            String userAgent,
+            String ipAddress
+    ) {
+        String browserDevice = summarizeUserAgent(userAgent);
+        String cleanIp = cleanIpAddress(ipAddress);
+        LocalDateTime eventTime = AppTime.nowDateTime();
         virtualExecutor.execute(() -> {
             try {
                 User actor = userRepository.findUserByUsername(actorUsername);
@@ -121,10 +143,12 @@ public class ActivityLogService {
                         .tenderId(tenderId)
                         .recordId(recordId)
                         .recordLabel(recordLabel)
-                        .description(description)
+                        .description(clamp(description, 1500))
                         .changesJson(changesJson)
                         .targetRoute(targetRoute)
-                        .createdAt(AppTime.nowDateTime())
+                        .browserDevice(browserDevice)
+                        .ipAddress(cleanIp)
+                        .createdAt(eventTime)
                         .build();
                 activityLogRepository.save(entry);
             } catch (RuntimeException ex) {

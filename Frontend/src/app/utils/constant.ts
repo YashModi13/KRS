@@ -441,6 +441,9 @@ export const Constants = {
   FILE_UPLOAD: {
     MAX_SIZE_MB: 25,
     MAX_SIZE_BYTES: 25 * 1024 * 1024,
+    ALLOWED_EXTENSIONS: ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'csv'],
+    ACCEPT_ATTR: '.pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv',
+    INVALID_TYPE_MSG: 'Unsupported file type. Allowed: PDF, images (PNG/JPG/WEBP), Office files (DOC/DOCX/XLS/XLSX), TXT, CSV.',
     TOO_LARGE_MSG: 'File size exceeds the maximum allowed limit (25 MB).',
     DOWNLOAD_FAILED_MSG: 'Failed to open or download file.'
   },

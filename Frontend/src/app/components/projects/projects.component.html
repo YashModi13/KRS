@@ -1104,6 +1104,7 @@
             <tr>
               <th style="padding: 12px 16px;">Document Name</th>
               <th>Notes / Description</th>
+              <th>Storage</th>
               <th>Uploaded Date</th>
               <th>Uploaded By</th>
               <th class="text-center">Actions</th>
@@ -1115,21 +1116,29 @@
                 📄 {{doc.documentName}}
               </td>
               <td>{{doc.notes || 'No description notes'}}</td>
+              <td>
+                <span class="badge" [ngClass]="isCloudDocument(doc) ? 'badge-success' : 'badge-warning'">
+                  {{ isCloudDocument(doc) ? 'Cloud (S3)' : 'Server Local' }}
+                </span>
+              </td>
               <td style="font-weight: 600;">
                 📅 {{doc.uploadedDate ? (doc.uploadedDate | localDateTime:'dd MMM yyyy, hh:mm a') : 'N/A'}}
               </td>
               <td>👤 {{doc.createdBy || 'System Admin'}}</td>
               <td class="text-center actions-cell">
+                <button *ngIf="canPreviewDocument(doc)" type="button" class="btn-icon edit" title="Preview Document" (click)="previewDocument(doc)">
+                  👁️
+                </button>
                 <button type="button" class="btn-icon edit" title="Download Document" (click)="downloadDocument(doc)">
                   📥
                 </button>
                 <button *ngIf="permissionService.can(PAGE_KEY, ACTION.DELETE)" type="button" class="btn-icon del" title="Delete Document" (click)="deleteDocument(doc.id, $event)">
-                  🗑️
+                  <img [src]="ICONS.DELETE" alt="Delete" class="krs-btn-icon-img">
                 </button>
               </td>
             </tr>
             <tr *ngIf="!projectDocuments || projectDocuments.length === 0">
-              <td colspan="5" style="text-align: center; color: var(--muted); padding: 30px;">
+              <td colspan="6" style="text-align: center; color: var(--muted); padding: 30px;">
                 No files uploaded for this project yet. Click "+ Upload New Document" to attach project files.
               </td>
             </tr>
@@ -1168,8 +1177,11 @@
       <label for="uploadFileInput"
         style="display: block; font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 6px;">Select
         Document File *</label>
-      <input id="uploadFileInput" type="file" (change)="onFileSelected($event)" class="col-filter"
+      <input id="uploadFileInput" type="file" [attr.accept]="documentAcceptAttr" (change)="onFileSelected($event)" class="col-filter"
         style="padding: 8px;">
+      <div style="font-size: 11px; color: var(--muted); margin-top: 4px;">
+        Allowed: PDF, PNG, JPG, WEBP, DOC/DOCX, XLS/XLSX, TXT, CSV (max 25 MB)
+      </div>
       <div style="font-size: 11px; color: var(--muted); margin-top: 4px;" *ngIf="selectedFileToUpload">
         Selected: <strong>{{selectedFileToUpload.name}}</strong> ({{(selectedFileToUpload.size / 1024).toFixed(1)}} KB)
       </div>

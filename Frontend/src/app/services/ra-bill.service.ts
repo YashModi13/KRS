@@ -35,6 +35,11 @@ export interface RaBillGlobalSummary {
   totalGrossBilled: number;
   totalNetPayment: number;
   totalWithheldBalance: number;
+  allProjectsBilled?: number;
+  allBillsCount?: number;
+  allGrossBilled?: number;
+  allNetPayment?: number;
+  allWithheldBalance?: number;
 }
 
 export interface RaBillActiveProjectsResponse {

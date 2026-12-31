@@ -97,6 +97,7 @@ public class RaBillService {
         String effectiveScope = hasText(scope) ? scope.trim().toLowerCase(Locale.ENGLISH) : "active";
 
         Map<Long, BigDecimal[]> aggMap = loadProjectAggregates();
+        Set<Long> activeProjectIds = loadActiveProjectIds();
         Map<Long, RaBill> latestBillMap = loadLatestBillByProject();
         Map<String, String> deptMap = loadDepartmentNameMap();
 
@@ -112,7 +113,7 @@ public class RaBillService {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("data", rows);
         response.put("total", page.getTotalElements());
-        response.put("summary", buildGlobalSummary(aggMap));
+        response.put("summary", buildGlobalSummary(effectiveScope, aggMap, activeProjectIds));
         return response;
     }
 
@@ -248,32 +249,61 @@ public class RaBillService {
         return row;
     }
 
-    private Map<String, Object> buildGlobalSummary(Map<Long, BigDecimal[]> aggMap) {
-        long totalBills = 0L;
-        BigDecimal totalGross = BigDecimal.ZERO;
-        BigDecimal totalNet = BigDecimal.ZERO;
-        BigDecimal totalWithheld = BigDecimal.ZERO;
-
-        for (BigDecimal[] agg : aggMap.values()) {
-            totalBills += agg[0].longValue();
-            totalGross = totalGross.add(agg[1]);
-            totalNet = totalNet.add(agg[2]);
-            totalWithheld = totalWithheld.add(agg[3]);
-        }
-
-        long activeCount = projectRepository.count((root, query, cb) -> {
+    private Set<Long> loadActiveProjectIds() {
+        return projectRepository.findAll((root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             addActiveProjectPredicates(root, cb, predicates);
             return cb.and(predicates.toArray(new Predicate[0]));
-        });
+        }).stream().map(Project::getId).collect(Collectors.toSet());
+    }
+
+    private Map<String, Object> buildGlobalSummary(String scope, Map<Long, BigDecimal[]> aggMap, Set<Long> activeProjectIds) {
+        long allBills = 0L;
+        BigDecimal allGross = BigDecimal.ZERO;
+        BigDecimal allNet = BigDecimal.ZERO;
+        BigDecimal allWithheld = BigDecimal.ZERO;
+
+        long scopedProjectsBilled = 0L;
+        long scopedBills = 0L;
+        BigDecimal scopedGross = BigDecimal.ZERO;
+        BigDecimal scopedNet = BigDecimal.ZERO;
+        BigDecimal scopedWithheld = BigDecimal.ZERO;
+
+        boolean activeOnly = "active".equals(scope);
+        boolean unbilledOnly = "unbilled".equals(scope);
+
+        for (Map.Entry<Long, BigDecimal[]> entry : aggMap.entrySet()) {
+            Long projectId = entry.getKey();
+            BigDecimal[] agg = entry.getValue();
+            long count = agg[0].longValue();
+
+            allBills += count;
+            allGross = allGross.add(agg[1]);
+            allNet = allNet.add(agg[2]);
+            allWithheld = allWithheld.add(agg[3]);
+
+            boolean includeInScope = !unbilledOnly && (!activeOnly || activeProjectIds.contains(projectId));
+            if (includeInScope) {
+                scopedProjectsBilled++;
+                scopedBills += count;
+                scopedGross = scopedGross.add(agg[1]);
+                scopedNet = scopedNet.add(agg[2]);
+                scopedWithheld = scopedWithheld.add(agg[3]);
+            }
+        }
 
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("activeProjects", activeCount);
-        summary.put("projectsBilled", aggMap.size());
-        summary.put("totalBills", totalBills);
-        summary.put("totalGrossBilled", totalGross);
-        summary.put("totalNetPayment", totalNet);
-        summary.put("totalWithheldBalance", totalWithheld);
+        summary.put("activeProjects", (long) activeProjectIds.size());
+        summary.put("projectsBilled", scopedProjectsBilled);
+        summary.put("totalBills", scopedBills);
+        summary.put("totalGrossBilled", scopedGross);
+        summary.put("totalNetPayment", scopedNet);
+        summary.put("totalWithheldBalance", scopedWithheld);
+        summary.put("allProjectsBilled", (long) aggMap.size());
+        summary.put("allBillsCount", allBills);
+        summary.put("allGrossBilled", allGross);
+        summary.put("allNetPayment", allNet);
+        summary.put("allWithheldBalance", allWithheld);
         return summary;
     }
 

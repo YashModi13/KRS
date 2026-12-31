@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Subject, Subscription } from 'rxjs';
-import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged, filter } from 'rxjs/operators';
 import {
   ActivityLogEntry,
   ActivityLogFilters,
@@ -13,6 +13,7 @@ import {
 import { PermissionService } from '../../../services/permission.service';
 import { ToastService } from '../../../services/toast.service';
 import { RealtimeService } from '../../../services/realtime.service';
+import { LoadingService } from '../../../services/loading.service';
 import { formatIstDateTime, getTodayIstIso } from '../../../utils/date-time.util';
 import { Constants } from '../../../utils/constant';
 
@@ -36,6 +37,7 @@ export class ActivityLogComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly toastService = inject(ToastService);
   private readonly realtimeService = inject(RealtimeService);
+  private readonly loadingService = inject(LoadingService);
 
   private readonly searchSubject = new Subject<string>();
   private wsSub?: Subscription;
@@ -75,11 +77,15 @@ export class ActivityLogComponent implements OnInit, OnDestroy {
     this.loadFilterOptions();
     this.loadLogs();
 
-    this.wsSub = this.realtimeService.events$.subscribe(ev => {
-      if (ev.topics?.includes('ALL') || ev.topics?.includes('USERS')) {
+    this.wsSub = this.realtimeService.events$.pipe(
+      filter(ev => ev.type === 'DATA_CHANGED'),
+      filter(ev => (ev.topics || []).some(t => t !== 'PRESENCE' && t !== 'NOTIFICATIONS')),
+      debounceTime(500)
+    ).subscribe(() => {
+      this.loadingService.runSilently(() => {
         this.loadFilterOptions();
         this.loadLogs(false);
-      }
+      });
     });
   }
 

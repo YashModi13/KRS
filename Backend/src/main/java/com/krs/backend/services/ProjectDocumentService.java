@@ -4,6 +4,9 @@ import com.krs.backend.models.Project;
 import com.krs.backend.models.ProjectDocument;
 import com.krs.backend.repositories.ProjectDocumentRepository;
 import com.krs.backend.repositories.ProjectRepository;
+import com.krs.backend.utils.AppTime;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
@@ -19,11 +22,12 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 
 @Service
 public class ProjectDocumentService {
+
+    private static final Logger log = LoggerFactory.getLogger(ProjectDocumentService.class);
 
     private final ProjectDocumentRepository documentRepository;
     private final ProjectRepository projectRepository;
@@ -73,7 +77,7 @@ public class ProjectDocumentService {
         String storedFileName = "project_" + projectId + "_" + userPrefix + "_" + System.currentTimeMillis() + "_" + sanitizedFileName;
         String storedPath = storeDocumentFile(storedFileName, file);
 
-        ZoneId zone = ZoneId.systemDefault();
+        LocalDateTime now = AppTime.nowDateTime();
         String actor = currentUser != null ? currentUser : "System Admin";
         ProjectDocument doc = ProjectDocument.builder()
                 .project(project)
@@ -81,15 +85,35 @@ public class ProjectDocumentService {
                 .fileName(originalFilename.length() > 255 ? originalFilename.substring(0, 255) : originalFilename)
                 .notes(notes)
                 .locationPath(storedPath)
-                .uploadedDate(LocalDateTime.now(zone))
-                .createdDate(LocalDateTime.now(zone))
+                .uploadedDate(now)
+                .createdDate(now)
                 .createdBy(actor)
-                .updateDate(LocalDateTime.now(zone))
+                .updateDate(now)
                 .updatedBy(actor)
                 .isActive(true)
                 .build();
 
-        return documentRepository.save(doc);
+        try {
+            return documentRepository.save(doc);
+        } catch (RuntimeException ex) {
+            cleanupStoredObject(storedPath);
+            throw ex;
+        }
+    }
+
+    private void cleanupStoredObject(String storedPath) {
+        if (storedPath == null || storedPath.isBlank()) {
+            return;
+        }
+        if (s3StorageService.isS3Reference(storedPath)) {
+            s3StorageService.deleteObject(s3StorageService.extractKey(storedPath));
+            return;
+        }
+        try {
+            Files.deleteIfExists(Paths.get(storedPath).normalize());
+        } catch (IOException ioEx) {
+            log.warn("Failed to clean up local uploaded file '{}': {}", storedPath, ioEx.getMessage());
+        }
     }
 
     private String storeDocumentFile(String storedFileName, MultipartFile file) throws IOException {
@@ -135,6 +159,9 @@ public class ProjectDocumentService {
 
     public Resource loadDocumentAsResource(Long documentId) throws IOException {
         ProjectDocument doc = getDocumentById(documentId);
+        if (Boolean.FALSE.equals(doc.getIsActive())) {
+            throw new IllegalArgumentException("Document not found with id: " + documentId);
+        }
         String storedPath = doc.getLocationPath();
         if (storedPath == null || storedPath.isBlank()) {
             throw new FileNotFoundException("No storage path found for document: " + doc.getFileName());
@@ -160,12 +187,12 @@ public class ProjectDocumentService {
     public void deleteDocument(Long documentId, String currentUser) {
         ProjectDocument doc = getDocumentById(documentId);
         String storedPath = doc.getLocationPath();
+        doc.setIsActive(false);
+        doc.setUpdateDate(AppTime.nowDateTime());
+        doc.setUpdatedBy(currentUser != null ? currentUser : "System Admin");
+        documentRepository.save(doc);
         if (storedPath != null && s3StorageService.isS3Reference(storedPath)) {
             s3StorageService.deleteObject(s3StorageService.extractKey(storedPath));
         }
-        doc.setIsActive(false);
-        doc.setUpdateDate(LocalDateTime.now(ZoneId.systemDefault()));
-        doc.setUpdatedBy(currentUser != null ? currentUser : "System Admin");
-        documentRepository.save(doc);
     }
 }

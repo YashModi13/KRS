@@ -490,6 +490,7 @@ export interface ProjectDocument {
   notes?: string;
   uploadedDate?: string;
   locationPath?: string;
+  storageType?: 'S3' | 'LOCAL';
   createdDate?: string;
   createdBy?: string;
   updateDate?: string;

@@ -327,6 +327,19 @@ Default route `""` and wildcard `**` redirect to `/dashboard`.
 
 ## 8. Recent Updates Log
 
+- **2026-12-31: Detailed Permission Audit Diffs & Live WebSocket Permission Sync**
+  - Fixed `app.component.ts` WebSocket handler for `PERMISSIONS`/`ROLES`/`USERS` to pass `force = true` to `permissionService.loadMyPermissions(true)` (previously `loadMyPermissions()` returned cached empty `of([])` when already loaded, blocking live permission updates without page refresh).
+  - Updated `PermissionService` & `PermissionController` (`saveRolePermissions`, `saveAllRolesPermissionMatrix`, `saveUserOverrides`) to record exact Old → New permission diffs (`<PAGE> · <ACTION>: Allowed → Denied` or `Inherit (Role) → Allow/Deny Override`), target Role/User ID, label, route, browser/device, and IP in `activity_logs` via `ActivityLogService.recordManualWithMeta(...)` (skipping the empty generic row via `ATTR_SKIP_HIERARCHY_NOTIF` while preserving live `PERMISSIONS,ROLES,USERS` WebSocket broadcasts).
+  - Updated `/admin/activity-log` (`activity-log.component.ts`) to silently auto-refresh (debounced `500ms`) on all non-presence/non-notification `DATA_CHANGED` WebSocket events.
+
+- **2026-12-31: Project Documents S3 Upload Audit & Hardening**
+  - Audited end-to-end **Project Documents** upload/download/delete flow (`ProjectDocumentController`, `ProjectDocumentService`, `S3StorageService`, `projects.component.{ts,html}`). Confirmed Neon S3 bucket storage (`documents/` prefix, `s3://` reference, `25 MB` max).
+  - Hardened `ProjectDocumentService` & `ProjectDocument`: switched timestamps to `AppTime.nowDateTime()` (`Asia/Kolkata` IST), added orphan S3/local cleanup if DB save fails after upload, reversed delete order (DB soft-delete first, then S3 delete), blocked downloads of soft-deleted documents, returned HTTP `404` on missing delete ID, and exposed transient `storageType` (`S3` / `LOCAL`).
+  - Updated **Projects → Documents** UI (`constant.ts`, `project.service.ts`, `projects.component.{ts,html}`) with allowed-extension `accept` filter & validation, **Storage** badge (`Cloud (S3)` / `Server Local`), inline **Preview** button for PDF/image files (`?inline=true`), and shared `Constants.ICONS.DELETE` icon.
+
+- **2026-12-31: RA Bills KPI Scope Sync (Active vs Completed Projects)**
+  - Fixed `RaBillService.buildGlobalSummary(...)` so KPI totals (`Projects Billed`, `Total RA Bills`, `Total Gross Billed`, `Total Net Payment`, `Withheld Balance`) match the selected project scope: on `Active Projects`, completed projects are excluded from those KPIs (showing only active projects' bills/totals), while `allBillsCount` / `all*` totals keep the **All Submitted Bills** tab and its badge accurate (`ra-bill.service.ts`, `ra-bills.component.{ts,html}`). Also removed a duplicate `type="button"` on the `View Bills` button.
+
 - **2026-12-31: Activity Log Full-Database Filter Options**
   - Replaced paginated `projectService.getAllProjects(200, 0)` in `/admin/activity-log` with `ActivityLogRepository.findDistinctProjects()` (`GROUP BY projectId` across all rows of `activity_logs`, including deleted projects and with zero pagination cap), returned as `projects` from `GET /api/admin/activity-logs/filters`.
   - Confirmed all filter dropdowns (`User`, `Tab / Module`, `Project`, `Action`), KPI aggregates, and search/date filters execute directly against the full database, and expanded search to also match `action`, `moduleKey`, and `browserDevice`.

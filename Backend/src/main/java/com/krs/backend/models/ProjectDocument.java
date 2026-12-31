@@ -3,8 +3,8 @@ package com.krs.backend.models;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.krs.backend.utils.AppTime;
 
 @Getter
 @Setter
@@ -55,17 +55,22 @@ public class ProjectDocument {
     @Builder.Default
     private Boolean isActive = true;
 
+    @Transient
+    public String getStorageType() {
+        return locationPath != null && locationPath.startsWith("s3://") ? "S3" : "LOCAL";
+    }
+
     @PrePersist
     protected void onCreate() {
-        ZoneId zone = ZoneId.systemDefault();
-        if (uploadedDate == null) uploadedDate = LocalDateTime.now(zone);
-        if (createdDate == null) createdDate = LocalDateTime.now(zone);
-        if (updateDate == null) updateDate = LocalDateTime.now(zone);
+        LocalDateTime now = AppTime.nowDateTime();
+        if (uploadedDate == null) uploadedDate = now;
+        if (createdDate == null) createdDate = now;
+        if (updateDate == null) updateDate = now;
         if (isActive == null) isActive = true;
     }
 
     @PreUpdate
     protected void onUpdate() {
-        updateDate = LocalDateTime.now(ZoneId.systemDefault());
+        updateDate = AppTime.nowDateTime();
     }
 }

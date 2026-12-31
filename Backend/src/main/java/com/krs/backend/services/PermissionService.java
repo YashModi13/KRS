@@ -1,5 +1,7 @@
 package com.krs.backend.services;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krs.backend.dto.PermissionDTO;
 import com.krs.backend.models.PageActionMapping;
 import com.krs.backend.models.Role;
@@ -34,12 +36,14 @@ public class PermissionService {
     private static final String SOURCE_USER_ALLOW = "USER_ALLOW";
     private static final String SOURCE_USER_DENY = "USER_DENY";
     private static final String SOURCE_NONE = "NONE";
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PageActionMappingRepository pageActionRepo;
     private final RolePageActionMappingRepository roleActionRepo;
     private final UserPageActionMappingRepository userActionRepo;
+    private final ActivityLogService activityLogService;
 
     @Value("${app.messages.rbac.role-not-found:Role not found.}")
     private String roleNotFoundMsg;
@@ -55,13 +59,15 @@ public class PermissionService {
             RoleRepository roleRepository,
             PageActionMappingRepository pageActionRepo,
             RolePageActionMappingRepository roleActionRepo,
-            UserPageActionMappingRepository userActionRepo
+            UserPageActionMappingRepository userActionRepo,
+            ActivityLogService activityLogService
     ) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.pageActionRepo = pageActionRepo;
         this.roleActionRepo = roleActionRepo;
         this.userActionRepo = userActionRepo;
+        this.activityLogService = activityLogService;
     }
 
     @Transactional(readOnly = true)
@@ -150,10 +156,20 @@ public class PermissionService {
 
     @Transactional
     public Map<String, Object> saveAllRolesPermissionMatrix(Map<String, List<Long>> rolePermissions) {
+        return saveAllRolesPermissionMatrix(rolePermissions, "System", null, null);
+    }
+
+    @Transactional
+    public Map<String, Object> saveAllRolesPermissionMatrix(
+            Map<String, List<Long>> rolePermissions,
+            String actor,
+            String userAgent,
+            String ipAddress
+    ) {
         if (rolePermissions != null) {
             List<PageActionMapping> activeMappings = pageActionRepo.findByIsActiveTrue();
             for (Map.Entry<String, List<Long>> entry : rolePermissions.entrySet()) {
-                applyBulkRolePermissions(entry.getKey(), entry.getValue(), activeMappings);
+                applyBulkRolePermissions(entry.getKey(), entry.getValue(), activeMappings, actor, userAgent, ipAddress);
             }
         }
         return getAllRolesPermissionMatrixInternal();
@@ -218,7 +234,10 @@ public class PermissionService {
     private void applyBulkRolePermissions(
             String rawRoleId,
             List<Long> grantedPageActionIds,
-            List<PageActionMapping> activeMappings
+            List<PageActionMapping> activeMappings,
+            String actor,
+            String userAgent,
+            String ipAddress
     ) {
         Long roleId;
         try {
@@ -232,11 +251,35 @@ public class PermissionService {
             return;
         }
         Role role = roleOpt.get();
+        Set<Long> beforeIds = collectRoleGrantedIds(role.getId());
         Set<Long> grantedSet = grantedPageActionIds == null
                 ? new HashSet<>()
                 : new HashSet<>(grantedPageActionIds);
+        List<Map<String, String>> diffs = new ArrayList<>();
         for (PageActionMapping pam : activeMappings) {
-            upsertRoleMapping(role, pam, grantedSet.contains(pam.getId()));
+            boolean wasAllowed = beforeIds.contains(pam.getId());
+            boolean shouldGrant = grantedSet.contains(pam.getId());
+            upsertRoleMapping(role, pam, shouldGrant);
+            if (wasAllowed != shouldGrant) {
+                diffs.add(buildDiffField(
+                        formatMappingKey(pam),
+                        formatMappingLabel(pam),
+                        wasAllowed ? "Allowed" : "Denied",
+                        shouldGrant ? "Allowed" : "Denied"
+                ));
+            }
+        }
+        if (!diffs.isEmpty()) {
+            recordPermissionAudit(
+                    actor,
+                    String.valueOf(role.getId()),
+                    "Role: " + role.getName(),
+                    actor + " updated permissions for role " + role.getName() + " (" + diffs.size() + " change" + (diffs.size() == 1 ? "" : "s") + ")",
+                    diffs,
+                    "/admin/roles",
+                    userAgent,
+                    ipAddress
+            );
         }
     }
 
@@ -292,20 +335,54 @@ public class PermissionService {
 
     @Transactional
     public Map<String, Object> saveRolePermissions(Long roleId, List<Long> grantedPageActionIds) {
+        return saveRolePermissions(roleId, grantedPageActionIds, "System", null, null);
+    }
+
+    @Transactional
+    public Map<String, Object> saveRolePermissions(
+            Long roleId,
+            List<Long> grantedPageActionIds,
+            String actor,
+            String userAgent,
+            String ipAddress
+    ) {
         Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new IllegalArgumentException(roleNotFoundMsg));
         if (isSuperAdminRole(role)) {
             throw new IllegalArgumentException(superAdminProtectedMsg);
         }
 
+        Set<Long> beforeIds = collectRoleGrantedIds(role.getId());
         Set<Long> grantedSet = grantedPageActionIds == null
                 ? new HashSet<>()
                 : new HashSet<>(grantedPageActionIds);
 
         List<PageActionMapping> activeMappings = pageActionRepo.findByIsActiveTrue();
+        List<Map<String, String>> diffs = new ArrayList<>();
         for (PageActionMapping pam : activeMappings) {
+            boolean wasAllowed = beforeIds.contains(pam.getId());
             boolean shouldGrant = grantedSet.contains(pam.getId());
             upsertRoleMapping(role, pam, shouldGrant);
+            if (wasAllowed != shouldGrant) {
+                diffs.add(buildDiffField(
+                        formatMappingKey(pam),
+                        formatMappingLabel(pam),
+                        wasAllowed ? "Allowed" : "Denied",
+                        shouldGrant ? "Allowed" : "Denied"
+                ));
+            }
+        }
+        if (!diffs.isEmpty()) {
+            recordPermissionAudit(
+                    actor,
+                    String.valueOf(role.getId()),
+                    "Role: " + role.getName(),
+                    actor + " updated permissions for role " + role.getName() + " (" + diffs.size() + " change" + (diffs.size() == 1 ? "" : "s") + ")",
+                    diffs,
+                    "/admin/roles",
+                    userAgent,
+                    ipAddress
+            );
         }
 
         return buildRoleMatrixResponseInternal(role);
@@ -320,19 +397,123 @@ public class PermissionService {
 
     @Transactional
     public Map<String, Object> saveUserOverrides(Long userId, List<Map<String, Object>> overrides) {
+        return saveUserOverrides(userId, overrides, "System", null, null);
+    }
+
+    @Transactional
+    public Map<String, Object> saveUserOverrides(
+            Long userId,
+            List<Map<String, Object>> overrides,
+            String actor,
+            String userAgent,
+            String ipAddress
+    ) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException(userNotFoundMsg));
         if (isSuperAdmin(user)) {
             throw new IllegalArgumentException(superAdminProtectedMsg);
         }
 
+        Map<Long, Boolean> beforeOverrides = collectUserOverrides(user.getId());
+        Map<Long, PageActionMapping> mappingById = new HashMap<>();
+        for (PageActionMapping pam : pageActionRepo.findByIsActiveTrue()) {
+            mappingById.put(pam.getId(), pam);
+        }
+
+        List<Map<String, String>> diffs = new ArrayList<>();
         if (overrides != null) {
             for (Map<String, Object> entry : overrides) {
                 applySingleUserOverride(user, entry);
+                if (entry != null && entry.get("pageActionId") instanceof Number num) {
+                    Long pamId = num.longValue();
+                    Boolean oldVal = beforeOverrides.get(pamId);
+                    Boolean newVal = entry.get("isAllowed") instanceof Boolean b ? b : null;
+                    if (!java.util.Objects.equals(oldVal, newVal)) {
+                        PageActionMapping pam = mappingById.get(pamId);
+                        String key = pam != null ? formatMappingKey(pam) : ("perm_" + pamId);
+                        String label = pam != null ? formatMappingLabel(pam) : ("Permission #" + pamId);
+                        diffs.add(buildDiffField(key, label, formatOverrideValue(oldVal), formatOverrideValue(newVal)));
+                    }
+                }
             }
+        }
+        if (!diffs.isEmpty()) {
+            recordPermissionAudit(
+                    actor,
+                    String.valueOf(user.getId()),
+                    "User: " + user.getUsername(),
+                    actor + " updated permission overrides for user " + user.getUsername() + " (" + diffs.size() + " change" + (diffs.size() == 1 ? "" : "s") + ")",
+                    diffs,
+                    "/admin/users?editId=" + user.getId(),
+                    userAgent,
+                    ipAddress
+            );
         }
 
         return buildUserMatrixResponseInternal(user);
+    }
+
+    private String formatMappingKey(PageActionMapping pam) {
+        String page = pam.getPage() != null ? pam.getPage().getPageName() : "MODULE";
+        String action = pam.getAction() != null ? pam.getAction().getActionName() : "ACTION";
+        return (page + "_" + action).toLowerCase();
+    }
+
+    private String formatMappingLabel(PageActionMapping pam) {
+        String page = pam.getPage() != null ? pam.getPage().getPageName() : "Module";
+        String action = pam.getAction() != null ? pam.getAction().getActionName() : "Action";
+        return page + " · " + action;
+    }
+
+    private String formatOverrideValue(Boolean value) {
+        if (value == null) {
+            return "Inherit (Role)";
+        }
+        return value ? "Allow Override" : "Deny Override";
+    }
+
+    private Map<String, String> buildDiffField(String field, String label, String oldValue, String newValue) {
+        Map<String, String> item = new LinkedHashMap<>();
+        item.put("field", field);
+        item.put("label", label);
+        item.put("oldValue", oldValue);
+        item.put("newValue", newValue);
+        return item;
+    }
+
+    private void recordPermissionAudit(
+            String actor,
+            String recordId,
+            String recordLabel,
+            String description,
+            List<Map<String, String>> diffs,
+            String targetRoute,
+            String userAgent,
+            String ipAddress
+    ) {
+        String changesJson = null;
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("fields", diffs);
+            changesJson = OBJECT_MAPPER.writeValueAsString(payload);
+        } catch (JsonProcessingException ignored) {
+            // Keep audit entry even if JSON diff serialization fails
+        }
+        activityLogService.recordManualWithMeta(
+                actor,
+                "UPDATE",
+                "ROLE_MANAGEMENT",
+                "Permissions",
+                null,
+                null,
+                recordId,
+                recordLabel,
+                description,
+                changesJson,
+                targetRoute,
+                userAgent,
+                ipAddress
+        );
     }
 
     private List<PermissionDTO> buildUserPermissionsInternal(User user) {
