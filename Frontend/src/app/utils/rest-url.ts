@@ -90,6 +90,21 @@ export const RestUrl = {
     ARCHIVE_SINGLE: (id: number | string) => `/notifications/${id}/archive`
   },
   TODOS: '/todos',
+  TODOS_ASSIGNABLE_USERS: '/todos/assignable-users',
+  TODO_STATUS: (id: number | string) => `/todos/${id}/status`,
+  TODO_NEXT_TASK: (id: number | string) => `/todos/${id}/next-task`,
+  TODO_UNLOCK: (id: number | string) => `/todos/${id}/unlock`,
+  TODO_WORKFLOW_HISTORY: (workflowId: string) => `/todos/workflow/${encodeURIComponent(workflowId)}/history`,
+  ACTIVITY_LOGS: {
+    BASE: '/admin/activity-logs',
+    FILTERS: '/admin/activity-logs/filters'
+  },
+  RAB_FDRS: {
+    BASE: '/rab-fdrs',
+    DETAIL: (id: number | string) => `/rab-fdrs/${id}`,
+    RULES: '/rab-fdrs/rules',
+    RULE_DETAIL: (id: number | string) => `/rab-fdrs/rules/${id}`
+  },
   SYSTEM_ERROR_LOGS: `${API_BASE_URL}/admin/error-logs`,
   EMAIL_ADMIN: {
     CONFIG: '/admin/email/config',

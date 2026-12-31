@@ -72,6 +72,12 @@ public class NewTender {
     @Column(name = "emd_release_date")
     private LocalDate emdReleaseDate;
 
+    @Column(name = "emd_converted_to_sd")
+    private Boolean emdConvertedToSd;
+
+    @Column(name = "emd_conversion_date")
+    private LocalDate emdConversionDate;
+
     @Column(name = "estimated_tender_cost", precision = 18, scale = 2)
     private BigDecimal estimatedTenderCost;
 

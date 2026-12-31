@@ -307,3 +307,34 @@
   align-items: center;
   gap: 8px;
 }
+
+/* --- List 6: Daily Task Assignment & Workflow Styles --- */
+.inline-check { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; cursor: pointer; }
+.next-chain-box { margin-top: 0.75rem; padding: 0.85rem; border-radius: 10px; background: rgba(59, 130, 246, 0.08); border: 1px dashed rgba(59, 130, 246, 0.4); }
+.wf-chip { font-size: 0.72rem; font-weight: 600; padding: 0.18rem 0.5rem; border-radius: 6px; background: rgba(139, 92, 246, 0.16); color: #8b5cf6; cursor: pointer; white-space: nowrap; }
+.waiting-item { opacity: 0.78; border-left: 3px solid #f59e0b; }
+.waiting-badge { font-size: 0.74rem; font-weight: 600; padding: 0.2rem 0.5rem; border-radius: 6px; background: rgba(245, 158, 11, 0.18); color: #f59e0b; }
+.status-select-mini { padding: 0.25rem 0.45rem; border-radius: 6px; font-size: 0.76rem; background: var(--input-bg, rgba(15,23,42,0.4)); color: inherit; border: 1px solid rgba(148,163,184,0.35); }
+.btn-xs { padding: 0.22rem 0.5rem; font-size: 0.74rem; border-radius: 6px; }
+.todo-meta-strip { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 0.45rem; padding-top: 0.4rem; border-top: 1px solid rgba(148, 163, 184, 0.15); font-size: 0.76rem; opacity: 0.88; }
+.wf-overall { color: #8b5cf6; font-weight: 600; }
+.next-preview { color: #3b82f6; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.65); z-index: 1200; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.modal-card { background: var(--card-bg, #0f172a); color: var(--text-primary, #f1f5f9); border: 1px solid rgba(148,163,184,0.3); border-radius: 12px; width: 100%; max-width: 560px; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; }
+.modal-card.wide { max-width: 720px; }
+.modal-hdr { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; border-bottom: 1px solid rgba(148,163,184,0.2); }
+.modal-hdr h3 { margin: 0; font-size: 1.05rem; }
+.btn-close { background: none; border: none; color: inherit; font-size: 1.15rem; cursor: pointer; }
+.modal-body { padding: 1rem 1.25rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.85rem; }
+.modal-hint { margin: 0; font-size: 0.83rem; opacity: 0.82; }
+.modal-footer { padding: 0.75rem 1.25rem; border-top: 1px solid rgba(148,163,184,0.2); display: flex; justify-content: flex-end; gap: 0.5rem; }
+.sub-hdr { margin: 0.25rem 0; font-size: 0.86rem; opacity: 0.85; }
+.step-strip { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.step-pill { padding: 0.35rem 0.65rem; border-radius: 8px; font-size: 0.78rem; background: rgba(59,130,246,0.14); border: 1px solid rgba(59,130,246,0.35); }
+.step-pill.done { background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.35); }
+.step-pill.waiting { background: rgba(245,158,11,0.14); border-color: rgba(245,158,11,0.35); }
+.hist-list { display: flex; flex-direction: column; gap: 0.45rem; }
+.hist-row { display: grid; grid-template-columns: 165px 120px 1fr; gap: 0.6rem; padding: 0.5rem 0.65rem; border-radius: 8px; background: rgba(148,163,184,0.08); font-size: 0.8rem; align-items: center; }
+.hist-time { font-size: 0.74rem; opacity: 0.75; }
+.hist-action { font-weight: 700; font-size: 0.72rem; color: #3b82f6; }
+.muted-empty { opacity: 0.65; font-size: 0.84rem; text-align: center; padding: 1rem; }

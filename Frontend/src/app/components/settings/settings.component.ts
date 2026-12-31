@@ -13,12 +13,13 @@ import { ToastService } from '../../services/toast.service';
 import { PermissionService } from '../../services/permission.service';
 import { ConfirmDialogService } from '../../services/confirm-dialog.service';
 import { LocalDateTimePipe } from '../../pipes/local-date-time.pipe';
+import { RabFdrRulesSettingsComponent } from './rab-fdr-rules-settings.component';
 import { Constants } from '../../utils/constant';
 
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, LocalDateTimePipe],
+  imports: [CommonModule, FormsModule, LocalDateTimePipe, RabFdrRulesSettingsComponent],
   templateUrl: './settings.component.html',
   styleUrl: './settings.component.css'
 })
@@ -35,6 +36,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   private wsSub?: Subscription;
   readonly PAGE_KEY = Constants.PAGE_KEYS.SETTINGS;
+  readonly ICONS = Constants.ICONS;
   readonly ACTION = Constants.ACTION_KEYS;
   readonly SETTINGS_CONST = Constants.SETTINGS;
   readonly fiscalYearOptions = Constants.SETTINGS.FISCAL_YEARS;

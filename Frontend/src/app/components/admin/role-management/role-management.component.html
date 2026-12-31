@@ -362,7 +362,7 @@
                 </span>
               </ng-container>
             </div>
-            <button
+            <button type="button"
               *ngIf="!r.isProtected && permissionService.can(PAGE_KEY, ACTION.EDIT) && mod.rows.length > 1"
               type="button"
               class="rm-mod-all-btn"

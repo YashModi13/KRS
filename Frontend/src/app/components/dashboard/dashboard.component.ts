@@ -10,12 +10,13 @@ import { DepositRow, DepositService } from '../../services/deposit.service';
 import { NewTenderService, SubmissionReminder } from '../../services/new-tender.service';
 import { PermissionService } from '../../services/permission.service';
 import { Constants } from '../../utils/constant';
+import { RabFdrPanelComponent } from '../shared/rab-fdr-panel/rab-fdr-panel.component';
 import { Router, RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, RabFdrPanelComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.css'
 })
@@ -24,6 +25,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private wsSub?: Subscription;
   readonly PAGE_DAILY_TASKS = Constants.PAGE_KEYS.DAILY_TASKS;
   readonly PAGE_DEPOSITS = Constants.PAGE_KEYS.DEPOSITS;
+  readonly ICONS = Constants.ICONS;
   readonly alertLabels = Constants.TENDERS_DEPOSITS.ALERT_LABELS;
   readonly submissionFilterOptions = Constants.TENDERS_DEPOSITS.SUBMISSION_FILTER_OPTIONS;
   liabilityAlerts: DepositRow[] = [];
@@ -248,7 +250,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           let totalRM = 0;
 
           res.data.forEach(p => {
-            totalContract += (p.tenderedCost || p.estimatedTenderCost || 0);
+            totalContract += (p.finalContractAmount || p.tenderedCost || p.estimatedTenderCost || 0);
             totalSD += (p.securityDepositAmount || 0);
             
             // Calculate Retention Money from RA bills if available, or retentionMoneyPerBill
@@ -400,7 +402,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   get pendingTodos(): TodoGoal[] {
-    return this.todos.filter(t => !t.isDone);
+    return this.todos.filter(t => !t.isDone && t.isUnlocked !== false);
   }
 
   get completedTodosCount(): number {

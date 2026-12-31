@@ -1,0 +1,195 @@
+<div class="rf-wrapper">
+  <!-- Header -->
+  <div class="rf-hdr" *ngIf="!compact">
+    <div>
+      <h3><img [src]="ICONS.RA_BILLS" alt="" class="krs-nav-icon-img" style="margin-right: 6px;"> RAB FDR (FDR Given Against RA Bills)</h3>
+      <p class="rf-sub">Tracked separately from SD &amp; RM — never deducted twice from RA Bills or added into project totals.</p>
+    </div>
+    <button *ngIf="showAddButton && canEdit" type="button" class="btn btn-primary" (click)="openCreateModal()">+ Add RAB FDR</button>
+  </div>
+
+  <!-- 5 Separate KPI Totals -->
+  <div class="rf-kpi-grid">
+    <div class="rf-kpi blue">
+      <div class="rf-kpi-lbl">Submitted ({{ summary.submittedCount }})</div>
+      <div class="rf-kpi-val">₹{{ summary.submittedAmount | number:'1.0-0' }}</div>
+    </div>
+    <div class="rf-kpi amber">
+      <div class="rf-kpi-lbl">Pending Release ({{ summary.pendingReleaseCount }})</div>
+      <div class="rf-kpi-val">₹{{ summary.pendingReleaseAmount | number:'1.0-0' }}</div>
+    </div>
+    <div class="rf-kpi green">
+      <div class="rf-kpi-lbl">Released ({{ summary.releasedCount }})</div>
+      <div class="rf-kpi-val">₹{{ summary.releasedAmount | number:'1.0-0' }}</div>
+    </div>
+    <div class="rf-kpi purple">
+      <div class="rf-kpi-lbl">Upcoming ≤30d ({{ summary.upcomingCount }})</div>
+      <div class="rf-kpi-val">₹{{ summary.upcomingAmount | number:'1.0-0' }}</div>
+    </div>
+    <div class="rf-kpi red">
+      <div class="rf-kpi-lbl">Overdue ({{ summary.overdueCount }})</div>
+      <div class="rf-kpi-val">₹{{ summary.overdueAmount | number:'1.0-0' }}</div>
+    </div>
+  </div>
+
+  <!-- Table (hidden in compact Dashboard summary mode unless rows exist) -->
+  <ng-container *ngIf="!compact">
+    <div class="rf-toolbar">
+      <input type="text" [(ngModel)]="searchQuery" class="rf-input" placeholder="Search project, RA bill no., FDR no., department...">
+      <select [(ngModel)]="statusFilter" class="rf-input" style="max-width: 190px;">
+        <option value="ALL">All Statuses</option>
+        <option value="Pending">Pending</option>
+        <option value="Submitted">Submitted</option>
+        <option value="Released">Released</option>
+        <option value="UPCOMING">Upcoming (≤30d)</option>
+        <option value="OVERDUE">Overdue</option>
+      </select>
+    </div>
+
+    <div class="table-responsive">
+      <table class="rf-table">
+        <thead>
+          <tr>
+            <th>Project / Dept</th>
+            <th>RA Bill</th>
+            <th class="text-right">Bill Amt (₹)</th>
+            <th class="text-right">FDR % / Amt</th>
+            <th>FDR No. &amp; Bank</th>
+            <th>Submission / Maturity</th>
+            <th>Release Due Date &amp; Rule</th>
+            <th>Status</th>
+            <th *ngIf="canEdit">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let r of filteredRows">
+            <td>
+              <strong>{{ r.projectName }}</strong>
+              <div class="rf-mini">{{ r.departmentName || '—' }}</div>
+            </td>
+            <td>
+              <strong>{{ r.raBillNo }}</strong>
+              <div class="rf-mini">{{ r.raBillDate ? (r.raBillDate | date:'dd MMM yyyy') : '—' }}</div>
+            </td>
+            <td class="text-right">₹{{ r.raBillAmount | number:'1.0-0' }}</td>
+            <td class="text-right">
+              <strong>₹{{ (r.fdrAmount || 0) | number:'1.2-2' }}</strong>
+              <div class="rf-mini">{{ r.fdrPercent }}%</div>
+            </td>
+            <td>
+              {{ r.fdrNo || '—' }}
+              <div class="rf-mini">{{ r.bankName || '—' }}</div>
+            </td>
+            <td>
+              <div>Sub: {{ r.submissionDate ? (r.submissionDate | date:'dd MMM yyyy') : '—' }}</div>
+              <div class="rf-mini">Mat: {{ r.maturityDate ? (r.maturityDate | date:'dd MMM yyyy') : '—' }}</div>
+            </td>
+            <td>
+              <div>
+                <strong>{{ r.releaseDueDate ? (r.releaseDueDate | date:'dd MMM yyyy') : 'Not Set' }}</strong>
+                <span *ngIf="r.alertStatus === 'OVERDUE'" class="rf-pill red">Overdue</span>
+                <span *ngIf="r.alertStatus === 'UPCOMING'" class="rf-pill amber">Due Soon</span>
+              </div>
+              <div class="rf-mini">{{ r.releaseRuleLabel || 'No department rule' }}</div>
+            </td>
+            <td>
+              <span class="rf-status" [ngClass]="r.status.toLowerCase()">{{ r.status }}</span>
+              <div class="rf-mini" *ngIf="r.actualReleaseDate">{{ r.actualReleaseDate | date:'dd MMM yyyy' }}</div>
+            </td>
+            <td *ngIf="canEdit" class="rf-actions">
+              <button type="button" class="btn-mini" (click)="openEditModal(r)" title="Edit RAB FDR"><img [src]="ICONS.EDIT" alt="Edit" class="krs-btn-icon-img"></button>
+              <button type="button" class="btn-mini danger" (click)="deleteRow(r)" title="Delete RAB FDR"><img [src]="ICONS.DELETE" alt="Delete" class="krs-btn-icon-img"></button>
+            </td>
+          </tr>
+          <tr *ngIf="filteredRows.length === 0">
+            <td [attr.colspan]="canEdit ? 9 : 8" class="rf-empty">No RAB FDR entries recorded yet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+</div>
+
+<!-- Add / Edit RAB FDR Modal -->
+<div *ngIf="showModal" class="rf-modal-backdrop" (click)="closeModal()" (keydown.escape)="closeModal()">
+  <div class="rf-modal-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <div class="rf-modal-hdr">
+      <h3>{{ editingId ? 'Edit RAB FDR' : 'Add RAB FDR' }}</h3>
+      <button type="button" class="btn-close" (click)="closeModal()">✕</button>
+    </div>
+    <div class="rf-modal-body">
+      <div class="rf-grid-2">
+        <div class="rf-field">
+          <label for="rfProj">Project *</label>
+          <select id="rfProj" [(ngModel)]="form.projectId">
+            <option [ngValue]="undefined">Select project...</option>
+            <option *ngFor="let p of projects" [ngValue]="p.id">#{{ p.tenderId }} — {{ p.packageNo || p.nameOfWork }}</option>
+          </select>
+        </div>
+        <div class="rf-field">
+          <label for="rfBillNo">RA Bill No. *</label>
+          <input id="rfBillNo" type="text" [(ngModel)]="form.raBillNo" placeholder="e.g. 1st RA Bill">
+        </div>
+        <div class="rf-field">
+          <label for="rfBillDate">RA Bill Date</label>
+          <input id="rfBillDate" type="date" [(ngModel)]="form.raBillDate">
+        </div>
+        <div class="rf-field">
+          <label for="rfBillAmt">RA Bill Amount (₹) *</label>
+          <input id="rfBillAmt" type="number" [(ngModel)]="form.raBillAmount" placeholder="10000000">
+        </div>
+        <div class="rf-field">
+          <label for="rfPct">RAB FDR % *</label>
+          <input id="rfPct" type="number" step="0.1" [(ngModel)]="form.fdrPercent">
+        </div>
+        <div class="rf-field">
+          <label>RAB FDR Amount (Auto)</label>
+          <div class="rf-auto-box">₹{{ autoFdrAmount | number:'1.2-2' }}</div>
+        </div>
+        <div class="rf-field">
+          <label for="rfNo">FDR No.</label>
+          <input id="rfNo" type="text" [(ngModel)]="form.fdrNo">
+        </div>
+        <div class="rf-field">
+          <label for="rfBank">Bank Name</label>
+          <input id="rfBank" type="text" [(ngModel)]="form.bankName">
+        </div>
+        <div class="rf-field">
+          <label for="rfSubDate">Submission Date</label>
+          <input id="rfSubDate" type="date" [(ngModel)]="form.submissionDate">
+        </div>
+        <div class="rf-field">
+          <label for="rfMatDate">Maturity Date (Optional)</label>
+          <input id="rfMatDate" type="date" [(ngModel)]="form.maturityDate">
+        </div>
+        <div class="rf-field">
+          <label for="rfStatus">Status</label>
+          <select id="rfStatus" [(ngModel)]="form.status">
+            <option *ngFor="let s of statusOptions" [value]="s">{{ s }}</option>
+          </select>
+        </div>
+        <div class="rf-field" *ngIf="form.status === 'Released'">
+          <label for="rfActRel">Actual Release Date *</label>
+          <input id="rfActRel" type="date" [(ngModel)]="form.actualReleaseDate">
+        </div>
+      </div>
+
+      <div class="rf-override-box">
+        <label class="rf-check">
+          <input type="checkbox" [(ngModel)]="form.manualDueDateOverride">
+          <span>Override Release Due Date manually (otherwise auto-calculated from Department rule)</span>
+        </label>
+        <input *ngIf="form.manualDueDateOverride" type="date" [(ngModel)]="form.releaseDueDate" class="rf-input" style="max-width: 220px; margin-top: 6px;">
+      </div>
+
+      <div class="rf-field">
+        <label for="rfRemarks">Remarks</label>
+        <textarea id="rfRemarks" rows="2" [(ngModel)]="form.remarks"></textarea>
+      </div>
+    </div>
+    <div class="rf-modal-ftr">
+      <button type="button" class="btn btn-secondary" (click)="closeModal()">Cancel</button>
+      <button type="button" class="btn btn-primary" (click)="save()"><img [src]="ICONS.SAVE" alt="" class="krs-btn-icon-img" style="margin-right: 5px;"> Save RAB FDR</button>
+    </div>
+  </div>
+</div>

@@ -65,3 +65,23 @@ Always follow these mandatory standards for Java, Angular (TypeScript/CSS/HTML),
 1. **Always Keep `SYSTEM_ARCHITECTURE.md` Up to Date**:
    - Whenever you add, modify, or remove any backend endpoint, entity, service, Liquibase migration, `application.properties` key, frontend route, component, service, `constant.ts` / `rest-url.ts` entry, or business rule, you **MUST** update `SYSTEM_ARCHITECTURE.md` in the same task (including adding a brief entry to its **Recent Updates Log** section).
    - Never write secret values (passwords, JWT secrets, API keys) into `SYSTEM_ARCHITECTURE.md` — document only property key names and their purpose.
+
+---
+
+## 5. RBAC Permissions, AI Assistant Training, IST Timezone & Icon Set Standards
+
+1. **Permission-Based Access on Every Change (Mandatory)**:
+   - Every new or modified backend endpoint **MUST** enforce `@PreAuthorize("@rbac.can('PAGE_KEY', 'ACTION_KEY')")` (or `@rbac.canAny(...)`), and audit/sensitive admin modules (like `ACTIVITY_LOG`, `DB_BACKUP`, `ERROR_LOGS`) must restrict access to authorized roles only.
+   - Every new or modified frontend route, sidebar item, tab, or action button **MUST** check `permissionService.canViewPage(...)` / `permissionService.can(...)` and guard routes with `authGuard` + `permissionGuard`.
+   - New pages/actions must be seeded in Liquibase (`page_master`, `action_master`, `page_action_mapping`, `role_page_action_mapping`) and registered in `Frontend/src/app/utils/constant.ts` (`PAGE_KEYS`, `PAGE_LABELS`, `ROUTE_BY_PAGE`, `MODULE_SECTIONS`).
+
+2. **Keep AI Assistant Trained on Every Schema / Rule Change (Mandatory)**:
+   - Whenever you add or modify any database table, column, calculation formula, status workflow, or business rule, you **MUST** update `AiDbContextService.java` (domain rules + live RBAC-filtered context/answers) and, when queryable/searchable, `AiAnalyticsQueryService.java` / `AiSmartSearchService.java` in the same task.
+   - AI queries must remain strictly **OOM-safe** (parameterized JPQL/Criteria aggregates or bounded `PageRequest` LIMIT queries), strictly **RBAC-filtered** (`VIEW` permission required per module), and must never expose secrets, passwords, OTPs, API keys, or unauthorized users' private records/logs.
+
+3. **Indian Standard Time (`Asia/Kolkata`, UTC+5:30) Everywhere**:
+   - All tender deadlines, submission countdowns, "Last Day Today", time-limit alerts, SD/RM/DLP alerts, Daily Tasks, and Activity Logs must use `AppTime.IST_ZONE` (`Asia/Kolkata`, `+05:30`) on backend and `date-time.util.ts` (`IST_TIMEZONE` / `'+0530'`) on frontend, with month-end clamping (`plusMonthsClamped` / `addMonthsClamped`).
+
+4. **Shared Custom Icon Set (`Frontend/Icon set` → `Frontend/src/assets/icons/`)**:
+   - Use the custom PNG icons registered in `Constants.ICONS` (`Frontend/src/app/utils/constant.ts`) across sidebar navigation, Dashboard KPI cards, page headers, and Edit/Delete/Save buttons instead of ad-hoc emojis.
+

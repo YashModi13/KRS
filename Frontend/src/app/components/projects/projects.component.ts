@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { ProjectService, Project, ProjectLocation, ProjectDocument, ProjectUploadHistory, ProjectTimeLimitItem, TimeLimitUnit, RaBill, Approval } from '../../services/project.service';
 import { RaBillService } from '../../services/ra-bill.service';
 import { calculateLiabilityInfo, LiabilityInfo } from '../../utils/liability.util';
+import { getTodayIstIso } from '../../utils/date-time.util';
 import { RaBillChecklistModalComponent } from '../shared/ra-bill-checklist-modal/ra-bill-checklist-modal.component';
 import { MasterDataService, DepartmentMaster, RefPersonMaster, RelatedToMaster } from '../../services/master-data.service';
 import { Constants } from '../../utils/constant';
@@ -44,6 +45,7 @@ export class ProjectsComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   readonly Constants = Constants;
   readonly PAGE_KEY = Constants.PAGE_KEYS.PROJECTS;
+  readonly ICONS = Constants.ICONS;
   readonly NEW_TENDERS_PAGE = Constants.PAGE_KEYS.NEW_TENDERS;
   readonly RA_BILLS_PAGE = Constants.PAGE_KEYS.RA_BILLS;
   readonly APPROVALS_PAGE = Constants.PAGE_KEYS.APPROVALS;
@@ -1978,13 +1980,170 @@ export class ProjectsComponent implements OnInit, OnDestroy {
     }
   }
 
+  readonly sdModeOptions = Constants.TENDERS_DEPOSITS.SD_MODE_OPTIONS;
+  readonly sdBgTypeOptions = Constants.TENDERS_DEPOSITS.SD_BG_TYPE_OPTIONS;
+  readonly sdStatusOptions = Constants.TENDERS_DEPOSITS.SD_STATUS_OPTIONS;
+  readonly dlpBasisOptions = Constants.TENDERS_DEPOSITS.DLP_BASIS_OPTIONS;
+  readonly negotiationDoneOptions = Constants.TENDERS_DEPOSITS.NEGOTIATION_DONE_OPTIONS;
+
   onSdReleasedToggle() {
     if (!this.projectData.sdReleased) {
       this.projectData.sdReleaseDate = null;
       this.projectData.sdReturnStatus = 'Pending';
+      if (this.projectData.sdStatus === 'Released') {
+        this.projectData.sdStatus = 'Pending';
+      }
     } else {
       this.projectData.sdReturnStatus = 'Released';
+      this.projectData.sdStatus = 'Released';
     }
+  }
+
+  onSdModeChange() {
+    if (this.projectData.sdMode === 'BG') {
+      if (!this.projectData.sdBgType) this.projectData.sdBgType = 'FULL_BG';
+      if (!this.projectData.sdBgAmount && this.projectData.securityDepositAmount) {
+        this.projectData.sdBgAmount = this.projectData.securityDepositAmount;
+      }
+      this.recalcBgMm();
+    } else {
+      this.projectData.sdBgType = null;
+      this.projectData.sdMmPercent = null;
+      this.projectData.sdMmFdrAmount = null;
+    }
+  }
+
+  recalcBgMm() {
+    const bgAmt = Number(this.projectData.sdBgAmount || 0);
+    if (this.projectData.sdMode === 'BG') {
+      this.projectData.securityDepositAmount = bgAmt;
+      if (this.projectData.sdBgType === 'BG_MM') {
+        const pct = Number(this.projectData.sdMmPercent || 0);
+        this.projectData.sdMmFdrAmount = Math.round((bgAmt * pct / 100) * 100) / 100;
+      } else {
+        this.projectData.sdMmFdrAmount = null;
+      }
+    }
+  }
+
+  onEmdConvertedToggle() {
+    if (this.projectData.emdConvertedToSd) {
+      if (this.projectData.emdStatus && this.projectData.emdStatus !== 'Converted into SD') {
+        this.projectData.emdPreviousStatus = this.projectData.emdStatus;
+      }
+      this.projectData.emdStatus = 'Converted into SD';
+      this.projectData.emdReleaseDate = '';
+      if (!this.projectData.emdConversionDate) {
+        this.projectData.emdConversionDate = getTodayIstIso();
+      }
+    } else {
+      this.projectData.emdStatus = this.projectData.emdPreviousStatus || 'Pending';
+      this.projectData.emdConversionDate = null;
+      this.projectData.emdPreviousStatus = null;
+    }
+  }
+
+  onNegAmountChange(val: any) {
+    const amt = Number(val);
+    const est = Number(this.projectData.estimatedTenderCost || 0);
+    if (est > 0 && !Number.isNaN(amt) && amt > 0) {
+      this.projectData.negotiatedAboveBelowPct = Math.round(((amt - est) * 100 / est) * 100) / 100;
+    }
+    this.syncNegotiationPreview();
+  }
+
+  onNegPctChange(val: any) {
+    const pct = Number(val);
+    const est = Number(this.projectData.estimatedTenderCost || 0);
+    if (est > 0 && !Number.isNaN(pct)) {
+      this.projectData.negotiatedAmount = Math.round((est * (1 + pct / 100)) * 100) / 100;
+    }
+    this.syncNegotiationPreview();
+  }
+
+  syncNegotiationPreview() {
+    const est = Number(this.projectData.estimatedTenderCost || 0);
+    const quoted = Number(this.projectData.quotedCost ?? this.projectData.tenderedCost ?? 0);
+    if (this.projectData.quotedCost == null && quoted > 0) {
+      this.projectData.quotedCost = quoted;
+    }
+    if (this.projectData.negotiationDone === 'Yes') {
+      const rounds = this.projectData.negotiationRounds || [];
+      const latest = rounds.length > 0 ? rounds[rounds.length - 1] : null;
+      const finalAmt = Number(latest?.negotiatedAmount ?? this.projectData.negotiatedAmount ?? quoted);
+      this.projectData.finalContractAmount = finalAmt;
+      this.projectData.finalAboveBelowPct = est > 0 ? Math.round(((finalAmt - est) * 100 / est) * 100) / 100 : 0;
+      this.projectData.negotiationReductionAmount = Math.round((quoted - finalAmt) * 100) / 100;
+    } else {
+      this.projectData.finalContractAmount = quoted;
+      this.projectData.finalAboveBelowPct = est > 0 ? Math.round(((quoted - est) * 100 / est) * 100) / 100 : (this.projectData.aboveBelowPercentage || 0);
+      this.projectData.negotiationReductionAmount = 0;
+    }
+  }
+
+  addNegotiationRound() {
+    if (!this.projectData.negotiationRounds) {
+      this.projectData.negotiationRounds = [];
+    }
+    const nextNo = this.projectData.negotiationRounds.length + 1;
+    this.projectData.negotiationRounds.push({
+      roundNumber: nextNo,
+      roundDate: getTodayIstIso(),
+      letterNo: '',
+      negotiatedAmount: this.projectData.negotiatedAmount || this.projectData.quotedCost || this.projectData.tenderedCost || null,
+      negotiatedPct: this.projectData.negotiatedAboveBelowPct ?? null,
+      reductionAmount: 0,
+      remarks: ''
+    });
+    this.projectData.negotiationDone = 'Yes';
+    this.syncNegotiationPreview();
+  }
+
+  removeNegotiationRound(idx: number) {
+    if (!this.projectData.negotiationRounds) return;
+    this.projectData.negotiationRounds.splice(idx, 1);
+    this.projectData.negotiationRounds.forEach((r, i) => r.roundNumber = i + 1);
+    this.syncNegotiationPreview();
+  }
+
+  onRoundAmountChange(idx: number) {
+    const r = this.projectData.negotiationRounds?.[idx];
+    if (!r) return;
+    const est = Number(this.projectData.estimatedTenderCost || 0);
+    const quoted = Number(this.projectData.quotedCost ?? this.projectData.tenderedCost ?? 0);
+    const amt = Number(r.negotiatedAmount || 0);
+    if (est > 0 && amt > 0) {
+      r.negotiatedPct = Math.round(((amt - est) * 100 / est) * 100) / 100;
+    }
+    r.reductionAmount = amt > 0 ? Math.round((quoted - amt) * 100) / 100 : 0;
+    this.syncNegotiationPreview();
+  }
+
+  onRoundPctChange(idx: number) {
+    const r = this.projectData.negotiationRounds?.[idx];
+    if (!r) return;
+    const est = Number(this.projectData.estimatedTenderCost || 0);
+    const quoted = Number(this.projectData.quotedCost ?? this.projectData.tenderedCost ?? 0);
+    const pct = Number(r.negotiatedPct);
+    if (est > 0 && !Number.isNaN(pct)) {
+      r.negotiatedAmount = Math.round((est * (1 + pct / 100)) * 100) / 100;
+      r.reductionAmount = Math.round((quoted - r.negotiatedAmount) * 100) / 100;
+    }
+    this.syncNegotiationPreview();
+  }
+
+  formatAboveBelowBadge(pct?: number | null): string {
+    const n = Number(pct || 0);
+    if (n > 0) return `+${n.toFixed(2)}% Above`;
+    if (n < 0) return `${n.toFixed(2)}% Below`;
+    return '0.00% At Par';
+  }
+
+  getSdRefLabel(mode?: string | null): string {
+    if (mode === 'DD') return 'DD No.';
+    if (mode === 'ONLINE') return 'Transaction / UTR No.';
+    if (mode === 'BG') return 'BG No.';
+    return 'FDR No.';
   }
 
   onRmStatusChange(part: 'first' | 'last') {
@@ -2134,9 +2293,7 @@ export class ProjectsComponent implements OnInit, OnDestroy {
   }
 
   private getTodayLocalIso(): string {
-    const d = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    return getTodayIstIso();
   }
 
   get canRollbackToNewTender(): boolean {
@@ -2172,14 +2329,22 @@ export class ProjectsComponent implements OnInit, OnDestroy {
     });
   }
 
+  getDlpBaseDate(project?: Project | null): string | null {
+    if (!project) return null;
+    const basis = (project.dlpCalculatedFrom || 'WORK_COMPLETION').toUpperCase();
+    if (basis === 'WORK_ORDER') return project.workOrderDate || null;
+    if (basis === 'SITE_POSSESSION') return project.sitePossessionDate || null;
+    return project.completionDateActual || null;
+  }
+
   getLiabilityInfo(project?: Project | null): LiabilityInfo {
     const months = project?.liabilityPeriodMonths
       ?? (project?.liabilityPeriodYears ? Math.round(Number(project.liabilityPeriodYears) * 12) : null);
-    return calculateLiabilityInfo(project?.completionDateActual, months);
+    return calculateLiabilityInfo(this.getDlpBaseDate(project), months, project?.dlpCalculatedFrom);
   }
 
   getProjectTenderAmount(project?: Project | null): number {
-    return Number(project?.tenderedCost || project?.estimatedTenderCost || 0);
+    return Number(project?.finalContractAmount || project?.tenderedCost || project?.estimatedTenderCost || 0);
   }
 
   getProjectAdditionalAmount(project?: Project | null): number {
@@ -2264,6 +2429,14 @@ export class ProjectsComponent implements OnInit, OnDestroy {
     if (this.projectData.sdReleased && !this.projectData.sdReleaseDate) {
       this.toastService.error(Constants.TENDERS_DEPOSITS.SD_RELEASE_DATE_REQUIRED_MSG);
       return;
+    }
+    if (this.projectData.emdConvertedToSd && !this.projectData.emdConversionDate) {
+      this.toastService.error('Conversion Date is required when EMD is converted into Security Deposit.');
+      return;
+    }
+    this.syncNegotiationPreview();
+    if (this.projectData.sdRefNo) {
+      this.projectData.sdFdrNo = this.projectData.sdRefNo;
     }
     if (this.projectData.rmFirstStatus === 'Received' && !this.projectData.rmFirstReleaseDate) {
       this.toastService.error(Constants.TENDERS_DEPOSITS.RM_FIRST_RELEASE_DATE_REQUIRED_MSG);

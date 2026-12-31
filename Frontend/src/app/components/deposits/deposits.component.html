@@ -1,6 +1,6 @@
 <div class="dp-header">
   <div>
-    <h1 class="page-title">🏦 Deposits &amp; Liability Tracker</h1>
+    <h1 class="page-title"><img [src]="ICONS.DEPOSITS" alt="" class="krs-hdr-icon-img"> Deposits &amp; Liability Tracker</h1>
     <p class="page-sub">Centralized tracker for EMD, RM (First &amp; Last), SD, Additional SD, and Withheld amounts greater than ₹0 — synced live with Projects &amp; RA Bills</p>
   </div>
 </div>
@@ -108,6 +108,14 @@
               <span *ngIf="row.rmPercent != null">{{ row.rmPercent }}%</span>
               <span *ngIf="row.releaseCondition"> · {{ row.releaseCondition }}</span>
             </div>
+            <div class="dp-sub" *ngIf="row.depositType === 'SD' && row.sdMode">
+              <span>{{ row.sdMode === 'BG' ? (row.sdBgType === 'BG_MM' ? 'BG MM' : 'Full BG') : row.sdMode }}</span>
+              <span *ngIf="row.sdRefNo"> · {{ row.sdRefNo }}</span>
+              <span *ngIf="row.emdConvertedToSd" style="color: #10b981; font-weight: 600;"> · Incl. EMD</span>
+            </div>
+            <div class="dp-sub" *ngIf="row.depositType === 'SD' && row.sdBgType === 'BG_MM' && row.sdMmFdrAmount" style="color: #f59e0b; font-weight: 600;">
+              MM FDR (separate, not in SD): ₹{{ row.sdMmFdrAmount | number:'1.0-0' }} ({{ row.sdMmPercent }}%)<span *ngIf="row.sdMmFdrNo"> · #{{ row.sdMmFdrNo }}</span>
+            </div>
           </td>
           <td class="text-right dp-strong">₹{{ (row.amount || 0) | number:'1.2-2' }}</td>
           <td class="text-center">
@@ -171,4 +179,9 @@
       </button>
     </div>
   </div>
+</div>
+
+<!-- List 6 Req 6: Separate RAB FDR Section (NOT counted in SD / RM totals) -->
+<div class="card" style="margin-top: 20px; padding: 18px;">
+  <app-rab-fdr-panel></app-rab-fdr-panel>
 </div>

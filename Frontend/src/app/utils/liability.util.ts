@@ -1,3 +1,5 @@
+import { addMonthsClamped, daysFromTodayIst, formatIsoDateShort, getNowIstParts } from './date-time.util';
+
 export interface LiabilityInfo {
   endDate: string | null;
   displayEndDate: string;
@@ -7,46 +9,45 @@ export interface LiabilityInfo {
 }
 
 export function calculateLiabilityInfo(
-  completionDateStr?: string | null,
-  monthsRaw?: number | string | null
+  baseDateStr?: string | null,
+  monthsRaw?: number | string | null,
+  calculatedFrom?: string | null
 ): LiabilityInfo {
   const months = Math.round(Number(monthsRaw));
-  if (!completionDateStr || monthsRaw === null || monthsRaw === undefined || monthsRaw === '' || Number.isNaN(months) || months <= 0) {
+  if (monthsRaw === null || monthsRaw === undefined || monthsRaw === '' || Number.isNaN(months) || months <= 0) {
     return {
       endDate: null,
       displayEndDate: 'Not Set',
-      remainingText: 'Liability period not set',
+      remainingText: 'DLP period not set',
+      daysRemaining: null,
+      statusClass: 'none'
+    };
+  }
+  if (!baseDateStr) {
+    const isWorkCompletion = !calculatedFrom || calculatedFrom === 'WORK_COMPLETION';
+    return {
+      endDate: null,
+      displayEndDate: isWorkCompletion ? 'Work not completed' : 'Base date not set',
+      remainingText: isWorkCompletion ? 'Work not completed' : 'Select base date to calculate DLP',
       daysRemaining: null,
       statusClass: 'none'
     };
   }
 
-  const parts = completionDateStr.slice(0, 10).split('-').map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+  const endIso = addMonthsClamped(baseDateStr, months);
+  if (!endIso) {
     return {
       endDate: null,
       displayEndDate: 'Not Set',
-      remainingText: 'Liability period not set',
+      remainingText: 'DLP period not set',
       daysRemaining: null,
       statusClass: 'none'
     };
   }
 
-  // Exact calendar month addition matching Java LocalDate.plusMonths (clamps day on shorter months)
-  const totalMonthIndex = (parts[1] - 1) + months;
-  const targetYear = parts[0] + Math.floor(totalMonthIndex / 12);
-  const targetMonth = ((totalMonthIndex % 12) + 12) % 12;
-  const lastDayOfTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
-  const targetDay = Math.min(parts[2], lastDayOfTargetMonth);
-
-  const endDateObj = new Date(targetYear, targetMonth, targetDay);
-  const endIso = `${endDateObj.getFullYear()}-${String(endDateObj.getMonth() + 1).padStart(2, '0')}-${String(endDateObj.getDate()).padStart(2, '0')}`;
-  const displayEndDate = endDateObj.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const msPerDay = 86400000;
-  const daysRemaining = Math.round((endDateObj.getTime() - today.getTime()) / msPerDay);
+  const parts = endIso.split('-').map(Number);
+  const displayEndDate = formatIsoDateShort(endIso);
+  const daysRemaining = daysFromTodayIst(endIso) ?? 0;
 
   if (daysRemaining <= 0) {
     return {
@@ -58,13 +59,14 @@ export function calculateLiabilityInfo(
     };
   }
 
-  let y = endDateObj.getFullYear() - today.getFullYear();
-  let m = endDateObj.getMonth() - today.getMonth();
-  let d = endDateObj.getDate() - today.getDate();
+  const ist = getNowIstParts();
+  let y = parts[0] - ist.year;
+  let m = parts[1] - ist.month;
+  let d = parts[2] - ist.day;
 
   if (d < 0) {
     m -= 1;
-    const prevMonthEnd = new Date(endDateObj.getFullYear(), endDateObj.getMonth(), 0);
+    const prevMonthEnd = new Date(parts[0], parts[1] - 1, 0);
     d += prevMonthEnd.getDate();
   }
   if (m < 0) {

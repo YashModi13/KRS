@@ -1,0 +1,179 @@
+<div class="page-container">
+  <div class="page-hdr">
+    <div>
+      <h1>User Activity Log</h1>
+      <p class="subtitle">Immutable audit trail of every create, edit, submit, and delete across the system (Indian Standard Time — IST)</p>
+    </div>
+    <div class="hdr-badges">
+      <span class="badge-readonly">🔒 Read-Only · Cannot Edit or Delete</span>
+      <span class="badge-count">{{ total }} Entries</span>
+    </div>
+  </div>
+
+  <!-- Filter Toolbar -->
+  <div class="card filter-card">
+    <div class="filter-grid">
+      <div class="filter-field filter-search">
+        <label for="actSearch">Search</label>
+        <input id="actSearch" type="text" [(ngModel)]="searchText" (keyup.enter)="loadLogs(true)"
+               placeholder="Search user, project, tender ID, record, description..." class="form-control">
+      </div>
+      <div class="filter-field">
+        <label for="actFrom">From Date</label>
+        <input id="actFrom" type="date" [(ngModel)]="fromDate" (change)="loadLogs(true)" class="form-control">
+      </div>
+      <div class="filter-field">
+        <label for="actTo">To Date</label>
+        <input id="actTo" type="date" [(ngModel)]="toDate" (change)="loadLogs(true)" class="form-control">
+      </div>
+      <div class="filter-field">
+        <label for="actUser">User</label>
+        <select id="actUser" [(ngModel)]="selectedUser" (change)="loadLogs(true)" class="form-control">
+          <option value="">All Users</option>
+          <option *ngFor="let u of filtersMeta.users" [value]="u">{{ u }}</option>
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="actModule">Tab / Module</label>
+        <select id="actModule" [(ngModel)]="selectedModule" (change)="loadLogs(true)" class="form-control">
+          <option value="">All Modules</option>
+          <option *ngFor="let m of filtersMeta.modules" [value]="m">{{ m }}</option>
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="actProject">Project</label>
+        <select id="actProject" [(ngModel)]="selectedProjectId" (change)="loadLogs(true)" class="form-control">
+          <option [ngValue]="null">All Projects</option>
+          <option *ngFor="let p of projectOptions" [ngValue]="p.id">#{{ p.tenderId }} — {{ p.packageNo || p.nameOfWork }}</option>
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="actAction">Action</label>
+        <select id="actAction" [(ngModel)]="selectedAction" (change)="loadLogs(true)" class="form-control">
+          <option value="">All Actions</option>
+          <option *ngFor="let a of filtersMeta.actions" [value]="a">{{ a }}</option>
+        </select>
+      </div>
+    </div>
+    <div class="filter-actions">
+      <button type="button" class="btn btn-primary" (click)="loadLogs(true)">Apply Filters</button>
+      <button type="button" class="btn btn-secondary" (click)="clearFilters()">Clear</button>
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="card table-card">
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Date &amp; Time (IST)</th>
+            <th>User</th>
+            <th>Action</th>
+            <th>Module</th>
+            <th>Project / Tender</th>
+            <th>Record ID</th>
+            <th>Description</th>
+            <th>Browser / Device</th>
+            <th>Open</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="isLoading">
+            <td colspan="9" class="empty-cell">Loading activity log...</td>
+          </tr>
+          <tr *ngIf="!isLoading && logs.length === 0">
+            <td colspan="9" class="empty-cell">No activity log entries match your filters.</td>
+          </tr>
+          <tr *ngFor="let entry of logs" class="clickable-row" (click)="openDetail(entry)"
+              role="button" tabindex="0" (keydown.enter)="openDetail(entry)" (keydown.space)="$event.preventDefault(); openDetail(entry)">
+            <td class="nowrap">{{ formatIst(entry.createdAt) }}</td>
+            <td>
+              <div class="user-cell">
+                <strong>{{ entry.username }}</strong>
+                <span class="muted-id" *ngIf="entry.userId">ID: {{ entry.userId }}</span>
+              </div>
+            </td>
+            <td><span class="action-badge" [ngClass]="getActionClass(entry.action)">{{ entry.action }}</span></td>
+            <td>{{ entry.moduleLabel }}</td>
+            <td>{{ entry.projectRef || '—' }}</td>
+            <td class="mono">{{ entry.recordId || '—' }}</td>
+            <td class="desc-cell">{{ entry.description || entry.recordLabel || '—' }}</td>
+            <td class="device-cell">{{ entry.browserDevice || '—' }}</td>
+            <td>
+              <button *ngIf="entry.targetRoute" type="button" class="btn-link" (click)="openRecord(entry, $event)">
+                View →
+              </button>
+              <span *ngIf="!entry.targetRoute" class="muted-id">—</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pagination-bar" *ngIf="total > 0">
+      <div class="page-size">
+        <label for="actPageSize">Rows:</label>
+        <select id="actPageSize" [(ngModel)]="size" (change)="loadLogs(true)" class="form-control mini-select">
+          <option *ngFor="let s of pageSizes" [ngValue]="s">{{ s }}</option>
+        </select>
+      </div>
+      <div class="page-info">
+        Page {{ page + 1 }} of {{ totalPages || 1 }} ({{ total }} total)
+      </div>
+      <div class="page-btns">
+        <button type="button" class="btn btn-secondary" [disabled]="page <= 0" (click)="changePage(-1)">Previous</button>
+        <button type="button" class="btn btn-secondary" [disabled]="page + 1 >= totalPages" (click)="changePage(1)">Next</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Detail Modal -->
+<div *ngIf="selectedLog as log" class="modal-backdrop" (click)="closeDetail()" (keydown.escape)="closeDetail()">
+  <div class="modal-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <div class="modal-hdr">
+      <div>
+        <h3>Activity Detail #{{ log.id }}</h3>
+        <p class="modal-sub">{{ formatIst(log.createdAt) }} · {{ log.username }}<span *ngIf="log.userId"> (ID: {{ log.userId }})</span></p>
+      </div>
+      <button type="button" class="btn-close" (click)="closeDetail()" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="meta-grid">
+        <div><span class="meta-lbl">Action</span><span class="action-badge" [ngClass]="getActionClass(log.action)">{{ log.action }}</span></div>
+        <div><span class="meta-lbl">Module</span><strong>{{ log.moduleLabel }}</strong></div>
+        <div><span class="meta-lbl">Project / Tender</span><strong>{{ log.projectRef || '—' }}</strong></div>
+        <div><span class="meta-lbl">Record ID</span><strong class="mono">{{ log.recordId || '—' }}</strong></div>
+        <div><span class="meta-lbl">Browser / Device</span><span>{{ log.browserDevice || '—' }}</span></div>
+        <div><span class="meta-lbl">IP Address</span><span class="mono">{{ log.ipAddress || '—' }}</span></div>
+      </div>
+
+      <div class="desc-box" *ngIf="log.description">{{ log.description }}</div>
+
+      <div *ngIf="selectedDiffs.length > 0" class="diff-section">
+        <h4>Changed Fields (Old Value → New Value)</h4>
+        <table class="diff-table">
+          <thead>
+            <tr>
+              <th>Field</th>
+              <th>Old Value</th>
+              <th>New Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let f of selectedDiffs">
+              <td class="field-lbl">{{ f.label || f.field }}</td>
+              <td class="old-val">{{ f.oldValue || '—' }}</td>
+              <td class="new-val">{{ f.newValue || '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button *ngIf="log.targetRoute" type="button" class="btn btn-primary" (click)="openRecord(log)">Open Related Record →</button>
+      <button type="button" class="btn btn-secondary" (click)="closeDetail()">Close</button>
+    </div>
+  </div>
+</div>

@@ -38,6 +38,7 @@ export class NewTendersComponent implements OnInit, OnDestroy {
   private pendingEditTenderId: number | null = null;
 
   readonly PAGE_KEY = Constants.PAGE_KEYS.NEW_TENDERS;
+  readonly ICONS = Constants.ICONS;
   readonly ACTION = Constants.ACTION_KEYS;
   readonly emdStatusOptions = Constants.TENDERS_DEPOSITS.EMD_STATUS_OPTIONS;
   readonly submissionStatusOptions = Constants.TENDERS_DEPOSITS.SUBMISSION_STATUS_OPTIONS;

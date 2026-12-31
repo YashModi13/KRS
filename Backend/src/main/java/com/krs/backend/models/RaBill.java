@@ -146,6 +146,9 @@ public class RaBill {
     @Column(name = "is_final_bill")
     private Boolean isFinalBill;
 
+    @Column(name = "rab_fdr_enabled")
+    private Boolean rabFdrEnabled;
+
     @Column(name = "site_possession_cs_no", length = 500)
     private String sitePossessionCsNo;
 

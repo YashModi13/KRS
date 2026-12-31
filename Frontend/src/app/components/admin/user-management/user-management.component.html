@@ -82,7 +82,7 @@
             <span *ngIf="!user.reportedToUsername" class="badge-top-level">{{ isSuperAdminRoleList(user.roles) ? 'Top Level' : '—' }}</span>
           </td>
           <td class="text-center actions-cell" style="position: relative;">
-            <button class="btn-icon" (click)="toggleDropdown(user.username, $event)" title="Options">
+            <button type="button" class="btn-icon" (click)="toggleDropdown(user.username, $event)" title="Options">
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
             </button>
             <div class="dropdown-menu" *ngIf="openDropdownUsername === user.username" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
@@ -127,8 +127,8 @@
     <div class="page-controls" style="display: flex; align-items: center; gap: 20px;">
       <span class="pagination-label">Showing {{ totalUsers === 0 ? 0 : offset + 1 }} - {{ (offset + limit) > totalUsers ? totalUsers : (offset + limit) }} of {{totalUsers}}</span>
       <div style="display: flex; gap: 8px;">
-        <button class="btn btn-secondary nav-page-btn" [disabled]="offset === 0" (click)="prevPage()">Previous</button>
-        <button class="btn btn-secondary nav-page-btn" [disabled]="offset + limit >= totalUsers" (click)="nextPage()">Next</button>
+        <button type="button" class="btn btn-secondary nav-page-btn" [disabled]="offset === 0" (click)="prevPage()">Previous</button>
+        <button type="button" class="btn btn-secondary nav-page-btn" [disabled]="offset + limit >= totalUsers" (click)="nextPage()">Next</button>
       </div>
     </div>
   </div>
@@ -206,7 +206,7 @@
     </div>
 
     <div class="modal-actions" style="display: flex; justify-content: flex-end; gap: 16px;">
-      <button class="btn-secondary" (click)="cancelEdit()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;">Cancel</button>
+      <button type="button" class="btn-secondary" (click)="cancelEdit()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;">Cancel</button>
       <button type="button" class="btn-primary" (click)="saveUser()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;" [disabled]="usernameError || emailError || isUsernameValidating || isEmailValidating || !editingUser.username || !editingUser.email || isReportedToMissing(editingUser)" [style.opacity]="(usernameError || emailError || isUsernameValidating || isEmailValidating || !editingUser.username || !editingUser.email || isReportedToMissing(editingUser)) ? '0.5' : '1'" [style.cursor]="(usernameError || emailError || isUsernameValidating || isEmailValidating || !editingUser.username || !editingUser.email || isReportedToMissing(editingUser)) ? 'not-allowed' : 'pointer'">Save Changes</button>
     </div>
   </div>
@@ -281,8 +281,8 @@
       </button>
 
       <div style="display: flex; gap: 16px;">
-        <button class="btn-secondary" style="padding: 11px 22px; font-size: 14.5px; border-radius: 10px;" (click)="cancelChangePassword()">Cancel</button>
-        <button class="btn-primary" style="padding: 11px 22px; font-size: 14.5px; border-radius: 10px;" [disabled]="!isPasswordValid" [style.opacity]="isPasswordValid ? '1' : '0.5'" [style.cursor]="isPasswordValid ? 'pointer' : 'not-allowed'" (click)="savePassword()">Update Password</button>
+        <button type="button" class="btn-secondary" style="padding: 11px 22px; font-size: 14.5px; border-radius: 10px;" (click)="cancelChangePassword()">Cancel</button>
+        <button type="button" class="btn-primary" style="padding: 11px 22px; font-size: 14.5px; border-radius: 10px;" [disabled]="!isPasswordValid" [style.opacity]="isPasswordValid ? '1' : '0.5'" [style.cursor]="isPasswordValid ? 'pointer' : 'not-allowed'" (click)="savePassword()">Update Password</button>
       </div>
     </div>
   </div>
@@ -425,8 +425,8 @@
       </button>
 
       <div style="display: flex; gap: 16px;">
-        <button class="btn-secondary" (click)="cancelAdd()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;">Cancel</button>
-        <button class="btn-primary" (click)="createUser()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;" 
+        <button type="button" class="btn-secondary" (click)="cancelAdd()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;">Cancel</button>
+        <button type="button" class="btn-primary" (click)="createUser()" style="padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 8px;" 
                 [disabled]="!isPasswordValid || usernameError || emailError || isUsernameValidating || isEmailValidating || !addingUser.username || !addingUser.email || isReportedToMissing(addingUser)" 
                 [style.opacity]="(!isPasswordValid || usernameError || emailError || isUsernameValidating || isEmailValidating || !addingUser.username || !addingUser.email || isReportedToMissing(addingUser)) ? '0.5' : '1'" 
                 [style.cursor]="(!isPasswordValid || usernameError || emailError || isUsernameValidating || isEmailValidating || !addingUser.username || !addingUser.email) ? 'not-allowed' : 'pointer'">Create User</button>

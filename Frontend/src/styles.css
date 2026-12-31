@@ -1984,3 +1984,35 @@ tr:hover { background: #f8fafc; }
 
 
 
+
+/* --- KRS Custom Icon Set (from Frontend/Icon set) --- */
+.krs-nav-icon-img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  flex-shrink: 0;
+  vertical-align: middle;
+  border-radius: 4px;
+}
+
+.krs-kpi-icon-img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  display: block;
+}
+
+.krs-hdr-icon-img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+.krs-btn-icon-img {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+  vertical-align: middle;
+}

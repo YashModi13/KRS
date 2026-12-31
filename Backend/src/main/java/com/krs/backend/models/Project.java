@@ -140,6 +140,102 @@ public class Project {
     @Column(name = "sd_release_date")
     private LocalDate sdReleaseDate;
 
+    // --- List 6: SD Modes (FDR / DD / ONLINE / BG), BG MM, EMD-to-SD Conversion ---
+    @Column(name = "sd_mode", length = 30)
+    private String sdMode;
+
+    @Column(name = "sd_ref_no", length = 255)
+    private String sdRefNo;
+
+    @Column(name = "sd_bank_name", length = 255)
+    private String sdBankName;
+
+    @Column(name = "sd_status", length = 30)
+    private String sdStatus;
+
+    @Column(name = "sd_bg_type", length = 30)
+    private String sdBgType;
+
+    @Column(name = "sd_bg_amount", precision = 18, scale = 2)
+    private BigDecimal sdBgAmount;
+
+    @Column(name = "sd_bg_date")
+    private LocalDate sdBgDate;
+
+    @Column(name = "sd_mm_percent", precision = 6, scale = 2)
+    private BigDecimal sdMmPercent;
+
+    @Column(name = "sd_mm_fdr_amount", precision = 18, scale = 2)
+    private BigDecimal sdMmFdrAmount;
+
+    @Column(name = "sd_mm_fdr_no", length = 255)
+    private String sdMmFdrNo;
+
+    @Column(name = "sd_mm_fdr_date")
+    private LocalDate sdMmFdrDate;
+
+    @Column(name = "emd_converted_to_sd")
+    private Boolean emdConvertedToSd;
+
+    @Column(name = "emd_conversion_date")
+    private LocalDate emdConversionDate;
+
+    @Column(name = "emd_previous_status", length = 30)
+    private String emdPreviousStatus;
+
+    @Column(name = "sd_balance_amount", precision = 18, scale = 2)
+    private BigDecimal sdBalanceAmount;
+
+    @Column(name = "sd_balance_type", length = 30)
+    private String sdBalanceType;
+
+    @Column(name = "sd_balance_ref_no", length = 255)
+    private String sdBalanceRefNo;
+
+    @Column(name = "sd_balance_bank_name", length = 255)
+    private String sdBalanceBankName;
+
+    @Column(name = "sd_balance_date")
+    private LocalDate sdBalanceDate;
+
+    // --- List 6: Project Dates & DLP Calculation Basis ---
+    @Column(name = "site_possession_date")
+    private LocalDate sitePossessionDate;
+
+    @Column(name = "dlp_calculated_from", length = 40)
+    private String dlpCalculatedFrom;
+
+    // --- List 6: Tender Negotiation ---
+    @Column(name = "negotiation_done", length = 20)
+    private String negotiationDone;
+
+    @Column(name = "quoted_cost", precision = 18, scale = 2)
+    private BigDecimal quotedCost;
+
+    @Column(name = "quoted_above_below_pct", precision = 10, scale = 2)
+    private BigDecimal quotedAboveBelowPct;
+
+    @Column(name = "negotiation_date")
+    private LocalDate negotiationDate;
+
+    @Column(name = "negotiation_letter_no", length = 255)
+    private String negotiationLetterNo;
+
+    @Column(name = "negotiated_amount", precision = 18, scale = 2)
+    private BigDecimal negotiatedAmount;
+
+    @Column(name = "negotiated_above_below_pct", precision = 10, scale = 2)
+    private BigDecimal negotiatedAboveBelowPct;
+
+    @Column(name = "final_contract_amount", precision = 18, scale = 2)
+    private BigDecimal finalContractAmount;
+
+    @Column(name = "final_above_below_pct", precision = 10, scale = 2)
+    private BigDecimal finalAboveBelowPct;
+
+    @Column(name = "negotiation_reduction_amount", precision = 18, scale = 2)
+    private BigDecimal negotiationReductionAmount;
+
     @Column(name = "rm_first_percent", precision = 6, scale = 2)
     private BigDecimal rmFirstPercent;
 
@@ -273,6 +369,10 @@ public class Project {
     private List<ProjectTimeLimit> timeLimitItems;
 
     @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("roundNumber ASC, id ASC")
+    private List<ProjectNegotiationRound> negotiationRounds;
+
+    @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
     @JsonIgnore
     private List<ProjectDocument> documents;
 
@@ -307,6 +407,41 @@ public class Project {
         if (rmLastReleaseCondition == null || rmLastReleaseCondition.isBlank()) {
             rmLastReleaseCondition = "After Liability Period";
         }
+        if (sdMode == null || sdMode.isBlank()) {
+            sdMode = "FDR";
+        }
+        if (sdStatus == null || sdStatus.isBlank()) {
+            sdStatus = Boolean.TRUE.equals(sdReleased) ? "Released" : "Pending";
+        }
+        if (emdConvertedToSd == null) {
+            emdConvertedToSd = false;
+        }
+        if (dlpCalculatedFrom == null || dlpCalculatedFrom.isBlank()) {
+            dlpCalculatedFrom = "WORK_COMPLETION";
+        }
+        if (negotiationDone == null || negotiationDone.isBlank()) {
+            negotiationDone = "No";
+        }
+    }
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public BigDecimal getEffectiveContractAmount() {
+        if (finalContractAmount != null && finalContractAmount.compareTo(BigDecimal.ZERO) > 0) {
+            return finalContractAmount;
+        }
+        return tenderedCost != null ? tenderedCost : BigDecimal.ZERO;
+    }
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public LocalDate getDlpBaseDate() {
+        String basis = dlpCalculatedFrom != null ? dlpCalculatedFrom.trim().toUpperCase(java.util.Locale.ENGLISH) : "WORK_COMPLETION";
+        if ("WORK_ORDER".equals(basis)) {
+            return workOrderDate;
+        }
+        if ("SITE_POSSESSION".equals(basis)) {
+            return sitePossessionDate;
+        }
+        return completionDateActual;
     }
 
     @com.fasterxml.jackson.annotation.JsonIgnore

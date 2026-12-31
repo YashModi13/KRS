@@ -13,7 +13,7 @@
       (click)="openTenderInNewTenderTab(t.id)"
       style="text-align: left; padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.45); background: var(--white); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;">
       <strong style="color: #ef4444;">Tender ID: {{ t.tenderId?.trim() || 'Not entered' }} | Package / Notice No.: {{ t.packageOrNotice?.trim() || t.packageNo?.trim() || t.noticeNo?.trim() || 'Not entered' }}</strong>
-      <span style="color: var(--muted); margin-left: 6px;">– {{ t.lastSubmissionDatetime ? ('Last Date: ' + (t.lastSubmissionDatetime | date:'dd-MM-yyyy, hh:mm a')) : 'Last Date: Not entered' }}, {{ t.timeLeftText }}</span>
+      <span style="color: var(--muted); margin-left: 6px;">– {{ t.lastSubmissionDatetime ? ('Last Date: ' + (t.lastSubmissionDatetime | date:'dd-MM-yyyy, hh:mm a':'+0530') + ' IST') : 'Last Date: Not entered' }}, {{ t.timeLeftText }}</span>
     </button>
   </div>
 </div>
@@ -21,7 +21,7 @@
 <div class="sitepro-kpi-grid">
   <!-- Card 1: Active Projects -->
   <div class="sitepro-kpi-card blue">
-    <div class="sitepro-kpi-icon">📁</div>
+    <div class="sitepro-kpi-icon"><img [src]="ICONS.ACTIVE_PROJECTS" alt="Active Projects" class="krs-kpi-icon-img"></div>
     <div class="sitepro-kpi-details">
       <div class="sitepro-kpi-title">Active Projects</div>
       <div class="sitepro-kpi-val">{{ totalProjectsCount }}</div>
@@ -30,7 +30,7 @@
 
   <!-- Card 2: Contract Value -->
   <div class="sitepro-kpi-card green">
-    <div class="sitepro-kpi-icon">💼</div>
+    <div class="sitepro-kpi-icon"><img [src]="ICONS.CONTRACT_VALUE" alt="Contract Value" class="krs-kpi-icon-img"></div>
     <div class="sitepro-kpi-details">
       <div class="sitepro-kpi-title">Contract Value</div>
       <div class="sitepro-kpi-val">{{ formattedContractValue }}</div>
@@ -39,7 +39,7 @@
 
   <!-- Card 3: Retention Held (RM) -->
   <div class="sitepro-kpi-card purple">
-    <div class="sitepro-kpi-icon">🔒</div>
+    <div class="sitepro-kpi-icon"><img [src]="ICONS.RETENTION_MONEY" alt="Retention Held (RM)" class="krs-kpi-icon-img"></div>
     <div class="sitepro-kpi-details">
       <div class="sitepro-kpi-title">Retention Held (RM)</div>
       <div class="sitepro-kpi-val">{{ formattedRetentionMoney }}</div>
@@ -48,12 +48,21 @@
 
   <!-- Card 4: Security Deposits (SD) -->
   <div class="sitepro-kpi-card amber">
-    <div class="sitepro-kpi-icon">🏦</div>
+    <div class="sitepro-kpi-icon"><img [src]="ICONS.SECURITY_DEPOSITS" alt="Security Deposits (SD)" class="krs-kpi-icon-img"></div>
     <div class="sitepro-kpi-details">
       <div class="sitepro-kpi-title">Security Deposits (SD)</div>
       <div class="sitepro-kpi-val">{{ formattedSecurityDeposit }}</div>
     </div>
   </div>
+</div>
+
+<!-- List 6 Req 6: Separate RAB FDR Summary Strip (NOT counted in SD / RM / Contract Value) -->
+<div class="sitepro-card" style="margin-bottom: 18px; padding: 14px 16px;">
+  <div class="sitepro-card-hdr" style="padding: 0 0 10px 0; border-bottom: none;">
+    <span class="sitepro-card-title">🧾 RAB FDR Overview (Separate from SD &amp; RM)</span>
+    <a routerLink="/deposits" style="font-size: 12px; font-weight: 600; color: #3b82f6; text-decoration: none;">Manage →</a>
+  </div>
+  <app-rab-fdr-panel [compact]="true" [showAddButton]="false"></app-rab-fdr-panel>
 </div>
 
 <!-- SitePro V3 Time Limit Status & Alerts Grid -->
@@ -108,7 +117,7 @@
           Tender ID: {{ rem.tenderId?.trim() || 'Not entered' }} | Package / Notice No.: {{ rem.packageOrNotice?.trim() || rem.packageNo?.trim() || rem.noticeNo?.trim() || 'Not entered' }}
         </div>
         <div class="sitepro-alert-sub">
-          {{ rem.lastSubmissionDatetime ? ('Last Date: ' + (rem.lastSubmissionDatetime | date:'dd-MM-yyyy, hh:mm a')) : 'Last Date: Not entered' }} · {{ rem.timeLeftText }}
+          {{ rem.lastSubmissionDatetime ? ('Last Date: ' + (rem.lastSubmissionDatetime | date:'dd-MM-yyyy, hh:mm a':'+0530') + ' IST') : 'Last Date: Not entered' }} · {{ rem.timeLeftText }}
         </div>
       </div>
       <div *ngFor="let a of siteproAlerts" class="sitepro-alert-item">
@@ -177,7 +186,7 @@
               Tender ID: {{ item.tenderId?.trim() || 'Not entered' }} | Package / Notice No.: {{ item.packageOrNotice?.trim() || item.packageNo?.trim() || item.noticeNo?.trim() || 'Not entered' }}
             </div>
           </td>
-          <td>{{ item.lastSubmissionDatetime ? (item.lastSubmissionDatetime | date:'dd MMM yyyy, hh:mm a') : 'Not Set' }}</td>
+          <td>{{ item.lastSubmissionDatetime ? ((item.lastSubmissionDatetime | date:'dd MMM yyyy, hh:mm a':'+0530') + ' IST') : 'Not Set' }}</td>
           <td>
             <span class="badge"
               [ngClass]="(item.overdue || item.lastDayToday) ? 'badge-danger' : (item.dueIn7Days ? 'badge-warning' : 'badge-info')">

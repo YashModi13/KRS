@@ -243,9 +243,8 @@ public class AppSettingsService {
         dto.put("hasCustomLogo", hasCustomLogo);
         dto.put("updatedBy", settings.getUpdatedBy());
         dto.put("updatedAt", settings.getUpdatedAt());
-        ZoneId serverZone = ZoneId.systemDefault();
-        dto.put("serverTimeZone", serverZone.getId());
-        dto.put("serverUtcOffset", serverZone.getRules().getOffset(Instant.now(Clock.systemUTC())).getId());
+        dto.put("serverTimeZone", com.krs.backend.utils.AppTime.IST_ZONE_ID);
+        dto.put("serverUtcOffset", com.krs.backend.utils.AppTime.IST_OFFSET_STR);
         return dto;
     }
 

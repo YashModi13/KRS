@@ -1,6 +1,6 @@
 <div class="rab-page-header">
   <div>
-    <h1 class="page-title">RA Bills Status</h1>
+    <h1 class="page-title"><img [src]="ICONS.RA_BILLS" alt="" class="krs-hdr-icon-img"> RA Bills Status</h1>
     <p class="page-sub">All active projects ready for Pre-Audit RA Bill submission — unlimited bills per project</p>
   </div>
   <button type="button" class="btn btn-primary rab-primary-btn" (click)="onAddNewBillClick()">
@@ -192,7 +192,7 @@
                     <button *ngIf="permissionService.can(PAGE_KEY, ACTION.CREATE)" type="button" class="btn btn-primary rab-btn-sm" (click)="openCreateModalForProject(row.projectId)">
                       + Submit Bill
                     </button>
-                    <button *ngIf="row.billCount > 0" type="button" class="btn btn-secondary rab-btn-sm" (click)="toggleExpandProject(row)">
+                    <button type="button" *ngIf="row.billCount > 0" type="button" class="btn btn-secondary rab-btn-sm" (click)="toggleExpandProject(row)">
                       {{ expandedProjectId === row.projectId ? 'Hide' : 'View Bills' }}
                     </button>
                   </div>
@@ -529,3 +529,8 @@
   (closed)="onModalClosed()"
   (saved)="onModalSaved()">
 </app-ra-bill-checklist-modal>
+
+<!-- List 6 Req 6: Separate RAB FDR Section -->
+<div class="card" style="margin-top: 20px; padding: 18px;">
+  <app-rab-fdr-panel></app-rab-fdr-panel>
+</div>

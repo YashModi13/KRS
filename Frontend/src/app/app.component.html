@@ -322,23 +322,23 @@
         <ng-container *ngIf="permissionService.canViewPage(PAGE.DASHBOARD)">
           <div class="nav-section">Overview</div>
           <a routerLink="/dashboard" routerLinkActive="active" class="nav-item" title="Dashboard">
-            <span class="nav-icon">📊</span> <span class="nav-text">Dashboard</span>
+            <span class="nav-icon"><img [src]="ICONS.DASHBOARD" alt="" class="krs-nav-icon-img"></span> <span class="nav-text">Dashboard</span>
           </a>
         </ng-container>
 
         <ng-container *ngIf="permissionService.canViewAny([PAGE.NEW_TENDERS, PAGE.PROJECTS, PAGE.RA_BILLS, PAGE.DEPOSITS, PAGE.APPROVALS, PAGE.TIME_EXTENSIONS])">
           <div class="nav-section">Projects</div>
           <a *ngIf="permissionService.canViewPage(PAGE.NEW_TENDERS)" routerLink="/new-tenders" routerLinkActive="active" class="nav-item" title="New Tender">
-            <span class="nav-icon">📝</span> <span class="nav-text">New Tender</span>
+            <span class="nav-icon"><img [src]="ICONS.NEW_TENDERS" alt="" class="krs-nav-icon-img"></span> <span class="nav-text">New Tender</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.PROJECTS)" routerLink="/projects" routerLinkActive="active" class="nav-item" title="Projects">
-            <span class="nav-icon">🏗️</span> <span class="nav-text">Projects</span>
+            <span class="nav-icon"><img [src]="ICONS.PROJECTS" alt="" class="krs-nav-icon-img"></span> <span class="nav-text">Projects</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.RA_BILLS)" routerLink="/ra-bills" routerLinkActive="active" class="nav-item" title="RA Bills">
-            <span class="nav-icon">💰</span> <span class="nav-text">RA Bills</span>
+            <span class="nav-icon"><img [src]="ICONS.RA_BILLS" alt="" class="krs-nav-icon-img"></span> <span class="nav-text">RA Bills</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.DEPOSITS)" routerLink="/deposits" routerLinkActive="active" class="nav-item" title="Deposits">
-            <span class="nav-icon">🏦</span> <span class="nav-text">Deposits</span>
+            <span class="nav-icon"><img [src]="ICONS.DEPOSITS" alt="" class="krs-nav-icon-img"></span> <span class="nav-text">Deposits</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.APPROVALS)" routerLink="/approvals" routerLinkActive="active" class="nav-item" title="Approvals">
             <span class="nav-icon">✅</span> <span class="nav-text">Approvals</span>
@@ -362,28 +362,31 @@
           </a>
         </ng-container>
 
-        <ng-container *ngIf="permissionService.canViewAny([PAGE.USER_MANAGEMENT, PAGE.ROLE_MANAGEMENT, PAGE.MASTER_DATA, PAGE.ERROR_LOGS, PAGE.EMAIL_SETTINGS, PAGE.DB_BACKUP, PAGE.SETTINGS])">
+        <ng-container *ngIf="permissionService.canViewAny([PAGE.USER_MANAGEMENT, PAGE.ROLE_MANAGEMENT, PAGE.MASTER_DATA, PAGE.ERROR_LOGS, PAGE.EMAIL_SETTINGS, PAGE.DB_BACKUP, PAGE.ACTIVITY_LOG, PAGE.SETTINGS])">
           <div class="nav-section">Admin &amp; Audit</div>
+          <a *ngIf="permissionService.canViewPage(PAGE.ACTIVITY_LOG)" routerLink="/admin/activity-log" routerLinkActive="active" class="nav-item" title="Activity Log">
+            <span class="nav-icon">📜</span> <span class="nav-text">Activity Log</span>
+          </a>
           <a *ngIf="permissionService.canViewPage(PAGE.USER_MANAGEMENT)" routerLink="/admin/users" routerLinkActive="active" class="nav-item" title="User Management">
-            <span class="nav-icon">👥</span> <span class="nav-text">User Management</span>
+            <span class="nav-icon"><img [src]="ICONS.USER_MANAGEMENT" alt="" class="krs-nav-icon-img"></span> <span class="nav-text">User Management</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.ROLE_MANAGEMENT)" routerLink="/admin/roles" routerLinkActive="active" class="nav-item" title="Role Management">
-            <span class="nav-icon">🛡️</span> <span class="nav-text">Role Management</span>
+            <span class="nav-icon"><img [src]="ICONS.ROLE_MANAGEMENT" alt="" class="krs-nav-icon-img"></span> <span class="nav-text">Role Management</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.MASTER_DATA)" routerLink="/admin/master-data" routerLinkActive="active" class="nav-item" title="Master Data">
-            <span class="nav-icon">🗂️</span> <span class="nav-text">Master Data</span>
+            <span class="nav-icon"><img [src]="ICONS.MASTER_DATA" alt="" class="krs-nav-icon-img"></span> <span class="nav-text">Master Data</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.ERROR_LOGS)" routerLink="/admin/error-logs" routerLinkActive="active" class="nav-item" title="System Error Logs">
-            <span class="nav-icon">🚨</span> <span class="nav-text">System Error Logs</span>
+            <span class="nav-icon"><img [src]="ICONS.ERROR_LOGS" alt="" class="krs-nav-icon-img"></span> <span class="nav-text">System Error Logs</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.EMAIL_SETTINGS)" routerLink="/admin/email-settings" routerLinkActive="active" class="nav-item" title="Email &amp; 2FA Settings">
-            <span class="nav-icon">📧</span> <span class="nav-text">Email &amp; 2FA</span>
+            <span class="nav-icon"><img [src]="ICONS.EMAIL_SETTINGS" alt="" class="krs-nav-icon-img"></span> <span class="nav-text">Email &amp; 2FA</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.DB_BACKUP)" routerLink="/admin/db-backup" routerLinkActive="active" class="nav-item" title="Database Backup &amp; Restore">
-            <span class="nav-icon">🗄️</span> <span class="nav-text">Database Backup</span>
+            <span class="nav-icon"><img [src]="ICONS.DB_BACKUP" alt="" class="krs-nav-icon-img"></span> <span class="nav-text">Database Backup</span>
           </a>
           <a *ngIf="permissionService.canViewPage(PAGE.SETTINGS)" routerLink="/settings" routerLinkActive="active" class="nav-item" title="Settings">
-            <span class="nav-icon">⚙️</span> <span class="nav-text">Settings</span>
+            <span class="nav-icon"><img [src]="ICONS.SETTINGS" alt="" class="krs-nav-icon-img"></span> <span class="nav-text">Settings</span>
           </a>
         </ng-container>
       </aside>

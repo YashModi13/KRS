@@ -28,6 +28,28 @@ export const Constants = {
     DEFAULT_LANGUAGE: "en",
     LOCALE: "en-IN"
   },
+  ICONS: {
+    DASHBOARD: 'assets/icons/Dashboard.png',
+    NEW_TENDERS: 'assets/icons/New Tender.png',
+    PROJECTS: 'assets/icons/Projects.png',
+    ACTIVE_PROJECTS: 'assets/icons/Active Projects.png',
+    AWARDED: 'assets/icons/Awarded.png',
+    CONTRACT_VALUE: 'assets/icons/Contract Value.png',
+    RA_BILLS: 'assets/icons/RA Bills.png',
+    DEPOSITS: 'assets/icons/Deposits.png',
+    RETENTION_MONEY: 'assets/icons/Retention Money Held.png',
+    SECURITY_DEPOSITS: 'assets/icons/Security Deposits.png',
+    USER_MANAGEMENT: 'assets/icons/User Management.png',
+    ROLE_MANAGEMENT: 'assets/icons/Role Management.png',
+    MASTER_DATA: 'assets/icons/Master Data.png',
+    ERROR_LOGS: 'assets/icons/System Error Logs.png',
+    EMAIL_SETTINGS: 'assets/icons/Email & 2FA.png',
+    DB_BACKUP: 'assets/icons/Data Backup.png',
+    SETTINGS: 'assets/icons/Settings.png',
+    EDIT: 'assets/icons/Edit.png',
+    DELETE: 'assets/icons/Delete.png',
+    SAVE: 'assets/icons/Save.png'
+  },
   LOADING: {
     DEFAULT_MESSAGE: "Loading, please wait...",
     SHOW_DELAY_MS: 120,
@@ -139,10 +161,12 @@ export const Constants = {
       'Live summary',
       'Upcoming tender deadlines?',
       'SD / RM alerts?',
+      'RAB FDR summary',
+      'Negotiation pending?',
+      'BG MM & EMD to SD',
       'Withheld balance?',
       'SUM, AVG, MIN, MAX RA bills',
-      'Pending tasks?',
-      'Approvals & Total EST?'
+      'Pending tasks?'
     ],
     STARTER_CARDS: [
       { icon: '📊', title: 'Live Overview', desc: 'Projects, tenders, bills, deposits & tasks', prompt: 'Give me a live summary', modules: [] as string[] },
@@ -219,6 +243,7 @@ export const Constants = {
     ERROR_LOGS: 'ERROR_LOGS',
     EMAIL_SETTINGS: 'EMAIL_SETTINGS',
     DB_BACKUP: 'DB_BACKUP',
+    ACTIVITY_LOG: 'ACTIVITY_LOG',
     SETTINGS: 'SETTINGS'
   },
   ACTION_KEYS: {
@@ -251,6 +276,7 @@ export const Constants = {
       ERROR_LOGS: 'System Error Logs',
       EMAIL_SETTINGS: 'Email & 2FA Settings',
       DB_BACKUP: 'Database Backup',
+      ACTIVITY_LOG: 'Activity Log',
       SETTINGS: 'Settings'
     } as Record<string, string>,
     PAGE_ICONS: {
@@ -269,6 +295,7 @@ export const Constants = {
       ERROR_LOGS: '🚨',
       EMAIL_SETTINGS: '📧',
       DB_BACKUP: '🗄️',
+      ACTIVITY_LOG: '📜',
       SETTINGS: '⚙️'
     } as Record<string, string>,
     MODULE_SECTIONS: [
@@ -276,7 +303,7 @@ export const Constants = {
       { key: 'PROJECTS', label: 'Projects & Billing', pages: ['NEW_TENDERS', 'PROJECTS', 'RA_BILLS', 'DEPOSITS', 'APPROVALS', 'TIME_EXTENSIONS'] },
       { key: 'FIELD', label: 'Field Operations', pages: ['DAILY_TASKS'] },
       { key: 'FINANCE', label: 'Finance', pages: ['COMPLETION'] },
-      { key: 'ADMIN', label: 'Admin, Audit & Settings', pages: ['USER_MANAGEMENT', 'ROLE_MANAGEMENT', 'MASTER_DATA', 'ERROR_LOGS', 'EMAIL_SETTINGS', 'DB_BACKUP', 'SETTINGS'] }
+      { key: 'ADMIN', label: 'Admin, Audit & Settings', pages: ['USER_MANAGEMENT', 'ROLE_MANAGEMENT', 'MASTER_DATA', 'ERROR_LOGS', 'EMAIL_SETTINGS', 'DB_BACKUP', 'ACTIVITY_LOG', 'SETTINGS'] }
     ] as ReadonlyArray<{ key: string; label: string; pages: readonly string[] }>,
     ACTION_ORDER: ['VIEW', 'CREATE', 'EDIT', 'DELETE', 'EXPORT', 'UPLOAD'] as const,
     ROUTE_BY_PAGE: [
@@ -295,11 +322,39 @@ export const Constants = {
       { page: 'ERROR_LOGS', route: '/admin/error-logs' },
       { page: 'EMAIL_SETTINGS', route: '/admin/email-settings' },
       { page: 'DB_BACKUP', route: '/admin/db-backup' },
+      { page: 'ACTIVITY_LOG', route: '/admin/activity-log' },
       { page: 'SETTINGS', route: '/settings' }
     ]
   },
   TENDERS_DEPOSITS: {
-    EMD_STATUS_OPTIONS: ['Pending', 'Released', 'NA'] as const,
+    EMD_STATUS_OPTIONS: ['Pending', 'Released', 'NA', 'Converted into SD'] as const,
+    SD_MODE_OPTIONS: [
+      { value: 'FDR', label: 'FDR (Fixed Deposit Receipt)' },
+      { value: 'DD', label: 'DD (Demand Draft)' },
+      { value: 'ONLINE', label: 'Online Payment' },
+      { value: 'BG', label: 'Bank Guarantee (BG)' }
+    ] as ReadonlyArray<{ value: string; label: string }>,
+    SD_BG_TYPE_OPTIONS: [
+      { value: 'FULL_BG', label: 'Full BG (100% SD)' },
+      { value: 'BG_MM', label: 'BG with Margin Money (BG MM)' }
+    ] as ReadonlyArray<{ value: string; label: string }>,
+    SD_STATUS_OPTIONS: ['Pending', 'Submitted', 'Released'] as const,
+    DLP_BASIS_OPTIONS: [
+      { value: 'WORK_COMPLETION', label: 'Work Completion Date' },
+      { value: 'WORK_ORDER', label: 'Work Order Date' },
+      { value: 'SITE_POSSESSION', label: 'Site Possession Date' }
+    ] as ReadonlyArray<{ value: string; label: string }>,
+    NEGOTIATION_DONE_OPTIONS: ['No', 'Pending', 'Yes'] as const,
+    RAB_FDR_STATUS_OPTIONS: ['Pending', 'Submitted', 'Released'] as const,
+    RAB_FDR_RELEASE_BASIS_OPTIONS: [
+      { value: 'SUBMISSION_DATE', label: 'Submission Date' },
+      { value: 'MATURITY_DATE', label: 'Maturity Date' },
+      { value: 'BILL_DATE', label: 'RA Bill Date' },
+      { value: 'WORK_COMPLETION', label: 'Work Completion Date' },
+      { value: 'DLP_END', label: 'DLP End Date' },
+      { value: 'MANUAL', label: 'Manual Date Only' }
+    ] as ReadonlyArray<{ value: string; label: string }>,
+    TASK_STATUS_OPTIONS: ['Pending', 'In Progress', 'Completed'] as const,
     WITHHELD_STATUS_OPTIONS: ['Not Released', 'Released'] as const,
     TENDER_RESULT_OPTIONS: ['Result Pending', 'Awarded', 'Not Awarded'] as const,
     SUBMISSION_STATUS_OPTIONS: ['Not Submitted', 'Submitted'] as const,

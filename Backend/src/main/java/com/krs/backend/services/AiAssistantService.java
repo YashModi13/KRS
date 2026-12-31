@@ -982,7 +982,12 @@ public class AiAssistantService {
     private Map<String, Object> toAdminDto(AiSettings cfg) {
         boolean envConfigured = hasText(envApiKey);
         boolean dbConfigured = hasText(cfg.getApiKey());
-        String keySource = envConfigured ? "ENV" : (dbConfigured ? "DB" : "NONE");
+        String keySource = "NONE";
+        if (envConfigured) {
+            keySource = "ENV";
+        } else if (dbConfigured) {
+            keySource = "DB";
+        }
         String apiKey = resolveEffectiveApiKey(cfg);
         String effectiveProvider = resolveEffectiveProvider(cfg.getProvider(), apiKey, cfg.getCustomBaseUrl());
         Map<String, Object> dto = new LinkedHashMap<>();

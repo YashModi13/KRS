@@ -13,11 +13,12 @@ import { PermissionService } from '../../services/permission.service';
 import { ConfirmDialogService } from '../../services/confirm-dialog.service';
 import { Constants } from '../../utils/constant';
 import { RaBillChecklistModalComponent } from '../shared/ra-bill-checklist-modal/ra-bill-checklist-modal.component';
+import { RabFdrPanelComponent } from '../shared/rab-fdr-panel/rab-fdr-panel.component';
 
 @Component({
   selector: 'app-ra-bills',
   standalone: true,
-  imports: [CommonModule, FormsModule, RaBillChecklistModalComponent],
+  imports: [CommonModule, FormsModule, RaBillChecklistModalComponent, RabFdrPanelComponent],
   templateUrl: './ra-bills.component.html',
   styleUrl: './ra-bills.component.css'
 })
@@ -33,6 +34,7 @@ export class RaBillsComponent implements OnInit, OnDestroy {
   private readonly confirmDialog = inject(ConfirmDialogService);
   readonly permissionService = inject(PermissionService);
   readonly PAGE_KEY = Constants.PAGE_KEYS.RA_BILLS;
+  readonly ICONS = Constants.ICONS;
   readonly ACTION = Constants.ACTION_KEYS;
 
   viewMode: 'projects' | 'bills' = 'projects';

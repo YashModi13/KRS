@@ -396,9 +396,14 @@ public class ProjectController {
             progressPct = 100;
         }
 
-        String projectLabel = (p.getPackageNo() != null && !p.getPackageNo().isBlank())
-                ? p.getPackageNo().trim()
-                : (p.getNoticeNo() != null && !p.getNoticeNo().isBlank() ? p.getNoticeNo().trim() : (p.getNameOfWork() != null ? p.getNameOfWork() : "Project #" + p.getId()));
+        String projectLabel = "Project #" + p.getId();
+        if (p.getPackageNo() != null && !p.getPackageNo().isBlank()) {
+            projectLabel = p.getPackageNo().trim();
+        } else if (p.getNoticeNo() != null && !p.getNoticeNo().isBlank()) {
+            projectLabel = p.getNoticeNo().trim();
+        } else if (p.getNameOfWork() != null) {
+            projectLabel = p.getNameOfWork();
+        }
 
         Map<String, Object> row = new java.util.LinkedHashMap<>();
         row.put("projectId", p.getId());
@@ -914,23 +919,38 @@ public class ProjectController {
                 "message", tenderIdRequiredMsg
             ));
         }
-        String emdStatus = project.getEmdStatus() != null ? project.getEmdStatus().trim() : "Pending";
-        if ("NA".equalsIgnoreCase(emdStatus)) {
-            project.setEmdStatus("NA");
-            project.setEmdValidityDate(null);
-            project.setEmdReleaseDate(null);
-        } else if ("Released".equalsIgnoreCase(emdStatus)) {
-            if (project.getEmdReleaseDate() == null) {
-                return ResponseEntity.badRequest().body(Map.of(
-                    "error", "EmdReleaseDateRequired",
-                    "message", emdReleaseDateRequiredMsg
-                ));
+        if (Boolean.TRUE.equals(project.getEmdConvertedToSd())) {
+            String err = com.krs.backend.services.ProjectFinancialHelper.validateAndApplyEmdConversion(project);
+            if (err != null) {
+                return ResponseEntity.badRequest().body(Map.of("error", "EmdConversionError", "message", err));
             }
-            project.setEmdStatus("Released");
-            project.setEmdReturnStatus("Released");
         } else {
-            project.setEmdStatus("Pending");
-            project.setEmdReleaseDate(null);
+            String emdStatus = project.getEmdStatus() != null ? project.getEmdStatus().trim() : "Pending";
+            if ("NA".equalsIgnoreCase(emdStatus)) {
+                project.setEmdStatus("NA");
+                project.setEmdValidityDate(null);
+                project.setEmdReleaseDate(null);
+            } else if ("Released".equalsIgnoreCase(emdStatus)) {
+                if (project.getEmdReleaseDate() == null) {
+                    return ResponseEntity.badRequest().body(Map.of(
+                        "error", "EmdReleaseDateRequired",
+                        "message", emdReleaseDateRequiredMsg
+                    ));
+                }
+                project.setEmdStatus("Released");
+                project.setEmdReturnStatus("Released");
+            } else if ("Converted into SD".equalsIgnoreCase(emdStatus)) {
+                String restored = (project.getEmdPreviousStatus() != null && !project.getEmdPreviousStatus().isBlank())
+                        ? project.getEmdPreviousStatus()
+                        : "Pending";
+                project.setEmdStatus(restored);
+                project.setEmdReturnStatus(restored);
+                project.setEmdConversionDate(null);
+                project.setEmdPreviousStatus(null);
+            } else {
+                project.setEmdStatus("Pending");
+                project.setEmdReleaseDate(null);
+            }
         }
         String withheldStatus = project.getWithheldStatus() != null ? project.getWithheldStatus().trim() : "Not Released";
         if ("Released".equalsIgnoreCase(withheldStatus)) {
@@ -980,6 +1000,35 @@ public class ProjectController {
         } else {
             project.setRmLastReleaseDate(null);
         }
+        if (project.getId() == null) {
+            if (project.getWorkOrderDate() == null) {
+                return ResponseEntity.badRequest().body(Map.of(
+                    "error", "WorkOrderDateRequired",
+                    "message", "Work Order Date is required."
+                ));
+            }
+            if (project.getSitePossessionDate() == null) {
+                return ResponseEntity.badRequest().body(Map.of(
+                    "error", "SitePossessionDateRequired",
+                    "message", "Site Possession Date is required."
+                ));
+            }
+        }
+        String dlpBasis = project.getDlpCalculatedFrom() != null
+                ? project.getDlpCalculatedFrom().trim().toUpperCase(java.util.Locale.ENGLISH)
+                : "WORK_COMPLETION";
+        if ("WORK_ORDER".equals(dlpBasis) && project.getWorkOrderDate() == null) {
+            return ResponseEntity.badRequest().body(Map.of(
+                "error", "WorkOrderDateRequired",
+                "message", "Work Order Date is required when DLP is calculated from Work Order Date."
+            ));
+        }
+        if ("SITE_POSSESSION".equals(dlpBasis) && project.getSitePossessionDate() == null) {
+            return ResponseEntity.badRequest().body(Map.of(
+                "error", "SitePossessionDateRequired",
+                "message", "Site Possession Date is required when DLP is calculated from Site Possession Date."
+            ));
+        }
         return null;
     }
 
@@ -1002,6 +1051,12 @@ public class ProjectController {
         }
         syncProjectDatesFromLocations(project);
         linkNewProjectLocations(project);
+        String list6Err = com.krs.backend.services.ProjectFinancialHelper.validateAndApplyList6(
+                project, project.getNegotiationRounds() != null ? new ArrayList<>(project.getNegotiationRounds()) : null
+        );
+        if (list6Err != null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "ValidationError", "message", list6Err));
+        }
         syncDlpFields(project, true);
         recalculateProjectStatus(project);
         if (project.getTimeLimitItems() != null) {
@@ -1022,27 +1077,19 @@ public class ProjectController {
     }
 
     private void syncDlpFields(Project project, boolean allowLegacyFallback) {
-        Integer months = project.getLiabilityPeriodMonths();
-        if (months != null && months > 0) {
-            project.setLiabilityPeriodYears(null);
-            project.setDefectsLiabilityPeriod(months + " months");
-            project.setDlpEndedOn(DepositService.calculateLiabilityEndDateMonths(project.getCompletionDateActual(), months));
-            return;
-        }
-        if (allowLegacyFallback) {
+        if (allowLegacyFallback && (project.getLiabilityPeriodMonths() == null || project.getLiabilityPeriodMonths() <= 0)) {
             Integer effective = project.getEffectiveDlpMonths();
             if (effective != null && effective > 0) {
                 project.setLiabilityPeriodMonths(effective);
-                project.setLiabilityPeriodYears(null);
-                project.setDefectsLiabilityPeriod(effective + " months");
-                project.setDlpEndedOn(DepositService.calculateLiabilityEndDateMonths(project.getCompletionDateActual(), effective));
-                return;
             }
         }
-        project.setLiabilityPeriodMonths(null);
-        project.setLiabilityPeriodYears(null);
-        project.setDefectsLiabilityPeriod(null);
-        project.setDlpEndedOn(null);
+        com.krs.backend.services.ProjectFinancialHelper.applyDlpCalculation(project);
+        if (project.getLiabilityPeriodMonths() == null || project.getLiabilityPeriodMonths() <= 0) {
+            project.setLiabilityPeriodMonths(null);
+            project.setLiabilityPeriodYears(null);
+            project.setDefectsLiabilityPeriod(null);
+            project.setDlpEndedOn(null);
+        }
     }
 
     private void initializeProjectAssociations(Project project) {
@@ -1062,6 +1109,9 @@ public class ProjectController {
         }
         if (project.getTimeLimitItems() != null) {
             org.hibernate.Hibernate.initialize(project.getTimeLimitItems());
+        }
+        if (project.getNegotiationRounds() != null) {
+            org.hibernate.Hibernate.initialize(project.getNegotiationRounds());
         }
     }
 
@@ -1125,6 +1175,38 @@ public class ProjectController {
             project.setTimeLimit(projectDetails.getTimeLimit());
             project.setSecurityDepositAmount(projectDetails.getSecurityDepositAmount());
             project.setSdFdrNo(projectDetails.getSdFdrNo());
+            project.setSecurityDepositDate(projectDetails.getSecurityDepositDate());
+            project.setSdMode(projectDetails.getSdMode());
+            project.setSdRefNo(projectDetails.getSdRefNo());
+            project.setSdBankName(projectDetails.getSdBankName());
+            project.setSdStatus(projectDetails.getSdStatus());
+            project.setSdBgType(projectDetails.getSdBgType());
+            project.setSdBgAmount(projectDetails.getSdBgAmount());
+            project.setSdBgDate(projectDetails.getSdBgDate());
+            project.setSdMmPercent(projectDetails.getSdMmPercent());
+            project.setSdMmFdrAmount(projectDetails.getSdMmFdrAmount());
+            project.setSdMmFdrNo(projectDetails.getSdMmFdrNo());
+            project.setSdMmFdrDate(projectDetails.getSdMmFdrDate());
+            project.setEmdConvertedToSd(projectDetails.getEmdConvertedToSd());
+            project.setEmdConversionDate(projectDetails.getEmdConversionDate());
+            project.setSdBalanceAmount(projectDetails.getSdBalanceAmount());
+            project.setSdBalanceType(projectDetails.getSdBalanceType());
+            project.setSdBalanceRefNo(projectDetails.getSdBalanceRefNo());
+            project.setSdBalanceBankName(projectDetails.getSdBalanceBankName());
+            project.setSdBalanceDate(projectDetails.getSdBalanceDate());
+            project.setSitePossessionDate(projectDetails.getSitePossessionDate());
+            project.setDlpCalculatedFrom(projectDetails.getDlpCalculatedFrom());
+            project.setNegotiationDone(projectDetails.getNegotiationDone());
+            project.setNegotiationDate(projectDetails.getNegotiationDate());
+            project.setNegotiationLetterNo(projectDetails.getNegotiationLetterNo());
+            project.setNegotiatedAmount(projectDetails.getNegotiatedAmount());
+            project.setNegotiatedAboveBelowPct(projectDetails.getNegotiatedAboveBelowPct());
+            if (project.getQuotedCost() == null) {
+                project.setQuotedCost(projectDetails.getQuotedCost() != null ? projectDetails.getQuotedCost() : project.getTenderedCost());
+            }
+            if (project.getQuotedAboveBelowPct() == null) {
+                project.setQuotedAboveBelowPct(projectDetails.getQuotedAboveBelowPct() != null ? projectDetails.getQuotedAboveBelowPct() : project.getAboveBelowPercentage());
+            }
             project.setRemarks(projectDetails.getRemarks());
             project.setSdRabDeduction(projectDetails.getSdRabDeduction());
             project.setSdRabReturnAmount(projectDetails.getSdRabReturnAmount());
@@ -1157,6 +1239,14 @@ public class ProjectController {
             
             updateProjectChildCollections(project, projectDetails);
             syncProjectDatesFromLocations(project);
+            String list6Err = com.krs.backend.services.ProjectFinancialHelper.validateAndApplyList6(
+                    project,
+                    projectDetails.getNegotiationRounds() != null ? new ArrayList<>(projectDetails.getNegotiationRounds()) : null
+            );
+            if (list6Err != null) {
+                return ResponseEntity.badRequest().body((Object) Map.of("error", "ValidationError", "message", list6Err));
+            }
+            syncDlpFields(project, false);
             recalculateProjectStatus(project);
             Project updated = projectRepository.save(project);
             depositService.syncFromProject(updated);

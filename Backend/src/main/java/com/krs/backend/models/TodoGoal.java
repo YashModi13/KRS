@@ -59,6 +59,58 @@ public class TodoGoal {
     @JoinColumn(name = "done_by")
     private User doneBy;
 
+    // --- List 6: User assignment, workflow chaining, and step tracking ---
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "assigned_to_user_id")
+    private User assignedTo;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "assigned_by_user_id")
+    private User assignedBy;
+
+    @Column(name = "task_status", length = 30)
+    private String taskStatus = "Pending";
+
+    @Column(name = "workflow_id", length = 80)
+    private String workflowId;
+
+    @Column(name = "step_order")
+    private Integer stepOrder = 1;
+
+    @Column(name = "parent_task_id")
+    private Long parentTaskId;
+
+    @Column(name = "is_unlocked")
+    private Boolean isUnlocked = true;
+
+    @Column(name = "instructions", columnDefinition = "TEXT")
+    private String instructions;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "next_assigned_to_user_id")
+    private User nextAssignedTo;
+
+    @Column(name = "next_instructions", columnDefinition = "TEXT")
+    private String nextInstructions;
+
+    @Column(name = "next_priority", length = 50)
+    private String nextPriority;
+
+    @Column(name = "next_target_date")
+    private LocalDate nextTargetDate;
+
+    @Column(name = "project_id")
+    private Long projectId;
+
+    @Transient
+    private String overallWorkflowStatus;
+
+    @Transient
+    private String currentWorkflowUser;
+
+    @Transient
+    private Integer totalWorkflowSteps;
+
     @PrePersist
     protected void onCreate() {
         ZoneId zone = ZoneId.systemDefault();

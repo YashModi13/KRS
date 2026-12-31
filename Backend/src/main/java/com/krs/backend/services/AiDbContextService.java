@@ -116,6 +116,7 @@ public class AiDbContextService {
     private final RelatedToMasterRepository relatedToMasterRepository;
     private final DepositService depositService;
     private final NewTenderService newTenderService;
+    private final RabFdrService rabFdrService;
     private final AiAnalyticsQueryService analyticsQueryService;
     private final AiSmartSearchService smartSearchService;
 
@@ -139,6 +140,7 @@ public class AiDbContextService {
             RelatedToMasterRepository relatedToMasterRepository,
             DepositService depositService,
             NewTenderService newTenderService,
+            RabFdrService rabFdrService,
             AiAnalyticsQueryService analyticsQueryService,
             AiSmartSearchService smartSearchService
     ) {
@@ -161,6 +163,7 @@ public class AiDbContextService {
         this.relatedToMasterRepository = relatedToMasterRepository;
         this.depositService = depositService;
         this.newTenderService = newTenderService;
+        this.rabFdrService = rabFdrService;
         this.analyticsQueryService = analyticsQueryService;
         this.smartSearchService = smartSearchService;
     }
@@ -212,8 +215,11 @@ public class AiDbContextService {
         if (canView(allowedViewPages, "DEPOSITS")) {
             appendDepositsSummary(sb, zone);
         }
+        if (canView(allowedViewPages, "RA_BILLS") || canView(allowedViewPages, "DEPOSITS") || canView(allowedViewPages, "DASHBOARD")) {
+            appendRabFdrSummary(sb);
+        }
         if (canView(allowedViewPages, "DAILY_TASKS") || canView(allowedViewPages, "DASHBOARD")) {
-            appendTasksSummary(sb, today);
+            appendTasksSummary(sb, username, today);
         }
         if (canView(allowedViewPages, "MASTER_DATA")) {
             appendMasterDataSummary(sb);
@@ -234,12 +240,200 @@ public class AiDbContextService {
     }
 
     private void appendContextDomainRules(StringBuilder sb) {
-        sb.append("=== KRS BUSINESS RULES ===\n");
-        sb.append("- Total EST Amount = Tendered/Contract Cost + Sum of all Approvals/Manjuri Additional Amounts.\n");
+        sb.append("=== KRS BUSINESS RULES (LIST 6 UPDATED) ===\n");
+        sb.append("- Timezone: Indian Standard Time (IST, Asia/Kolkata, UTC+5:30) is mandatory for ALL tender deadlines, countdowns, alerts, tasks, and activity logs.\n");
+        sb.append("- Total EST Amount = Final Contract Amount (after Tender Negotiation if Done=Yes, else Quoted Amount) + Sum of all Approvals/Manjuri Additional Amounts.\n");
+        sb.append("- Tender Negotiation: Original Quoted Amount & % are preserved. Final % = (Final Contract Amount - Estimated Cost) / Estimated Cost * 100. Plus=Above, Minus=Below, 0=At Par. Reduction = Quoted - Final. Latest round is final.\n");
+        sb.append("- SD Modes: FDR, DD, Online Payment, Bank Guarantee (BG). For BG MM, MM FDR = BG Amount * MM % and is shown SEPARATELY (NEVER added to SD total).\n");
+        sb.append("- EMD Converted into SD: status becomes 'Converted into SD', excluded from Pending EMD totals/filters, counted ONCE as SD.\n");
+        sb.append("- DLP End Date = Selected base date (Work Completion Date [default] / Work Order Date / Site Possession Date) + DLP Months (month-end clamped, e.g. 31-08-2026 + 6m = 28-02-2027). If Work Completion Date is blank, show 'Work not completed'.\n");
+        sb.append("- RAB FDR: FDR submitted against an RA Bill (NOT deducted from the bill when enabled). Tracked SEPARATELY from SD, RM, Contract Value, and project totals with dept-wise release rules.\n");
         sb.append("- Award % = (Awarded Submitted Tenders / Total Submitted Tenders) * 100.\n");
-        sb.append("- Deposits tab tracks only entries with Amount > ₹0 (EMD, RM_FIRST, RM_LAST, SD, Additional SD, Withheld).\n");
-        sb.append("- Liability End Date = Work Completion Date + DLP Months. SD and RM_FIRST/RM_LAST alerts stop once Received with Release Date.\n");
-        sb.append("- Always report dates, times, and countdowns strictly in the User System Timezone listed above.\n\n");
+        sb.append("- Deposits tab tracks only entries with Amount > ₹0 (EMD, RM_FIRST, RM_LAST, SD, Additional SD, Withheld). SD and RM alerts stop once Received with Release Date.\n");
+        sb.append("- Daily Tasks: User-assigned workflows linked by Workflow ID; next step unlocks automatically when the previous step is Completed.\n");
+        sb.append("- Activity Log: Strictly read-only, immutable, and visible only to Admin/Super Admin (ACTIVITY_LOG VIEW permission).\n\n");
+    }
+
+    private void appendRabFdrSummary(StringBuilder sb) {
+        try {
+            Map<String, Object> res = rabFdrService.getAllWithSummary(null);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> summary = (Map<String, Object>) res.get("summary");
+            if (summary == null) {
+                return;
+            }
+            sb.append("=== RAB FDR SUMMARY (SEPARATE FROM SD & RM) ===\n");
+            sb.append("- Total Entries: ").append(summary.get("totalCount")).append("\n");
+            sb.append("- Submitted: ").append(formatInr(asBd(summary.get("submittedAmount")))).append(" (").append(summary.get("submittedCount")).append(")\n");
+            sb.append("- Pending Release: ").append(formatInr(asBd(summary.get("pendingReleaseAmount")))).append(" (").append(summary.get("pendingReleaseCount")).append(")\n");
+            sb.append("- Released: ").append(formatInr(asBd(summary.get("releasedAmount")))).append(" (").append(summary.get("releasedCount")).append(")\n");
+            sb.append("- Upcoming (<=30d): ").append(formatInr(asBd(summary.get("upcomingAmount")))).append(" (").append(summary.get("upcomingCount")).append(")\n");
+            sb.append("- Overdue: ").append(formatInr(asBd(summary.get("overdueAmount")))).append(" (").append(summary.get("overdueCount")).append(")\n\n");
+        } catch (RuntimeException ignored) {
+            // Skip RAB FDR summary safely if schema/service unavailable during startup
+        }
+    }
+
+    private boolean handleRabFdrIntent(StringBuilder out, String q, Set<String> allowed, int limit) {
+        if (!containsAny(q, "rab fdr", "rabfdr", "fdr against ra", "ra bill fdr")) {
+            return false;
+        }
+        if (!canView(allowed, "RA_BILLS") && !canView(allowed, "DEPOSITS") && !canView(allowed, "DASHBOARD")) {
+            out.append("You do not have permission to view **RAB FDR** records.\n\n");
+            return true;
+        }
+        Map<String, Object> res = rabFdrService.getAllWithSummary(null);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> summary = (Map<String, Object>) res.get("summary");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> allRows = (List<Map<String, Object>>) res.getOrDefault("data", List.of());
+
+        String filterLabel = "All";
+        List<Map<String, Object>> rows = allRows;
+        if (containsAny(q, "overdue")) {
+            filterLabel = "Overdue";
+            rows = allRows.stream().filter(r -> "OVERDUE".equals(r.get("alertStatus"))).toList();
+        } else if (containsAny(q, "upcoming", "due soon")) {
+            filterLabel = "Upcoming (≤30d)";
+            rows = allRows.stream().filter(r -> "UPCOMING".equals(r.get("alertStatus"))).toList();
+        } else if (containsAny(q, "released")) {
+            filterLabel = "Released";
+            rows = allRows.stream().filter(r -> "Released".equalsIgnoreCase(String.valueOf(r.get("status")))).toList();
+        } else if (containsAny(q, "submitted")) {
+            filterLabel = "Submitted";
+            rows = allRows.stream().filter(r -> "Submitted".equalsIgnoreCase(String.valueOf(r.get("status")))).toList();
+        } else if (containsAny(q, "pending")) {
+            filterLabel = "Pending Release";
+            rows = allRows.stream().filter(r -> !"Released".equalsIgnoreCase(String.valueOf(r.get("status")))).toList();
+        }
+
+        out.append("### RAB FDR — ").append(filterLabel).append(" (Separate from SD & RM)\n");
+        if (summary != null) {
+            out.append("| Bucket | Count | Amount |\n| --- | --- | --- |\n");
+            out.append("| Submitted | ").append(summary.get("submittedCount")).append(" | **").append(formatInr(asBd(summary.get("submittedAmount")))).append("** |\n");
+            out.append("| Pending Release | ").append(summary.get("pendingReleaseCount")).append(" | **").append(formatInr(asBd(summary.get("pendingReleaseAmount")))).append("** |\n");
+            out.append("| Released | ").append(summary.get("releasedCount")).append(" | **").append(formatInr(asBd(summary.get("releasedAmount")))).append("** |\n");
+            out.append("| Upcoming (≤30d) | ").append(summary.get("upcomingCount")).append(" | **").append(formatInr(asBd(summary.get("upcomingAmount")))).append("** |\n");
+            out.append("| Overdue | ").append(summary.get("overdueCount")).append(" | **").append(formatInr(asBd(summary.get("overdueAmount")))).append("** |\n");
+        }
+        if (rows.isEmpty()) {
+            out.append("\nNo matching **").append(filterLabel).append("** RAB FDR entries found.\n\n");
+            return true;
+        }
+        out.append("\n**Matching Entries (").append(rows.size()).append("):**\n");
+        out.append("| Project | RA Bill | FDR Amt | Due Date | Status |\n| --- | --- | --- | --- | --- |\n");
+        rows.stream().limit(limit).forEach(r -> out.append("| ")
+                .append(r.getOrDefault("projectName", "-")).append(" | ")
+                .append(r.getOrDefault("raBillNo", "-")).append(" | **")
+                .append(formatInr(asBd(r.get("fdrAmount")))).append("** | ")
+                .append(r.get("releaseDueDate") != null ? r.get("releaseDueDate") : "Not Set").append(" | ")
+                .append(r.getOrDefault("status", "Pending")).append(" |\n"));
+        out.append("\n");
+        return true;
+    }
+
+    private boolean handleActivityLogIntent(StringBuilder out, String q, Set<String> allowed) {
+        if (!containsAny(q, "activity log", "activity logs", "audit log", "who changed", "who edited", "who deleted")) {
+            return false;
+        }
+        if (!canView(allowed, "ACTIVITY_LOG")) {
+            out.append("You do not have permission to view the **Activity Log**. Only **Admin / Super Admin** can access the read-only audit trail.\n\n");
+            return true;
+        }
+        out.append("### User Activity Log (Admin Only · Read-Only)\n");
+        out.append("For security and immutability, open **`/admin/activity-log`** to search and filter entries by **Date Range, User, Module, Project, and Action** (all timestamps in **IST**, with Old → New field diffs and Browser / Device info).\n\n");
+        return true;
+    }
+
+    private boolean handleNegotiationIntent(StringBuilder out, String q, Set<String> allowed, int limit) {
+        if (!containsAny(q, "negotiation", "negotiated", "quoted vs final", "reduction")) {
+            return false;
+        }
+        if (!canView(allowed, "PROJECTS") && !canView(allowed, "DASHBOARD")) {
+            out.append("You do not have permission to view **Projects / Negotiation** details.\n\n");
+            return true;
+        }
+        long pendingCount = projectRepository.countNegotiationPending();
+        Object[] doneStats = unwrapSingleRow(projectRepository.summarizeCompletedNegotiations());
+        long doneCount = toLong(doneStats, 0);
+        BigDecimal totalReduction = toBd(doneStats, 1);
+
+        boolean filterPending = containsAny(q, "pending");
+        String state = filterPending ? "Pending" : "Yes";
+        List<Project> rows = projectRepository.findByNegotiationStateBounded(state, PageRequest.of(0, limit));
+
+        out.append("### Tender Negotiation Summary\n");
+        out.append("| Metric | Value |\n| --- | --- |\n");
+        out.append("| Negotiation Completed (Yes) | **").append(doneCount).append("** |\n");
+        out.append("| Negotiation Pending | **").append(pendingCount).append("** |\n");
+        out.append("| Total Reduction in Negotiation | **").append(formatInr(totalReduction)).append("** |\n");
+        if (!rows.isEmpty()) {
+            out.append("\n**").append(filterPending ? "Negotiation Pending" : "Negotiated").append(" Projects:**\n");
+            out.append("| Project | Quoted | Final Contract | Reduction |\n| --- | --- | --- | --- |\n");
+            for (Project p : rows) {
+                BigDecimal quoted = p.getQuotedCost() != null ? p.getQuotedCost() : safeBd(p.getTenderedCost());
+                out.append("| ").append(firstNonBlank(p.getPackageNo(), p.getTenderId(), "-"))
+                        .append(" | ").append(formatInr(quoted))
+                        .append(" | **").append(formatInr(p.getEffectiveContractAmount())).append("**")
+                        .append(" | ").append(formatInr(safeBd(p.getNegotiationReductionAmount()))).append(" |\n");
+            }
+        }
+        out.append("\n");
+        return true;
+    }
+
+    private boolean handleSdModeAndEmdConversionIntent(StringBuilder out, String q, Set<String> allowed, int limit) {
+        boolean askBg = containsAny(q, "bg mm", "margin money", "full bg", "bank guarantee");
+        boolean askEmdConv = containsAny(q, "converted into sd", "emd converted", "emd to sd");
+        if (!askBg && !askEmdConv) {
+            return false;
+        }
+        if (!canView(allowed, "PROJECTS") && !canView(allowed, "DEPOSITS")) {
+            out.append("You do not have permission to view **SD / BG / EMD Conversion** records.\n\n");
+            return true;
+        }
+        if (askBg) {
+            List<Project> rows = projectRepository.findBgProjectsBounded(PageRequest.of(0, limit));
+            out.append("### Bank Guarantee (BG & BG MM) Security Deposits\n");
+            out.append("_Note: For **BG MM**, the Margin Money (MM) FDR is shown separately and is **never** added to the SD total._\n");
+            if (rows.isEmpty()) {
+                out.append("\nNo projects currently use Bank Guarantee (BG) as SD mode.\n\n");
+            } else {
+                out.append("\n| Project | BG Type | BG / SD Amt | MM % | MM FDR (Separate) |\n| --- | --- | --- | --- | --- |\n");
+                for (Project p : rows) {
+                    out.append("| ").append(firstNonBlank(p.getPackageNo(), p.getTenderId(), "-"))
+                            .append(" | ").append("BG_MM".equalsIgnoreCase(p.getSdBgType()) ? "BG MM" : "Full BG")
+                            .append(" | **").append(formatInr(safeBd(p.getSdBgAmount() != null ? p.getSdBgAmount() : p.getSecurityDepositAmount()))).append("**")
+                            .append(" | ").append(p.getSdMmPercent() != null ? p.getSdMmPercent() + "%" : "-")
+                            .append(" | ").append(p.getSdMmFdrAmount() != null ? formatInr(p.getSdMmFdrAmount()) : "-").append(" |\n");
+                }
+                out.append("\n");
+            }
+        }
+        if (askEmdConv) {
+            List<Project> rows = projectRepository.findEmdConvertedToSdBounded(PageRequest.of(0, limit));
+            out.append("### EMD Converted into Security Deposit\n");
+            out.append("_Converted EMDs are excluded from Pending EMD everywhere and counted **once** inside SD._\n");
+            if (rows.isEmpty()) {
+                out.append("\nNo projects currently have EMD converted into SD.\n\n");
+            } else {
+                out.append("\n| Project | EMD Amt | Conversion Date | Total SD |\n| --- | --- | --- | --- |\n");
+                for (Project p : rows) {
+                    out.append("| ").append(firstNonBlank(p.getPackageNo(), p.getTenderId(), "-"))
+                            .append(" | ").append(formatInr(safeBd(p.getEmdAmt())))
+                            .append(" | ").append(formatDate(p.getEmdConversionDate()))
+                            .append(" | **").append(formatInr(safeBd(p.getSecurityDepositAmount()))).append("** |\n");
+                }
+                out.append("\n");
+            }
+        }
+        return true;
+    }
+
+    private BigDecimal asBd(Object val) {
+        if (val instanceof BigDecimal bd) return bd;
+        if (val instanceof Number n) return BigDecimal.valueOf(n.doubleValue());
+        return BigDecimal.ZERO;
     }
 
     @Transactional(readOnly = true)
@@ -285,7 +479,7 @@ public class AiDbContextService {
         }
 
         StringBuilder out = new StringBuilder();
-        boolean matched = appendIntentSections(out, q, allowedViewPages, deptNames, today, zone, requestedLimit);
+        boolean matched = appendIntentSections(out, q, username, allowedViewPages, deptNames, today, zone, requestedLimit);
         if (!matched) {
             appendOverviewReadable(out, username, allowedViewPages, deptNames, today, zone, Math.min(requestedLimit, 6));
         }
@@ -295,6 +489,7 @@ public class AiDbContextService {
     private boolean appendIntentSections(
             StringBuilder out,
             String q,
+            String username,
             Set<String> allowed,
             Map<String, String> deptNames,
             LocalDate today,
@@ -302,11 +497,15 @@ public class AiDbContextService {
             int limit
     ) {
         boolean matched = false;
+        matched |= handleActivityLogIntent(out, q, allowed);
+        matched |= handleNegotiationIntent(out, q, allowed, limit);
+        matched |= handleSdModeAndEmdConversionIntent(out, q, allowed, limit);
         matched |= handleTenderIntent(out, q, allowed, zone, limit);
         matched |= handleApprovalIntent(out, q, allowed, limit);
         matched |= handleDepositIntent(out, q, allowed, zone, limit);
+        matched |= handleRabFdrIntent(out, q, allowed, limit);
         matched |= handleRaBillIntent(out, q, allowed, limit);
-        matched |= handleTaskIntent(out, q, allowed, today, limit);
+        matched |= handleTaskIntent(out, q, username, allowed, today, limit);
         boolean timeLimitMatched = handleTimeLimitIntent(out, q, allowed, today, limit);
         if (!timeLimitMatched || containsAny(q, "project", "projects", "running", "completed", "delayed", "on hold", "not started")) {
             matched |= handleProjectIntent(out, q, allowed, deptNames, today, limit);
@@ -362,12 +561,12 @@ public class AiDbContextService {
         return true;
     }
 
-    private boolean handleTaskIntent(StringBuilder out, String q, Set<String> allowed, LocalDate today, int limit) {
-        boolean hit = containsAny(q, "task", "tasks", "todo", "to-do", "to do", "daily task", "pending work", "work pending", "kaam", "baki")
+    private boolean handleTaskIntent(StringBuilder out, String q, String username, Set<String> allowed, LocalDate today, int limit) {
+        boolean hit = containsAny(q, "task", "tasks", "todo", "to-do", "to do", "daily task", "pending work", "work pending", "kaam", "baki", "workflow")
                 || containsAnyWord(q, "daily");
         if (!hit) return false;
         if (!canView(allowed, "DAILY_TASKS") && !canView(allowed, "DASHBOARD")) appendDenied(out, "Daily Tasks");
-        else appendTasksReadable(out, q, today, limit);
+        else appendTasksReadable(out, q, username, today, limit);
         return true;
     }
 
@@ -748,7 +947,7 @@ public class AiDbContextService {
             out.append("\n");
         }
         if (canView(allowed, "DAILY_TASKS") || canView(allowed, "DASHBOARD")) {
-            appendTasksReadable(out, "", today, limit);
+            appendTasksReadable(out, "", username, today, limit);
         }
     }
 
@@ -1289,47 +1488,82 @@ public class AiDbContextService {
         return "ALL";
     }
 
-    private void appendTasksSummary(StringBuilder sb, LocalDate today) {
-        Object[] stats = unwrapSingleRow(todoGoalRepository.summarizePendingTodos(today));
-        long projPending = dailyTaskRepository.countPendingTasks();
-        sb.append("=== DASHBOARD TODOS & DAILY TASKS (Today: ").append(today.format(DATE_FMT)).append(") ===\n");
-        sb.append("Dashboard Pending=").append(toLong(stats, 0))
+    private com.krs.backend.models.User resolveUserSafe(String username) {
+        if (username == null || username.isBlank()) return null;
+        return userRepository.findUserByUsername(username);
+    }
+
+    private boolean isTaskAdmin(com.krs.backend.models.User user) {
+        if (user == null || user.getRoles() == null) return false;
+        return user.getRoles().stream().anyMatch(r -> {
+            String n = r.getName() != null ? r.getName().toUpperCase(Locale.ENGLISH) : "";
+            return n.contains("SUPER_ADMIN") || n.equals("ADMIN") || n.equals("ROLE_ADMIN");
+        });
+    }
+
+    private void appendTasksSummary(StringBuilder sb, String username, LocalDate today) {
+        com.krs.backend.models.User current = resolveUserSafe(username);
+        boolean admin = isTaskAdmin(current);
+        if (!admin && current == null) {
+            return;
+        }
+        Object[] stats = admin
+                ? unwrapSingleRow(todoGoalRepository.summarizePendingTodos(today))
+                : unwrapSingleRow(todoGoalRepository.summarizePendingTodosForUser(current.getId(), today));
+        List<TodoGoal> rows = admin
+                ? todoGoalRepository.findPendingTodosBounded(PageRequest.of(0, 15))
+                : todoGoalRepository.findPendingTodosForUserBounded(current.getId(), PageRequest.of(0, 15));
+        sb.append("=== DASHBOARD TODOS & DAILY TASKS (").append(admin ? "Admin: All Users" : "My Assigned Tasks Only")
+                .append(" | Today: ").append(today.format(DATE_FMT)).append(") ===\n");
+        sb.append("Pending=").append(toLong(stats, 0))
                 .append(" | DueToday=").append(toLong(stats, 1))
                 .append(" | Overdue=").append(toLong(stats, 2))
-                .append(" | Upcoming=").append(toLong(stats, 3))
-                .append(" | Project Daily Tasks Pending=").append(projPending).append("\n");
-        todoGoalRepository.findPendingTodosBounded(PageRequest.of(0, 15)).forEach(t ->
-                sb.append("- [").append(t.getPriority() != null ? t.getPriority().name() : "-")
-                        .append(" | Due: ").append(formatDate(t.getTargetDate())).append("] ")
-                        .append(clampText(t.getTaskDescription(), 110)).append("\n"));
+                .append(" | Upcoming=").append(toLong(stats, 3)).append("\n");
+        rows.forEach(t -> sb.append("- [").append(t.getPriority() != null ? t.getPriority().name() : "-")
+                .append(" | ").append(t.getTaskStatus() != null ? t.getTaskStatus() : "Pending")
+                .append(t.getAssignedTo() != null ? " | Assigned: " + t.getAssignedTo().getUsername() : "")
+                .append(" | Due: ").append(formatDate(t.getTargetDate())).append("] ")
+                .append(clampText(t.getTaskDescription(), 110)).append("\n"));
         sb.append("\n");
     }
 
-    private void appendTasksReadable(StringBuilder out, String q, LocalDate today, int limit) {
-        Object[] stats = unwrapSingleRow(todoGoalRepository.summarizePendingTodos(today));
+    private void appendTasksReadable(StringBuilder out, String q, String username, LocalDate today, int limit) {
+        com.krs.backend.models.User current = resolveUserSafe(username);
+        boolean admin = isTaskAdmin(current);
+        if (!admin && current == null) {
+            out.append("No tasks available for your account.\n");
+            return;
+        }
+        Object[] stats = admin
+                ? unwrapSingleRow(todoGoalRepository.summarizePendingTodos(today))
+                : unwrapSingleRow(todoGoalRepository.summarizePendingTodosForUser(current.getId(), today));
+        List<TodoGoal> scopedRows = admin
+                ? todoGoalRepository.findPendingTodosBounded(PageRequest.of(0, Math.max(limit, 25)))
+                : todoGoalRepository.findPendingTodosForUserBounded(current.getId(), PageRequest.of(0, Math.max(limit, 25)));
         long pendingTotal = toLong(stats, 0);
         long dueToday = toLong(stats, 1);
         long overdue = toLong(stats, 2);
         long upcoming = toLong(stats, 3);
-        long projPendingCount = dailyTaskRepository.countPendingTasks();
+        long projPendingCount = admin ? dailyTaskRepository.countPendingTasks() : 0L;
 
         if (containsAny(q, "overdue")) {
-            List<TodoGoal> overdueRows = todoGoalRepository.findPendingTodosBounded(PageRequest.of(0, 25)).stream()
+            List<TodoGoal> overdueRows = scopedRows.stream()
                     .filter(t -> t.getTargetDate() != null && t.getTargetDate().isBefore(today))
                     .limit(limit)
                     .toList();
-            out.append("### Overdue Tasks (").append(overdue).append(" Total)\n");
+            out.append("### Overdue Tasks (").append(overdue).append(" Total").append(admin ? "" : " · My Tasks").append(")\n");
             if (overdueRows.isEmpty()) {
                 out.append("No overdue tasks! 🎉\n");
             } else {
                 overdueRows.forEach(t -> out.append("• **[").append(t.getPriority() != null ? t.getPriority().name() : "-").append("]** ")
                         .append(clampText(t.getTaskDescription(), 110))
+                        .append(t.getAssignedTo() != null ? " — _" + t.getAssignedTo().getUsername() + "_" : "")
                         .append(" _(`").append(formatDate(t.getTargetDate())).append("`)_\n"));
             }
             return;
         }
         if (containsAny(q, "today tasks", "tasks today", "due today", "for today") && !containsAny(q, "summary", "all")) {
-            List<TodoGoal> todayRows = todoGoalRepository.findPendingTodosBounded(PageRequest.of(0, 25)).stream()
+            List<TodoGoal> todayRows = scopedRows.stream()
                     .filter(t -> today.equals(t.getTargetDate()))
                     .limit(limit)
                     .toList();
@@ -1347,12 +1581,12 @@ public class AiDbContextService {
             return;
         }
 
-        out.append("### Tasks Summary (As of ").append(today.format(DATE_FMT)).append(")\n");
+        out.append("### Tasks Summary (").append(admin ? "All Users" : "My Assigned Tasks").append(" · As of ").append(today.format(DATE_FMT)).append(")\n");
         out.append("| Bucket | Count |\n| --- | --- |\n");
         out.append("| Due Today | **").append(dueToday).append("** |\n");
         out.append("| Overdue (Carry-Forward) | **").append(overdue).append("** |\n");
         out.append("| Upcoming / Unscheduled | **").append(upcoming).append("** |\n");
-        out.append("| Total Dashboard Pending | **").append(pendingTotal).append("** |\n");
+        out.append("| Total Pending | **").append(pendingTotal).append("** |\n");
         if (projPendingCount > 0) {
             out.append("| Project Daily Tasks Pending | **").append(projPendingCount).append("** |\n");
         }
@@ -1361,10 +1595,11 @@ public class AiDbContextService {
             return;
         }
         if (pendingTotal > 0) {
-            List<TodoGoal> rows = todoGoalRepository.findPendingTodosBounded(PageRequest.of(0, limit));
-            out.append("\n**Pending Dashboard Tasks:**\n");
-            rows.forEach(t -> out.append("• **[").append(t.getPriority() != null ? t.getPriority().name() : "-").append("]** ")
+            out.append("\n**Pending Tasks:**\n");
+            scopedRows.stream().limit(limit).forEach(t -> out.append("• **[").append(t.getPriority() != null ? t.getPriority().name() : "-").append("]** ")
                     .append(clampText(t.getTaskDescription(), 110))
+                    .append(t.getTaskStatus() != null ? " — `" + t.getTaskStatus() + "`" : "")
+                    .append(t.getAssignedTo() != null ? " · " + t.getAssignedTo().getUsername() : "")
                     .append(" _(").append(taskDateTag(t.getTargetDate(), today)).append(")_\n"));
         }
         if (projPendingCount > 0) {
@@ -1590,14 +1825,16 @@ public class AiDbContextService {
     }
 
     private LocalDate computeLiabilityEnd(Project p) {
-        if (p.getCompletionDateActual() == null || p.getEffectiveDlpMonths() == null || p.getEffectiveDlpMonths() <= 0) {
+        LocalDate baseDate = p.getDlpBaseDate();
+        if (baseDate == null || p.getEffectiveDlpMonths() == null || p.getEffectiveDlpMonths() <= 0) {
             return null;
         }
-        return p.getCompletionDateActual().plusMonths(p.getEffectiveDlpMonths());
+        return baseDate.plusMonths(p.getEffectiveDlpMonths());
     }
 
     private BigDecimal projectCost(Project p) {
-        if (p.getTenderedCost() != null) return p.getTenderedCost();
+        BigDecimal effective = p.getEffectiveContractAmount();
+        if (effective != null && effective.compareTo(BigDecimal.ZERO) > 0) return effective;
         return safeBd(p.getEstimatedTenderCost());
     }
 

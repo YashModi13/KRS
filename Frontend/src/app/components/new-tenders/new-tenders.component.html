@@ -1,6 +1,6 @@
 <div class="nt-header">
   <div>
-    <h1 class="page-title">📝 New Tender Pipeline</h1>
+    <h1 class="page-title"><img [src]="ICONS.NEW_TENDERS" alt="" class="krs-hdr-icon-img"> New Tender Pipeline</h1>
     <p class="page-sub">Enter every new tender here first. Only <strong>Submitted</strong> tenders count toward Total Tenders Filled &amp; Award %.</p>
   </div>
   <div class="nt-header-actions" style="display: flex; gap: 8px; flex-wrap: wrap;">
@@ -84,7 +84,7 @@
         </div>
         <div class="nt-sub" style="margin-top: 2px;">
           {{ rem.tenderName }}
-          <span *ngIf="rem.lastSubmissionDatetime"> – Last Date: {{ rem.lastSubmissionDatetime | date:'dd-MM-yyyy, hh:mm a' }}</span>
+          <span *ngIf="rem.lastSubmissionDatetime"> – Last Date: {{ rem.lastSubmissionDatetime | date:'dd-MM-yyyy, hh:mm a':'+0530' }} IST</span>
           <span *ngIf="!rem.lastSubmissionDatetime"> – Last Date: Not entered</span>
         </div>
       </div>
@@ -164,10 +164,10 @@
               {{ t.submissionStatus || 'Not Submitted' }}
             </span>
             <div class="nt-sub" *ngIf="t.submissionStatus === 'Submitted' && t.submittedOn">
-              On: {{ t.submittedOn | date:'dd MMM yyyy' }}
+              On: {{ t.submittedOn | date:'dd MMM yyyy, hh:mm a':'+0530' }} IST
             </div>
             <div class="nt-sub" *ngIf="t.submissionStatus !== 'Submitted' && t.lastSubmissionDatetime">
-              Due: {{ t.lastSubmissionDatetime | date:'dd MMM, hh:mm a' }}
+              Due: {{ t.lastSubmissionDatetime | date:'dd MMM, hh:mm a':'+0530' }} IST
             </div>
           </td>
           <td>

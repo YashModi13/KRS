@@ -82,7 +82,7 @@ public class AiAnalyticsQueryService {
     private static final Pattern PAGE_PATTERN = Pattern.compile("\\bpage\\s+(\\d{1,4})\\b");
 
     private static final Set<String> DANGEROUS_TABLES = Set.of(
-            "users", "email_otp_tokens", "ai_settings", "email_config", "db_backup_config", "roles"
+            "users", "email_otp_tokens", "ai_settings", "email_config", "db_backup_config", "roles", "activity_logs"
     );
 
     @PersistenceContext
@@ -494,14 +494,28 @@ public class AiAnalyticsQueryService {
         if (rows.isEmpty()) {
             out.append("No projects match your criteria.\n");
         } else {
-            String dateCol = showUpdated ? "Updated (" + zone.getId() + ")" : (showCloseDate ? "Closed Date" : "WO Date");
+            String dateCol = "WO Date";
+            if (showUpdated) {
+                dateCol = "Updated (" + zone.getId() + ")";
+            } else if (showCloseDate) {
+                dateCol = "Closed Date";
+            }
             out.append("| Package / Tender | Department | Status | Contract Cost | ").append(dateCol).append(" |\n| --- | --- | --- | --- | --- |\n");
             for (Project p : rows) {
-                BigDecimal cost = p.getTenderedCost() != null ? p.getTenderedCost() : p.getEstimatedTenderCost();
+                BigDecimal effectiveContract = p.getEffectiveContractAmount();
+                BigDecimal cost = (effectiveContract != null && effectiveContract.compareTo(BigDecimal.ZERO) > 0)
+                        ? effectiveContract
+                        : p.getEstimatedTenderCost();
                 String dept = p.getDepartmentName() != null ? deptMap.getOrDefault(p.getDepartmentName().trim(), p.getDepartmentName()) : "-";
-                String dateVal = showUpdated
-                        ? formatServerTimestamp("createdAt".equals(req.sortField()) ? p.getCreatedAt() : p.getUpdatedAt(), zone)
-                        : formatDate(showCloseDate ? p.getCompletionDateActual() : p.getWorkOrderDate());
+                String dateVal;
+                if (showUpdated) {
+                    LocalDateTime ts = "createdAt".equals(req.sortField()) ? p.getCreatedAt() : p.getUpdatedAt();
+                    dateVal = formatServerTimestamp(ts, zone);
+                } else if (showCloseDate) {
+                    dateVal = formatDate(p.getCompletionDateActual());
+                } else {
+                    dateVal = formatDate(p.getWorkOrderDate());
+                }
                 out.append("| **").append(safePipe(firstNonBlank(p.getPackageNo(), p.getTenderId()))).append("**")
                         .append(" | ").append(safePipe(clamp(dept, 28)))
                         .append(" | ").append(safePipe(orDash(p.getStatus())))
@@ -839,7 +853,9 @@ public class AiAnalyticsQueryService {
             out.append("| --- | --- | --- | --- | --- | --- |\n");
             for (Tuple r : rows) {
                 String rawGrp = r.get("grp", String.class);
-                String grp = deptMap.getOrDefault(rawGrp != null ? rawGrp.trim() : "", rawGrp != null ? rawGrp : "-");
+                String grpKey = rawGrp != null ? rawGrp.trim() : "";
+                String grpFallback = rawGrp != null ? rawGrp : "-";
+                String grp = deptMap.getOrDefault(grpKey, grpFallback);
                 long c = r.get("cnt", Long.class) != null ? r.get("cnt", Long.class) : 0L;
                 out.append("| ").append(safePipe(grp))
                         .append(" | ").append(c)

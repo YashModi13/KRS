@@ -23,6 +23,18 @@ export interface DepositRow {
   alertLevel?: 'NONE' | 'UPCOMING_60' | 'UPCOMING_30' | 'DUE' | 'OVERDUE' | string;
   rmPercent?: number | null;
   releaseCondition?: string | null;
+  sdMode?: string | null;
+  sdRefNo?: string | null;
+  sdBankName?: string | null;
+  sdBgType?: string | null;
+  sdBgAmount?: number | null;
+  sdMmPercent?: number | null;
+  sdMmFdrAmount?: number | null;
+  sdMmFdrNo?: string | null;
+  sdMmFdrDate?: string | null;
+  emdConvertedToSd?: boolean;
+  emdConversionDate?: string | null;
+  dlpCalculatedFrom?: string | null;
 }
 
 export interface DepositsResponse {

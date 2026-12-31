@@ -692,7 +692,13 @@ public class ProjectExcelService {
         setCellString(row, 26, formatDate(p.getCompletionDateActual()));
         Integer uploadDlpMonths = Project.parseDlpMonthsText(p.getDefectsLiabilityPeriod());
         LocalDate uploadDlpEnd = resolveImportedDlpEndDate(p.getCompletionDateActual(), p.getDefectsLiabilityPeriod(), p.getDlpEndedOn());
-        setCellString(row, 27, uploadDlpMonths != null ? String.valueOf(uploadDlpMonths) : (p.getDefectsLiabilityPeriod() != null ? p.getDefectsLiabilityPeriod() : ""));
+        String dlpCellVal = "";
+        if (uploadDlpMonths != null) {
+            dlpCellVal = String.valueOf(uploadDlpMonths);
+        } else if (p.getDefectsLiabilityPeriod() != null) {
+            dlpCellVal = p.getDefectsLiabilityPeriod();
+        }
+        setCellString(row, 27, dlpCellVal);
         setCellString(row, 28, formatDate(uploadDlpEnd));
         setCellString(row, 29, p.getEmdReturnStatus());
         setCellString(row, 30, p.getSdReturnStatus());

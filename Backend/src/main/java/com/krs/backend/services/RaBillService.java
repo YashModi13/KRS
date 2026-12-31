@@ -225,7 +225,10 @@ public class RaBillService {
         row.put("departmentName", deptDisplay);
         row.put("workOrderNumber", p.getWorkOrderNumber());
         row.put("workOrderDate", p.getWorkOrderDate());
-        row.put("tenderedCost", p.getTenderedCost());
+        row.put("tenderedCost", p.getEffectiveContractAmount());
+        row.put("quotedCost", p.getQuotedCost() != null ? p.getQuotedCost() : p.getTenderedCost());
+        row.put("finalContractAmount", p.getEffectiveContractAmount());
+        row.put("negotiationDone", p.getNegotiationDone());
         row.put("estimatedTenderCost", p.getEstimatedTenderCost());
         row.put("workAwardedStatus", p.getWorkAwardedStatus());
         row.put("status", p.getStatus());
@@ -665,8 +668,9 @@ public class RaBillService {
         if (project == null) {
             return BigDecimal.ZERO;
         }
-        BigDecimal baseCost = (project.getTenderedCost() != null && project.getTenderedCost().compareTo(BigDecimal.ZERO) > 0)
-                ? project.getTenderedCost()
+        BigDecimal effectiveContract = project.getEffectiveContractAmount();
+        BigDecimal baseCost = (effectiveContract != null && effectiveContract.compareTo(BigDecimal.ZERO) > 0)
+                ? effectiveContract
                 : safeAmount(project.getEstimatedTenderCost());
         BigDecimal additionalAmount = BigDecimal.ZERO;
         if (project.getId() != null) {
@@ -704,11 +708,23 @@ public class RaBillService {
         target.setSitePossessionCsNo(incoming.getSitePossessionCsNo());
         target.setExtensionTimePeriod(incoming.getExtensionTimePeriod());
         target.setNameOfWorkSnapshot(hasText(incoming.getNameOfWorkSnapshot()) ? incoming.getNameOfWorkSnapshot() : resolveNameOfWork(project));
-        target.setSecurityDepositAmountSnapshot(incoming.getSecurityDepositAmountSnapshot() != null
-                ? incoming.getSecurityDepositAmountSnapshot()
-                : (project != null ? project.getSecurityDepositAmount() : null));
-        target.setFdrNoDate(hasText(incoming.getFdrNoDate()) ? incoming.getFdrNoDate() : (project != null ? project.getSdFdrNo() : null));
-        target.setTimePeriodSnapshot(hasText(incoming.getTimePeriodSnapshot()) ? incoming.getTimePeriodSnapshot() : (project != null ? project.getTimeLimit() : null));
+        BigDecimal sdSnapshot = incoming.getSecurityDepositAmountSnapshot();
+        if (sdSnapshot == null && project != null) {
+            sdSnapshot = project.getSecurityDepositAmount();
+        }
+        target.setSecurityDepositAmountSnapshot(sdSnapshot);
+
+        String fdrSnapshot = incoming.getFdrNoDate();
+        if (!hasText(fdrSnapshot) && project != null) {
+            fdrSnapshot = project.getSdFdrNo();
+        }
+        target.setFdrNoDate(fdrSnapshot);
+
+        String timePeriodSnapshot = incoming.getTimePeriodSnapshot();
+        if (!hasText(timePeriodSnapshot) && project != null) {
+            timePeriodSnapshot = project.getTimeLimit();
+        }
+        target.setTimePeriodSnapshot(timePeriodSnapshot);
 
         target.setDateOfBill(incoming.getDateOfBill());
         target.setPassedDate(incoming.getPassedDate());
@@ -718,7 +734,8 @@ public class RaBillService {
         target.setSgst9Percent(incoming.getSgst9Percent());
         target.setTotalGst(incoming.getTotalGst());
         target.setNetBillAmount(incoming.getNetBillAmount());
-        target.setRm5Percent(incoming.getRm5Percent());
+        target.setRabFdrEnabled(Boolean.TRUE.equals(incoming.getRabFdrEnabled()));
+        target.setRm5Percent(Boolean.TRUE.equals(incoming.getRabFdrEnabled()) ? BigDecimal.ZERO : incoming.getRm5Percent());
         target.setTds2Percent(incoming.getTds2Percent());
         target.setLabourCess1Percent(incoming.getLabourCess1Percent());
         target.setCgst1Percent(incoming.getCgst1Percent());
@@ -797,7 +814,10 @@ public class RaBillService {
         if (bill.getTotalGst() == null) {
             bill.setTotalGst(gross.subtract(netBill).setScale(0, RoundingMode.HALF_UP));
         }
-        if (bill.getRm5Percent() == null) {
+        if (Boolean.TRUE.equals(bill.getRabFdrEnabled())) {
+            // List 6 Req 6: When an FDR is submitted against this RA Bill, do NOT deduct RM from the bill
+            bill.setRm5Percent(BigDecimal.ZERO);
+        } else if (bill.getRm5Percent() == null) {
             bill.setRm5Percent(pctOf(gross, rmRate));
         }
         if (bill.getTds2Percent() == null) {

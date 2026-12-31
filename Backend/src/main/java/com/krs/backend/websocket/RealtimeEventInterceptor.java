@@ -1,6 +1,7 @@
 package com.krs.backend.websocket;
 
 import com.krs.backend.services.ActivityHierarchyNotificationService;
+import com.krs.backend.services.ActivityLogService;
 import com.krs.backend.services.AuditSnapshotService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -26,15 +27,18 @@ public class RealtimeEventInterceptor implements HandlerInterceptor {
     private final RealtimeEventService realtimeEventService;
     private final ActivityHierarchyNotificationService hierarchyNotificationService;
     private final AuditSnapshotService auditSnapshotService;
+    private final ActivityLogService activityLogService;
 
     public RealtimeEventInterceptor(
             RealtimeEventService realtimeEventService,
             ActivityHierarchyNotificationService hierarchyNotificationService,
-            AuditSnapshotService auditSnapshotService
+            AuditSnapshotService auditSnapshotService,
+            ActivityLogService activityLogService
     ) {
         this.realtimeEventService = realtimeEventService;
         this.hierarchyNotificationService = hierarchyNotificationService;
         this.auditSnapshotService = auditSnapshotService;
+        this.activityLogService = activityLogService;
     }
 
     @Override
@@ -77,6 +81,12 @@ public class RealtimeEventInterceptor implements HandlerInterceptor {
         if (!Boolean.TRUE.equals(request.getAttribute(ATTR_SKIP_HIERARCHY_NOTIF))) {
             AuditSnapshotService.AuditChangePayload auditPayload = buildAuditPayload(request, response, method, path);
             hierarchyNotificationService.notifyManagersAsync(actor, method, path, auditPayload);
+            String userAgent = request.getHeader("User-Agent");
+            String ip = request.getHeader("X-Forwarded-For");
+            if (ip == null || ip.isBlank()) {
+                ip = request.getRemoteAddr();
+            }
+            activityLogService.recordAsync(actor, method, path, auditPayload, userAgent, ip);
         }
     }
 

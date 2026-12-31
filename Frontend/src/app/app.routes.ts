@@ -16,6 +16,7 @@ import { SystemErrorLogsComponent } from './components/admin/system-error-logs/s
 import { MasterDataComponent } from './components/admin/master-data/master-data.component';
 import { EmailSettingsComponent } from './components/admin/email-settings/email-settings.component';
 import { DbBackupComponent } from './components/admin/db-backup/db-backup.component';
+import { ActivityLogComponent } from './components/admin/activity-log/activity-log.component';
 import { authGuard } from './auth.guard';
 import { permissionGuard } from './permission.guard';
 import { Constants } from './utils/constant';
@@ -37,6 +38,7 @@ export const routes: Routes = [
   { path: 'admin/error-logs', component: SystemErrorLogsComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.ERROR_LOGS } },
   { path: 'admin/email-settings', component: EmailSettingsComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.EMAIL_SETTINGS } },
   { path: 'admin/db-backup', component: DbBackupComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.DB_BACKUP } },
+  { path: 'admin/activity-log', component: ActivityLogComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.ACTIVITY_LOG } },
   { path: 'settings', component: SettingsComponent, canActivate: [authGuard, permissionGuard], data: { page: Constants.PAGE_KEYS.SETTINGS } },
   { path: '', redirectTo: '/dashboard', pathMatch: 'full' },
   { path: '**', redirectTo: '/dashboard' }

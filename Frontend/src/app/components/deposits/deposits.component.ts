@@ -7,12 +7,13 @@ import { DepositRow, DepositService } from '../../services/deposit.service';
 import { PermissionService } from '../../services/permission.service';
 import { ToastService } from '../../services/toast.service';
 import { IndianNumberDirective } from '../../directives/indian-number.directive';
+import { RabFdrPanelComponent } from '../shared/rab-fdr-panel/rab-fdr-panel.component';
 import { Constants } from '../../utils/constant';
 
 @Component({
   selector: 'app-deposits',
   standalone: true,
-  imports: [CommonModule, FormsModule, IndianNumberDirective],
+  imports: [CommonModule, FormsModule, IndianNumberDirective, RabFdrPanelComponent],
   templateUrl: './deposits.component.html',
   styleUrl: './deposits.component.css'
 })
@@ -24,6 +25,7 @@ export class DepositsComponent implements OnInit, OnDestroy {
   readonly permissionService = inject(PermissionService);
 
   readonly PAGE_KEY = Constants.PAGE_KEYS.DEPOSITS;
+  readonly ICONS = Constants.ICONS;
   readonly ACTION = Constants.ACTION_KEYS;
   readonly depositTypes = Constants.TENDERS_DEPOSITS.DEPOSIT_TYPE_OPTIONS;
   readonly statusOptions = Constants.TENDERS_DEPOSITS.DEPOSIT_STATUS_OPTIONS;

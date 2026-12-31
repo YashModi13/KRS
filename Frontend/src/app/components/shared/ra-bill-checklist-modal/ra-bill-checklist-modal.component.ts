@@ -444,7 +444,7 @@ export class RaBillChecklistModalComponent implements OnChanges {
     const totalGst = gross - netBill;
     const cgstAmt = Math.round((netBill * cgstRate) / 100);
     const sgstAmt = Math.round((netBill * sgstRate) / 100);
-    const rmAmt = Math.round((gross * rmRate) / 100);
+    const rmAmt = this.form.rabFdrEnabled ? 0 : Math.round((gross * rmRate) / 100);
     const tdsAmt = Math.round((netBill * tdsRate) / 100);
     const cessAmt = Math.round((gross * cessRate) / 100);
     const cgstTdsAmt = Math.round((netBill * cgstTdsRate) / 100);

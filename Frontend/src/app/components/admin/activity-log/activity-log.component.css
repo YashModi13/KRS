@@ -1,0 +1,54 @@
+.page-container { padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+.page-hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+.page-hdr h1 { margin: 0; font-size: 1.5rem; }
+.subtitle { margin: 0.25rem 0 0; opacity: 0.78; font-size: 0.9rem; }
+.hdr-badges { display: flex; gap: 0.5rem; align-items: center; }
+.badge-readonly { padding: 0.35rem 0.7rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: rgba(59,130,246,0.14); color: #3b82f6; }
+.badge-count { padding: 0.35rem 0.7rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: rgba(16,185,129,0.14); color: #10b981; }
+.filter-card { padding: 1rem; }
+.filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; }
+.filter-search { grid-column: span 2; }
+.filter-field { display: flex; flex-direction: column; gap: 0.3rem; }
+.filter-field label { font-size: 0.78rem; font-weight: 600; opacity: 0.85; }
+.filter-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.75rem; }
+.table-card { overflow: hidden; }
+.table-responsive { overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.data-table th, .data-table td { padding: 0.65rem 0.75rem; border-bottom: 1px solid rgba(148,163,184,0.2); text-align: left; vertical-align: top; }
+.clickable-row { cursor: pointer; }
+.clickable-row:hover { background: rgba(59,130,246,0.06); }
+.nowrap { white-space: nowrap; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; }
+.user-cell { display: flex; flex-direction: column; gap: 0.1rem; }
+.muted-id { font-size: 0.72rem; opacity: 0.65; }
+.desc-cell { max-width: 340px; }
+.device-cell { max-width: 170px; font-size: 0.78rem; opacity: 0.82; }
+.empty-cell { text-align: center; padding: 2rem !important; opacity: 0.7; }
+.action-badge { display: inline-block; padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.03em; }
+.badge-create { background: rgba(16,185,129,0.16); color: #10b981; }
+.badge-update { background: rgba(59,130,246,0.16); color: #3b82f6; }
+.badge-submit { background: rgba(139,92,246,0.16); color: #8b5cf6; }
+.badge-delete { background: rgba(239,68,68,0.16); color: #ef4444; }
+.badge-rollback { background: rgba(245,158,11,0.18); color: #f59e0b; }
+.btn-link { background: none; border: none; color: #3b82f6; font-weight: 600; cursor: pointer; padding: 0; white-space: nowrap; }
+.pagination-bar { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; gap: 1rem; flex-wrap: wrap; }
+.page-size { display: flex; align-items: center; gap: 0.4rem; }
+.mini-select { width: auto; padding: 0.3rem 0.5rem; }
+.page-btns { display: flex; gap: 0.5rem; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.65); z-index: 1200; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.modal-card { background: var(--card-bg, #0f172a); color: var(--text-primary, #f1f5f9); border: 1px solid rgba(148,163,184,0.28); border-radius: 12px; width: 100%; max-width: 780px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; }
+.modal-hdr { display: flex; justify-content: space-between; align-items: flex-start; padding: 1rem 1.25rem; border-bottom: 1px solid rgba(148,163,184,0.2); }
+.modal-hdr h3 { margin: 0; }
+.modal-sub { margin: 0.25rem 0 0; font-size: 0.82rem; opacity: 0.75; }
+.btn-close { background: none; border: none; color: inherit; font-size: 1.2rem; cursor: pointer; }
+.modal-body { padding: 1rem 1.25rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; }
+.meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
+.meta-lbl { display: block; font-size: 0.72rem; opacity: 0.7; margin-bottom: 0.15rem; }
+.desc-box { padding: 0.75rem; border-radius: 8px; background: rgba(148,163,184,0.1); font-size: 0.88rem; }
+.diff-section h4 { margin: 0 0 0.5rem; font-size: 0.92rem; }
+.diff-table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+.diff-table th, .diff-table td { padding: 0.5rem 0.65rem; border: 1px solid rgba(148,163,184,0.2); text-align: left; }
+.field-lbl { font-weight: 600; }
+.old-val { color: #ef4444; }
+.new-val { color: #10b981; font-weight: 600; }
+.modal-footer { padding: 0.75rem 1.25rem; border-top: 1px solid rgba(148,163,184,0.2); display: flex; justify-content: flex-end; gap: 0.5rem; }

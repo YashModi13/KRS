@@ -1,7 +1,7 @@
 <div class="settings-page">
   <div class="settings-page-header">
     <div>
-      <h1 class="page-title">⚙️ System Settings &amp; Preferences</h1>
+      <h1 class="page-title"><img [src]="ICONS.SETTINGS" alt="" class="krs-hdr-icon-img"> System Settings &amp; Preferences</h1>
       <p class="page-sub">Configure application branding, login page display, notification chimes, and default department RA Bill rules</p>
     </div>
     <div class="settings-header-meta">
@@ -466,4 +466,7 @@
       </div>
     </div>
   </section>
+
+  <!-- List 6 Req 6: Department-wise RAB FDR Release Rules -->
+  <app-rab-fdr-rules-settings *ngIf="activeSection === 'all' || activeSection === 'rates'"></app-rab-fdr-rules-settings>
 </div>

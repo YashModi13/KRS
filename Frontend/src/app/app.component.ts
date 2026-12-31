@@ -53,6 +53,7 @@ export class AppComponent implements OnInit {
   soundService = inject(NotificationSoundService);
   router = inject(Router);
   readonly PAGE = Constants.PAGE_KEYS;
+  readonly ICONS = Constants.ICONS;
 
   isMyTeamOpen = false;
   isMyTeamLoading = false;

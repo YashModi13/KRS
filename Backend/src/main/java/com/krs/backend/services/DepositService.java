@@ -125,6 +125,20 @@ public class DepositService {
     }
 
     private void syncEmdDeposit(Project project) {
+        // List 6 Req 4: When EMD is converted into SD, remove from EMD rows/totals so it is counted ONCE as SD
+        if (Boolean.TRUE.equals(project.getEmdConvertedToSd())
+                || "Converted into SD".equalsIgnoreCase(project.getEmdStatus())) {
+            depositRepository.findByProjectIdAndDepositType(project.getId(), TYPE_EMD)
+                    .ifPresent(existing -> {
+                        existing.setAmount(BigDecimal.ZERO);
+                        existing.setStatus(STATUS_RECEIVED);
+                        existing.setReleaseDate(project.getEmdConversionDate());
+                        existing.setRemarks("Converted into SD"
+                                + (project.getEmdConversionDate() != null ? " on " + project.getEmdConversionDate() : ""));
+                        depositRepository.save(existing);
+                    });
+            return;
+        }
         if ("NA".equalsIgnoreCase(project.getEmdStatus()) && safe(project.getEmdAmt()).compareTo(BigDecimal.ZERO) == 0) {
             depositRepository.findByProjectIdAndDepositType(project.getId(), TYPE_EMD)
                     .ifPresent(existing -> {
@@ -497,6 +511,21 @@ public class DepositService {
         row.put("alertLevel", alertLevel);
         row.put("rmPercent", resolveRmPercentForRow(dtype, p));
         row.put("releaseCondition", resolveReleaseConditionForRow(dtype, p));
+        // List 6: expose SD mode / BG MM metadata (MM FDR is kept separate and NEVER added to SD amount)
+        if (TYPE_SD.equals(dtype)) {
+            row.put("sdMode", p.getSdMode());
+            row.put("sdRefNo", p.getSdRefNo() != null ? p.getSdRefNo() : p.getSdFdrNo());
+            row.put("sdBankName", p.getSdBankName());
+            row.put("sdBgType", p.getSdBgType());
+            row.put("sdBgAmount", p.getSdBgAmount());
+            row.put("sdMmPercent", p.getSdMmPercent());
+            row.put("sdMmFdrAmount", p.getSdMmFdrAmount());
+            row.put("sdMmFdrNo", p.getSdMmFdrNo());
+            row.put("sdMmFdrDate", p.getSdMmFdrDate());
+            row.put("emdConvertedToSd", Boolean.TRUE.equals(p.getEmdConvertedToSd()));
+            row.put("emdConversionDate", p.getEmdConversionDate());
+            row.put("dlpCalculatedFrom", p.getDlpCalculatedFrom());
+        }
         return row;
     }
 
@@ -509,10 +538,10 @@ public class DepositService {
             if (cond.toUpperCase().contains(CONDITION_AGAINST_FDR) && p.getRmLastDueDate() != null) {
                 return p.getRmLastDueDate();
             }
-            return calculateLiabilityEndDateMonths(p.getCompletionDateActual(), p.getEffectiveDlpMonths());
+            return calculateLiabilityEndDateMonths(p.getDlpBaseDate(), p.getEffectiveDlpMonths());
         }
         if (TYPE_SD.equals(depositType)) {
-            return calculateLiabilityEndDateMonths(p.getCompletionDateActual(), p.getEffectiveDlpMonths());
+            return calculateLiabilityEndDateMonths(p.getDlpBaseDate(), p.getEffectiveDlpMonths());
         }
         return null;
     }

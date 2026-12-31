@@ -41,7 +41,7 @@ public interface ProjectRepository extends JpaRepository<Project, Long>, JpaSpec
     @Query("SELECT COUNT(p), " +
            "COALESCE(SUM(CASE WHEN LOWER(COALESCE(p.status, '')) IN ('completed', 'work completed') THEN 0 ELSE 1 END), 0), " +
            "COALESCE(SUM(CASE WHEN LOWER(COALESCE(p.status, '')) IN ('completed', 'work completed') THEN 1 ELSE 0 END), 0), " +
-           "COALESCE(SUM(COALESCE(p.tenderedCost, p.estimatedTenderCost, 0)), 0) " +
+           "COALESCE(SUM(COALESCE(p.finalContractAmount, p.tenderedCost, p.estimatedTenderCost, 0)), 0) " +
            "FROM Project p WHERE p.archivedToNewTender IS NULL OR p.archivedToNewTender = false")
     Object[] summarizeActiveProjects();
 
@@ -61,13 +61,41 @@ public interface ProjectRepository extends JpaRepository<Project, Long>, JpaSpec
 
     @Query("SELECT p FROM Project p " +
            "WHERE (p.archivedToNewTender IS NULL OR p.archivedToNewTender = false) " +
-           "ORDER BY COALESCE(p.tenderedCost, p.estimatedTenderCost, 0) DESC, p.id DESC")
+           "ORDER BY COALESCE(p.finalContractAmount, p.tenderedCost, p.estimatedTenderCost, 0) DESC, p.id DESC")
     List<Project> findTopActiveProjectsByCostDesc(Pageable pageable);
 
     @Query("SELECT p FROM Project p " +
            "WHERE (p.archivedToNewTender IS NULL OR p.archivedToNewTender = false) " +
-           "ORDER BY COALESCE(p.tenderedCost, p.estimatedTenderCost, 0) ASC, p.id DESC")
+           "ORDER BY COALESCE(p.finalContractAmount, p.tenderedCost, p.estimatedTenderCost, 0) ASC, p.id DESC")
     List<Project> findTopActiveProjectsByCostAsc(Pageable pageable);
+
+    @Query("SELECT p FROM Project p " +
+           "WHERE (p.archivedToNewTender IS NULL OR p.archivedToNewTender = false) " +
+           "AND LOWER(COALESCE(p.negotiationDone, 'no')) = LOWER(:state) " +
+           "ORDER BY p.id DESC")
+    List<Project> findByNegotiationStateBounded(@Param("state") String state, Pageable pageable);
+
+    @Query("SELECT COUNT(p), COALESCE(SUM(COALESCE(p.negotiationReductionAmount, 0)), 0) " +
+           "FROM Project p WHERE (p.archivedToNewTender IS NULL OR p.archivedToNewTender = false) " +
+           "AND LOWER(COALESCE(p.negotiationDone, 'no')) = 'yes'")
+    Object[] summarizeCompletedNegotiations();
+
+    @Query("SELECT COUNT(p) FROM Project p " +
+           "WHERE (p.archivedToNewTender IS NULL OR p.archivedToNewTender = false) " +
+           "AND LOWER(COALESCE(p.negotiationDone, 'no')) = 'pending'")
+    long countNegotiationPending();
+
+    @Query("SELECT p FROM Project p " +
+           "WHERE (p.archivedToNewTender IS NULL OR p.archivedToNewTender = false) " +
+           "AND UPPER(COALESCE(p.sdMode, '')) = 'BG' " +
+           "ORDER BY p.id DESC")
+    List<Project> findBgProjectsBounded(Pageable pageable);
+
+    @Query("SELECT p FROM Project p " +
+           "WHERE (p.archivedToNewTender IS NULL OR p.archivedToNewTender = false) " +
+           "AND COALESCE(p.emdConvertedToSd, false) = true " +
+           "ORDER BY p.id DESC")
+    List<Project> findEmdConvertedToSdBounded(Pageable pageable);
 
     @Query("SELECT DISTINCT p FROM Project p LEFT JOIN p.locations loc " +
            "WHERE (p.archivedToNewTender IS NULL OR p.archivedToNewTender = false) AND (" +

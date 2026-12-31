@@ -60,6 +60,7 @@ export interface RaBill {
   project?: Project;
   billSequenceNo?: number;
   isFinalBill?: boolean;
+  rabFdrEnabled?: boolean;
   raBillNumber?: string;
   dateOfBill?: string;
   nameOfAgency?: string;
@@ -102,6 +103,38 @@ export interface RaBill {
   sourceNewTenderId?: number | null;
   sdReleased?: boolean;
   sdReleaseDate?: string | null;
+  sdMode?: string | null;
+  sdRefNo?: string | null;
+  sdBankName?: string | null;
+  sdStatus?: string | null;
+  sdBgType?: string | null;
+  sdBgAmount?: number | null;
+  sdBgDate?: string | null;
+  sdMmPercent?: number | null;
+  sdMmFdrAmount?: number | null;
+  sdMmFdrNo?: string | null;
+  sdMmFdrDate?: string | null;
+  emdConvertedToSd?: boolean;
+  emdConversionDate?: string | null;
+  emdPreviousStatus?: string | null;
+  sdBalanceAmount?: number | null;
+  sdBalanceType?: string | null;
+  sdBalanceRefNo?: string | null;
+  sdBalanceBankName?: string | null;
+  sdBalanceDate?: string | null;
+  sitePossessionDate?: string | null;
+  dlpCalculatedFrom?: string | null;
+  negotiationDone?: string | null;
+  quotedCost?: number | null;
+  quotedAboveBelowPct?: number | null;
+  negotiationDate?: string | null;
+  negotiationLetterNo?: string | null;
+  negotiatedAmount?: number | null;
+  negotiatedAboveBelowPct?: number | null;
+  finalContractAmount?: number | null;
+  finalAboveBelowPct?: number | null;
+  negotiationReductionAmount?: number | null;
+  negotiationRounds?: ProjectNegotiationRound[];
   rmFirstPercent?: number | null;
   rmFirstReleaseCondition?: string | null;
   rmFirstDueDate?: string | null;
@@ -145,6 +178,17 @@ export interface Approval {
   status?: string;
 }
 
+export interface ProjectNegotiationRound {
+  id?: number;
+  roundNumber: number;
+  roundDate?: string | null;
+  letterNo?: string | null;
+  negotiatedAmount?: number | null;
+  negotiatedPct?: number | null;
+  reductionAmount?: number | null;
+  remarks?: string | null;
+}
+
 export interface Project {
   id?: number;
   dateOfSub?: string;
@@ -172,6 +216,38 @@ export interface Project {
   sourceNewTenderId?: number | null;
   sdReleased?: boolean;
   sdReleaseDate?: string | null;
+  sdMode?: string | null;
+  sdRefNo?: string | null;
+  sdBankName?: string | null;
+  sdStatus?: string | null;
+  sdBgType?: string | null;
+  sdBgAmount?: number | null;
+  sdBgDate?: string | null;
+  sdMmPercent?: number | null;
+  sdMmFdrAmount?: number | null;
+  sdMmFdrNo?: string | null;
+  sdMmFdrDate?: string | null;
+  emdConvertedToSd?: boolean;
+  emdConversionDate?: string | null;
+  emdPreviousStatus?: string | null;
+  sdBalanceAmount?: number | null;
+  sdBalanceType?: string | null;
+  sdBalanceRefNo?: string | null;
+  sdBalanceBankName?: string | null;
+  sdBalanceDate?: string | null;
+  sitePossessionDate?: string | null;
+  dlpCalculatedFrom?: string | null;
+  negotiationDone?: string | null;
+  quotedCost?: number | null;
+  quotedAboveBelowPct?: number | null;
+  negotiationDate?: string | null;
+  negotiationLetterNo?: string | null;
+  negotiatedAmount?: number | null;
+  negotiatedAboveBelowPct?: number | null;
+  finalContractAmount?: number | null;
+  finalAboveBelowPct?: number | null;
+  negotiationReductionAmount?: number | null;
+  negotiationRounds?: ProjectNegotiationRound[];
   rmFirstPercent?: number | null;
   rmFirstReleaseCondition?: string | null;
   rmFirstDueDate?: string | null;

@@ -8,13 +8,13 @@
 
   <!-- Master Tabs Navigation -->
   <div class="master-tabs-bar">
-    <button class="master-tab-btn" [class.active]="activeTab === 'department'" (click)="setTab('department')">
+    <button type="button" class="master-tab-btn" [class.active]="activeTab === 'department'" (click)="setTab('department')">
       <span class="tab-icon">🏛️</span> Department Master
     </button>
-    <button class="master-tab-btn" [class.active]="activeTab === 'ref_person'" (click)="setTab('ref_person')">
+    <button type="button" class="master-tab-btn" [class.active]="activeTab === 'ref_person'" (click)="setTab('ref_person')">
       <span class="tab-icon">👤</span> Ref Person Master
     </button>
-    <button class="master-tab-btn" [class.active]="activeTab === 'related_to'" (click)="setTab('related_to')">
+    <button type="button" class="master-tab-btn" [class.active]="activeTab === 'related_to'" (click)="setTab('related_to')">
       <span class="tab-icon">🤝</span> Related To Master
     </button>
   </div>

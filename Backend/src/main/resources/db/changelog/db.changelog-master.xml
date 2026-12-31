@@ -63,5 +63,6 @@
     <include file="db/changelog/changes/v56_ai_settings_dynamic_provider.sql" />
     <include file="db/changelog/changes/v57_create_ai_chat_history.sql" />
     <include file="db/changelog/changes/v58_ai_query_indexes.sql" />
+    <include file="db/changelog/changes/v59_list6_requirements.sql" />
 
 </databaseChangeLog>

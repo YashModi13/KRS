@@ -9,6 +9,7 @@ import com.krs.backend.repositories.NewTenderRepository;
 import com.krs.backend.repositories.ProjectDocumentRepository;
 import com.krs.backend.repositories.ProjectRepository;
 import com.krs.backend.repositories.RaBillRepository;
+import com.krs.backend.utils.AppTime;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -159,7 +160,7 @@ public class NewTenderService {
                     .divide(BigDecimal.valueOf(submittedCount), 2, RoundingMode.HALF_UP);
         }
 
-        List<Map<String, Object>> reminders = buildSubmissionReminders(visibleList, false, ZoneId.systemDefault());
+        List<Map<String, Object>> reminders = buildSubmissionReminders(visibleList, false, AppTime.IST_ZONE);
 
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalEntries", totalEntries);
@@ -182,17 +183,17 @@ public class NewTenderService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getSubmissionReminders() {
-        return getSubmissionReminders(false, ZoneId.systemDefault());
+        return getSubmissionReminders(false, AppTime.IST_ZONE);
     }
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getSubmissionReminders(boolean includeAll) {
-        return getSubmissionReminders(includeAll, ZoneId.systemDefault());
+        return getSubmissionReminders(includeAll, AppTime.IST_ZONE);
     }
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getSubmissionReminders(boolean includeAll, ZoneId userZone) {
-        ZoneId effectiveZone = userZone != null ? userZone : ZoneId.systemDefault();
+        ZoneId effectiveZone = AppTime.IST_ZONE;
         List<NewTender> list = newTenderRepository.findAllByOrderByIdDesc().stream()
                 .filter(t -> t.getAwardedProjectId() == null)
                 .toList();
@@ -205,7 +206,7 @@ public class NewTenderService {
      */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getSubmissionRemindersBounded(ZoneId userZone, int maxItems) {
-        ZoneId effectiveZone = userZone != null ? userZone : ZoneId.systemDefault();
+        ZoneId effectiveZone = AppTime.IST_ZONE;
         int cap = Math.min(Math.max(maxItems, 1), 50);
         List<NewTender> list = newTenderRepository.findUpcomingNotSubmittedBounded(
                 org.springframework.data.domain.PageRequest.of(0, cap)
@@ -282,7 +283,7 @@ public class NewTenderService {
     }
 
     private List<Map<String, Object>> buildSubmissionReminders(List<NewTender> list, boolean includeAll, ZoneId userZone) {
-        LocalDateTime now = LocalDateTime.now(userZone);
+        LocalDateTime now = AppTime.nowDateTime();
         java.time.LocalDate today = now.toLocalDate();
         List<Map<String, Object>> reminders = new ArrayList<>();
 
@@ -299,15 +300,16 @@ public class NewTenderService {
             }
 
             Duration duration = Duration.between(now, lastDt);
-            long totalMinutes = duration.toMinutes();
+            long totalSeconds = duration.getSeconds();
+            long totalMinutes = totalSeconds < 0 ? Math.min(-1L, totalSeconds / 60L) : (totalSeconds / 60L);
             long absMinutes = Math.abs(totalMinutes);
             long days = absMinutes / (60 * 24);
             long hours = (absMinutes % (60 * 24)) / 60;
             long minutes = absMinutes % 60;
 
-            boolean isOverdue = totalMinutes < 0;
+            boolean isOverdue = totalSeconds < 0;
             boolean isLastDayToday = !isOverdue && lastDt.toLocalDate().equals(today);
-            boolean isDueIn7Days = !isOverdue && totalMinutes <= reminderDaysWindow * 24L * 60L;
+            boolean isDueIn7Days = !isOverdue && totalSeconds <= reminderDaysWindow * 24L * 3600L;
             long signedDaysCeil = isOverdue ? -((absMinutes + 1439) / 1440) : (totalMinutes / 1440);
 
             if (!includeAll && !isOverdue && !isDueIn7Days) {
@@ -395,17 +397,16 @@ public class NewTenderService {
     }
 
     private String formatSpan(long days, long hours, long minutes) {
-        StringBuilder span = new StringBuilder();
         if (days > 0) {
-            span.append(days).append("d ");
+            return days + "d " + hours + "h";
         }
-        if (hours > 0 || days > 0) {
-            span.append(hours).append("h ");
+        if (hours > 0) {
+            if (minutes > 0) {
+                return hours + " hrs " + minutes + "m";
+            }
+            return hours == 1 ? "1 hr" : hours + " hrs";
         }
-        if (days == 0 && hours == 0) {
-            span.append(Math.max(1, minutes)).append("m");
-        }
-        return span.toString().trim();
+        return Math.max(1, minutes) + "m";
     }
 
     private String formatSubmissionTimeLeft(boolean isOverdue, long days, long hours, long minutes) {
@@ -600,7 +601,11 @@ public class NewTenderService {
         }
 
         String emdStatus = tender.getEmdStatus() != null ? tender.getEmdStatus().trim() : EMD_PENDING;
-        if (EMD_NA.equalsIgnoreCase(emdStatus)) {
+        if (Boolean.TRUE.equals(tender.getEmdConvertedToSd()) || "Converted into SD".equalsIgnoreCase(emdStatus)) {
+            tender.setEmdConvertedToSd(true);
+            tender.setEmdStatus("Converted into SD");
+            tender.setEmdReleaseDate(null);
+        } else if (EMD_NA.equalsIgnoreCase(emdStatus)) {
             tender.setEmdStatus(EMD_NA);
             tender.setEmdValidityDate(null);
             tender.setEmdReleaseDate(null);
@@ -698,6 +703,23 @@ public class NewTenderService {
         project.setEstimatedTenderCost(tender.getEstimatedTenderCost());
         project.setTenderedCost(tender.getTenderedCost());
         project.setAboveBelowPercentage(tender.getAboveBelowPercentage());
+        if (project.getQuotedCost() == null) {
+            project.setQuotedCost(tender.getTenderedCost());
+        }
+        if (project.getQuotedAboveBelowPct() == null) {
+            project.setQuotedAboveBelowPct(tender.getAboveBelowPercentage());
+        }
+        if (project.getFinalContractAmount() == null) {
+            project.setFinalContractAmount(tender.getTenderedCost());
+        }
+        if (project.getFinalAboveBelowPct() == null) {
+            project.setFinalAboveBelowPct(tender.getAboveBelowPercentage());
+        }
+        if (project.getNegotiationDone() == null || project.getNegotiationDone().isBlank()) {
+            project.setNegotiationDone("No");
+        }
+        project.setEmdConvertedToSd(Boolean.TRUE.equals(tender.getEmdConvertedToSd()));
+        project.setEmdConversionDate(tender.getEmdConversionDate());
         project.setRemarks(tender.getRemarks());
     }
 

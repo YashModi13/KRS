@@ -2,7 +2,7 @@
   style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
   <!-- List Mode Header -->
   <div *ngIf="mode === 'list'">
-    <h1 class="page-title">{{pageTitle}}</h1>
+    <h1 class="page-title"><img [src]="ICONS.PROJECTS" alt="" class="krs-hdr-icon-img"> {{pageTitle}}</h1>
     <p class="page-sub">{{pageSubTitle}}</p>
   </div>
 
@@ -207,8 +207,8 @@
               <input id="filterTenderAmtMax" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="filters['tenderAmtMax']" class="col-filter"
                 style="margin-bottom: 12px;">
               <div class="filter-popup-actions">
-                <button class="btn-filter-clear" (click)="clearFilter('tenderAmt')">Clear</button>
-                <button class="btn-filter-apply" (click)="applyFilters()">Apply</button>
+                <button type="button" class="btn-filter-clear" (click)="clearFilter('tenderAmt')">Clear</button>
+                <button type="button" class="btn-filter-apply" (click)="applyFilters()">Apply</button>
               </div>
             </div>
           </td>
@@ -234,8 +234,8 @@
               <input id="filterAgreementAmtMax" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="filters['agreementAmtMax']"
                 class="col-filter" style="margin-bottom: 12px;">
               <div class="filter-popup-actions">
-                <button class="btn-filter-clear" (click)="clearFilter('agreementAmt')">Clear</button>
-                <button class="btn-filter-apply" (click)="applyFilters()">Apply</button>
+                <button type="button" class="btn-filter-clear" (click)="clearFilter('agreementAmt')">Clear</button>
+                <button type="button" class="btn-filter-apply" (click)="applyFilters()">Apply</button>
               </div>
             </div>
           </td>
@@ -272,8 +272,8 @@
                 <input id="filterStartDateMax" type="date" [(ngModel)]="filters['startDateMax']" class="col-filter">
               </div>
               <div class="filter-popup-actions">
-                <button class="btn-filter-clear" (click)="clearFilter('startDate')">Clear</button>
-                <button class="btn-filter-apply" (click)="applyFilters()">Apply</button>
+                <button type="button" class="btn-filter-clear" (click)="clearFilter('startDate')">Clear</button>
+                <button type="button" class="btn-filter-apply" (click)="applyFilters()">Apply</button>
               </div>
             </div>
           </td>
@@ -342,7 +342,10 @@
               {{p.estimatedTenderCost ? (p.estimatedTenderCost | currency:'INR':'symbol':'1.0-0') : 'N/A'}}
             </td>
             <td class="text-right font-weight-600 main-text">
-              {{p.tenderedCost ? (p.tenderedCost | currency:'INR':'symbol':'1.0-0') : 'N/A'}}
+              <div>{{(p.finalContractAmount || p.tenderedCost) ? ((p.finalContractAmount || p.tenderedCost) | currency:'INR':'symbol':'1.0-0') : 'N/A'}}</div>
+              <div class="sub-text" *ngIf="p.negotiationDone === 'Yes' && p.quotedCost && p.quotedCost !== p.finalContractAmount" style="font-size: 10.5px;">
+                Quoted: {{ p.quotedCost | currency:'INR':'symbol':'1.0-0' }}
+              </div>
             </td>
 
             <td class="text-right">
@@ -357,6 +360,9 @@
                 [ngClass]="p.workAwardedStatus === 'Work Completed' ? 'badge-completed' : (p.workAwardedStatus === 'Not' ? 'badge-grey' : 'badge-running')">
                 {{p.workAwardedStatus || 'N/A'}}
               </span>
+              <div *ngIf="p.negotiationDone === 'Pending'" style="margin-top: 3px;">
+                <span class="badge badge-amber" style="font-size: 10px;">Negotiation Pending</span>
+              </div>
             </td>
 
             <td class="text-center text-sm font-weight-500">
@@ -424,9 +430,9 @@
     <div class="page-controls" style="display: flex; align-items: center; gap: 20px;">
       <span style="font-size: 13px; color: var(--muted); font-weight: 500;">{{showingText}}</span>
       <div style="display: flex; gap: 8px;">
-        <button class="btn btn-secondary" [disabled]="isPrevDisabled" (click)="prevPage()"
+        <button type="button" class="btn btn-secondary" [disabled]="isPrevDisabled" (click)="prevPage()"
           style="padding: 6px 12px; font-weight: 600;" [style.opacity]="isPrevDisabled ? '0.5' : '1'">Previous</button>
-        <button class="btn btn-secondary" [disabled]="isNextDisabled" (click)="nextPage()"
+        <button type="button" class="btn btn-secondary" [disabled]="isNextDisabled" (click)="nextPage()"
           style="padding: 6px 12px; font-weight: 600;" [style.opacity]="isNextDisabled ? '0.5' : '1'">Next</button>
       </div>
 
@@ -479,25 +485,25 @@
 
   <!-- Navigation Tabs Strip -->
   <div class="sitepro-nav-tabs">
-    <button class="sitepro-tab" [class.active]="activeTab === 'overview'" (click)="setTab('overview')">
+    <button type="button" class="sitepro-tab" [class.active]="activeTab === 'overview'" (click)="setTab('overview')">
       📊 Executive Dashboard
     </button>
-    <button class="sitepro-tab" [class.active]="activeTab === 'locations'" (click)="setTab('locations')">
+    <button type="button" class="sitepro-tab" [class.active]="activeTab === 'locations'" (click)="setTab('locations')">
       🏫 Location Sub-sites ({{selectedProject.locations?.length || 0}})
     </button>
-    <button *ngIf="permissionService.canViewPage(RA_BILLS_PAGE)" class="sitepro-tab" [class.active]="activeTab === 'rabills'" (click)="setTab('rabills')">
+    <button type="button" *ngIf="permissionService.canViewPage(RA_BILLS_PAGE)" class="sitepro-tab" [class.active]="activeTab === 'rabills'" (click)="setTab('rabills')">
       🧾 RA Bills & Payments ({{selectedProject.raBills?.length || 0}})
     </button>
-    <button class="sitepro-tab" [class.active]="activeTab === 'approvals'" (click)="setTab('approvals')">
+    <button type="button" class="sitepro-tab" [class.active]="activeTab === 'approvals'" (click)="setTab('approvals')">
       📋 Manjuri & Approvals ({{selectedProject.approvals?.length || 0}})
     </button>
-    <button class="sitepro-tab" [class.active]="activeTab === 'milestones'" (click)="setTab('milestones')">
+    <button type="button" class="sitepro-tab" [class.active]="activeTab === 'milestones'" (click)="setTab('milestones')">
       🗓️ Milestones & Timeline
     </button>
-    <button class="sitepro-tab" [class.active]="activeTab === 'team'" (click)="setTab('team')">
+    <button type="button" class="sitepro-tab" [class.active]="activeTab === 'team'" (click)="setTab('team')">
       👥 Team & Officials
     </button>
-    <button class="sitepro-tab" [class.active]="activeTab === 'documents'" (click)="setTab('documents')">
+    <button type="button" class="sitepro-tab" [class.active]="activeTab === 'documents'" (click)="setTab('documents')">
       📁 Documents ({{projectDocuments.length}})
     </button>
   </div>
@@ -576,7 +582,13 @@
         <div class="sitepro-kpi-val" style="color: #d97706; font-size: 18px;">
           ₹{{selectedProject.securityDepositAmount ? (selectedProject.securityDepositAmount | number:'1.0-0') : '0'}}
         </div>
-        <div style="font-size: 12px; color: var(--muted); margin-top: 4px;">FDR No: {{selectedProject.sdFdrNo || 'N/A'}}
+        <div style="font-size: 12px; color: var(--muted); margin-top: 4px;">
+          {{ selectedProject.sdMode === 'BG' ? (selectedProject.sdBgType === 'BG_MM' ? 'BG MM' : 'Full BG') : (selectedProject.sdMode || 'FDR') }}: {{ selectedProject.sdRefNo || selectedProject.sdFdrNo || 'N/A' }}
+          <span *ngIf="selectedProject.sdBankName"> · {{ selectedProject.sdBankName }}</span>
+        </div>
+        <div *ngIf="selectedProject.sdMode === 'BG' && selectedProject.sdBgType === 'BG_MM' && selectedProject.sdMmFdrAmount"
+          style="font-size: 11.5px; color: #f59e0b; font-weight: 700; margin-top: 3px;">
+          MM FDR (separate, not in SD): ₹{{ selectedProject.sdMmFdrAmount | number:'1.0-0' }} ({{ selectedProject.sdMmPercent }}%)<span *ngIf="selectedProject.sdMmFdrNo"> · #{{ selectedProject.sdMmFdrNo }}</span>
         </div>
         <div style="display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap;">
           <span class="sitepro-badge" [ngClass]="selectedProject.sdReleased ? 'sitepro-badge-green' : 'sitepro-badge-amber'">
@@ -649,6 +661,20 @@
           <div class="detail-item"><strong>Work Order No:</strong> {{selectedProject.workOrderNumber || 'N/A'}}</div>
           <div class="detail-item"><strong>Work Order Date:</strong> {{selectedProject.workOrderDate ?
             (selectedProject.workOrderDate | date:'dd MMM yyyy') : 'N/A'}}</div>
+          <div class="detail-item"><strong>Site Possession Date:</strong> {{selectedProject.sitePossessionDate ?
+            (selectedProject.sitePossessionDate | date:'dd MMM yyyy') : 'Not Set'}}</div>
+          <div class="detail-item"><strong>DLP Calculated From:</strong> {{ selectedProject.dlpCalculatedFrom || 'WORK_COMPLETION' }} ({{ selectedProject.liabilityPeriodMonths || 0 }} months) → <strong>{{ getLiabilityInfo(selectedProject).displayEndDate }}</strong></div>
+          <div class="detail-item" *ngIf="selectedProject.negotiationDone">
+            <strong>Tender Negotiation:</strong>
+            <span class="badge" [ngClass]="selectedProject.negotiationDone === 'Pending' ? 'badge-running' : 'badge-completed'">
+              {{ selectedProject.negotiationDone === 'Pending' ? 'Negotiation Pending' : selectedProject.negotiationDone }}
+            </span>
+            <div style="font-size: 12px; color: var(--muted); margin-top: 4px;">
+              Quoted: ₹{{ (selectedProject.quotedCost ?? selectedProject.tenderedCost ?? 0) | number:'1.2-2' }} ({{ formatAboveBelowBadge(selectedProject.quotedAboveBelowPct ?? selectedProject.aboveBelowPercentage) }})
+              · Final: <strong>₹{{ (selectedProject.finalContractAmount ?? selectedProject.tenderedCost ?? 0) | number:'1.2-2' }}</strong> ({{ formatAboveBelowBadge(selectedProject.finalAboveBelowPct ?? selectedProject.aboveBelowPercentage) }})
+              <span *ngIf="(selectedProject.negotiationReductionAmount || 0) > 0"> · Reduction: <strong>₹{{ selectedProject.negotiationReductionAmount | number:'1.2-2' }}</strong></span>
+            </div>
+          </div>
           <div class="detail-item">
             <strong>Time Limit Summary:</strong> {{selectedProject.timeLimit || 'N/A'}}
             <div *ngIf="hasAnySubLocationTimeLimits(selectedProject)" style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
@@ -882,7 +908,7 @@
           <span class="sitepro-badge sitepro-badge-green">Additional: +₹{{ getProjectAdditionalAmount(selectedProject) | number:'1.0-0' }}</span>
           <span class="sitepro-badge sitepro-badge-amber">Total EST: ₹{{ getProjectTotalEstAmount(selectedProject) | number:'1.0-0' }}</span>
         </div>
-        <button *ngIf="permissionService.can(APPROVALS_PAGE, ACTION.CREATE) || permissionService.can(PAGE_KEY, ACTION.EDIT)"
+        <button type="button" *ngIf="permissionService.can(APPROVALS_PAGE, ACTION.CREATE) || permissionService.can(PAGE_KEY, ACTION.EDIT)"
           type="button" class="btn btn-primary btn-sm" (click)="openAddApprovalForm()" style="font-size: 12px; padding: 6px 14px;">
           + Add Additional Amount
         </button>
@@ -1168,8 +1194,8 @@
     </div>
 
     <div style="display: flex; justify-content: flex-end; gap: 12px;">
-      <button class="btn btn-secondary" (click)="closeUploadModal()" [disabled]="isUploading">Cancel</button>
-      <button class="btn btn-primary" (click)="submitUploadDocument()"
+      <button type="button" class="btn btn-secondary" (click)="closeUploadModal()" [disabled]="isUploading">Cancel</button>
+      <button type="button" class="btn btn-primary" (click)="submitUploadDocument()"
         [disabled]="isUploading || !selectedFileToUpload">
         {{isUploading ? 'Uploading...' : 'Upload File'}}
       </button>
@@ -1404,17 +1430,37 @@
         <div class="form-group">
           <label for="projEmdStatus">EMD Status</label>
           <select id="projEmdStatus" [(ngModel)]="projectData.emdStatus" (change)="onProjectEmdStatusChange()"
+            [disabled]="!!projectData.emdConvertedToSd"
             style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--white); color: var(--text);">
             <option *ngFor="let st of emdStatusOptions" [value]="st">{{ st }}</option>
           </select>
         </div>
         <div class="form-group">
           <label for="projEmdValidityDate">EMD Validity Date</label>
-          <input id="projEmdValidityDate" type="date" [(ngModel)]="projectData.emdValidityDate" [disabled]="projectData.emdStatus === 'NA'">
+          <input id="projEmdValidityDate" type="date" [(ngModel)]="projectData.emdValidityDate" [disabled]="projectData.emdStatus === 'NA' || !!projectData.emdConvertedToSd">
         </div>
         <div class="form-group">
           <label for="projEmdReleaseDate">EMD Release Date {{ projectData.emdStatus === 'Released' ? '*' : '' }}</label>
-          <input id="projEmdReleaseDate" type="date" [(ngModel)]="projectData.emdReleaseDate" [disabled]="projectData.emdStatus !== 'Released'">
+          <input id="projEmdReleaseDate" type="date" [(ngModel)]="projectData.emdReleaseDate" [disabled]="projectData.emdStatus !== 'Released' || !!projectData.emdConvertedToSd">
+        </div>
+      </div>
+
+      <!-- List 6 Req 4: EMD Converted into Security Deposit -->
+      <div style="margin-top: 12px; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(59,130,246,0.3); background: rgba(59,130,246,0.06);">
+        <div class="grid grid-2" style="align-items: center; gap: 12px;">
+          <div>
+            <label for="projEmdConvSd" style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700; color: var(--text); margin: 0;">
+              <input id="projEmdConvSd" type="checkbox" [(ngModel)]="projectData.emdConvertedToSd" (change)="onEmdConvertedToggle()">
+              EMD Converted into Security Deposit
+            </label>
+            <div style="font-size: 11.5px; color: var(--muted); margin-top: 4px;">
+              Removes EMD from Pending EMD everywhere and counts it once inside Security Deposit. Uncheck anytime to undo.
+            </div>
+          </div>
+          <div class="form-group" *ngIf="projectData.emdConvertedToSd" style="margin-bottom: 0;">
+            <label for="projEmdConvDate">Conversion Date *</label>
+            <input id="projEmdConvDate" type="date" [(ngModel)]="projectData.emdConversionDate">
+          </div>
         </div>
       </div>
 
@@ -1511,22 +1557,256 @@
           </div>
         </div>
       </div>
+
+      <!-- List 6 Req 9: Tender Negotiation After Award -->
+      <div style="margin-top: 20px; padding: 16px; border-radius: 12px; border: 1px solid rgba(139,92,246,0.3); background: rgba(139,92,246,0.05);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+          <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--text); margin: 0;">🤝 Tender Negotiation (Final Above / Below)</h4>
+          <span *ngIf="projectData.negotiationDone === 'Pending'" style="padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: rgba(245,158,11,0.2); color: #f59e0b;">⏳ Negotiation Pending</span>
+        </div>
+
+        <div class="grid grid-3" style="gap: 12px;">
+          <div class="form-group">
+            <label for="projNegDone">Negotiation Done</label>
+            <select id="projNegDone" [(ngModel)]="projectData.negotiationDone" (change)="syncNegotiationPreview()"
+              style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--white); color: var(--text);">
+              <option *ngFor="let opt of negotiationDoneOptions" [value]="opt">{{ opt }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Original Quoted Amount (Preserved)</label>
+            <div style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); font-weight: 700;">
+              ₹{{ (projectData.quotedCost ?? projectData.tenderedCost ?? 0) | number:'1.2-2' }}
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Original Quoted % (Preserved)</label>
+            <div style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); font-weight: 700;">
+              {{ formatAboveBelowBadge(projectData.quotedAboveBelowPct ?? projectData.aboveBelowPercentage) }}
+            </div>
+          </div>
+        </div>
+
+        <div *ngIf="projectData.negotiationDone === 'Yes'" style="margin-top: 12px;">
+          <div class="grid grid-4" style="gap: 12px;">
+            <div class="form-group">
+              <label for="projNegDate">Negotiation Date</label>
+              <input id="projNegDate" type="date" [(ngModel)]="projectData.negotiationDate">
+            </div>
+            <div class="form-group">
+              <label for="projNegLetter">Letter No.</label>
+              <input id="projNegLetter" type="text" [(ngModel)]="projectData.negotiationLetterNo" placeholder="e.g. KRS/NEG/2026/01">
+            </div>
+            <div class="form-group">
+              <label for="projNegAmt">Negotiated Amount (₹)</label>
+              <input id="projNegAmt" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.negotiatedAmount" (ngModelChange)="onNegAmountChange($event)" placeholder="Enter amount">
+            </div>
+            <div class="form-group">
+              <label for="projNegPct">Negotiated % (+/-)</label>
+              <input id="projNegPct" type="number" step="0.01" [(ngModel)]="projectData.negotiatedAboveBelowPct" (ngModelChange)="onNegPctChange($event)" placeholder="e.g. 2.00 or -3.50">
+            </div>
+          </div>
+
+          <div style="margin-top: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <span style="font-size: 12.5px; font-weight: 700; color: var(--text);">Multiple Negotiation Rounds (Latest round is final)</span>
+              <button type="button" class="btn btn-secondary" style="font-size: 12px; padding: 5px 10px;" (click)="addNegotiationRound()">+ Add Round</button>
+            </div>
+            <div *ngFor="let r of projectData.negotiationRounds; let i = index" class="grid grid-4" style="gap: 8px; margin-bottom: 8px; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); align-items: end;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Round {{ r.roundNumber }} Date</label>
+                <input type="date" [(ngModel)]="r.roundDate">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Letter No.</label>
+                <input type="text" [(ngModel)]="r.letterNo" placeholder="Letter No.">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Amount (₹)</label>
+                <input type="number" [(ngModel)]="r.negotiatedAmount" (ngModelChange)="onRoundAmountChange(i)">
+              </div>
+              <div style="display: flex; gap: 6px; align-items: flex-end;">
+                <div class="form-group" style="margin-bottom: 0; flex: 1;">
+                  <label>% (+/-)</label>
+                  <input type="number" step="0.01" [(ngModel)]="r.negotiatedPct" (ngModelChange)="onRoundPctChange(i)">
+                </div>
+                <button type="button" class="btn btn-secondary" style="padding: 8px 10px; color: #ef4444;" (click)="removeNegotiationRound(i)" title="Remove round">✕</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-3" style="gap: 12px; margin-top: 12px;">
+          <div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(59,130,246,0.3); background: rgba(59,130,246,0.08);">
+            <div style="font-size: 11px; color: #3b82f6; font-weight: 700; text-transform: uppercase;">Final Contract Amount</div>
+            <div style="font-size: 17px; font-weight: 800; color: var(--text);">₹{{ (projectData.finalContractAmount ?? projectData.quotedCost ?? projectData.tenderedCost ?? 0) | number:'1.2-2' }}</div>
+          </div>
+          <div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(16,185,129,0.3); background: rgba(16,185,129,0.08);">
+            <div style="font-size: 11px; color: #10b981; font-weight: 700; text-transform: uppercase;">Final % (Above / Below)</div>
+            <div style="font-size: 17px; font-weight: 800; color: #10b981;">{{ formatAboveBelowBadge(projectData.finalAboveBelowPct ?? projectData.aboveBelowPercentage) }}</div>
+          </div>
+          <div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,0.3); background: rgba(245,158,11,0.08);">
+            <div style="font-size: 11px; color: #d97706; font-weight: 700; text-transform: uppercase;">Reduction in Negotiation</div>
+            <div style="font-size: 17px; font-weight: 800; color: #d97706;">₹{{ (projectData.negotiationReductionAmount ?? 0) | number:'1.2-2' }}</div>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <!-- STEP 3: Work Order & Time Limit & Security Deposit -->
+    <!-- STEP 3: Security Deposit (SD FIRST) & Work Order & Dates / DLP -->
     <div class="form-section step-card" *ngIf="formStep === 3 || formViewMode === 'full'" style="margin-top: 20px;">
       <div class="section-title section-heading">
         <span class="section-step-badge">3</span>
-        <span>Step 3: Work Order & Security Deposit (SD)</span>
+        <span>Step 3: Security Deposit (SD) &amp; Work Order</span>
       </div>
-      <div class="grid grid-3">
+
+      <!-- List 6 Req 2 & 3: SECURITY DEPOSIT FIRST (4 SD Types + Full BG / BG MM) -->
+      <div style="margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--border);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+          <h4 style="font-size: 0.98rem; font-weight: 700; color: var(--text); margin: 0;">🛡️ Security Deposit (SD) Details</h4>
+          <span *ngIf="projectData.emdConvertedToSd" style="padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: rgba(16,185,129,0.16); color: #10b981;">
+            ✓ Includes Converted EMD: ₹{{ (projectData.emdAmt || 0) | number:'1.2-2' }} ({{ projectData.emdConversionDate }})
+          </span>
+        </div>
+
+        <div class="grid grid-3" style="gap: 12px;">
+          <div class="form-group">
+            <label for="projSdMode">SD Type *</label>
+            <select id="projSdMode" [(ngModel)]="projectData.sdMode" (change)="onSdModeChange()"
+              style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--white); color: var(--text);">
+              <option *ngFor="let m of sdModeOptions" [value]="m.value">{{ m.label }}</option>
+            </select>
+          </div>
+          <div class="form-group" *ngIf="projectData.sdMode !== 'BG'">
+            <label for="projSecurityDepositAmount">SD Amount (₹)</label>
+            <input id="projSecurityDepositAmount" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.securityDepositAmount" placeholder="14,49,000.00">
+          </div>
+          <div class="form-group" *ngIf="projectData.sdMode === 'BG'">
+            <label for="projSdBgType">BG Type *</label>
+            <select id="projSdBgType" [(ngModel)]="projectData.sdBgType" (change)="recalcBgMm()"
+              style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--white); color: var(--text);">
+              <option *ngFor="let b of sdBgTypeOptions" [value]="b.value">{{ b.label }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="projSdRefNo">{{ getSdRefLabel(projectData.sdMode) }}</label>
+            <input id="projSdRefNo" type="text" [(ngModel)]="projectData.sdRefNo" placeholder="Reference / Instrument No.">
+          </div>
+        </div>
+
+        <div class="grid grid-3" style="gap: 12px; margin-top: 12px;">
+          <div class="form-group" *ngIf="projectData.sdMode !== 'ONLINE'">
+            <label for="projSdBankName">Bank Name</label>
+            <input id="projSdBankName" type="text" [(ngModel)]="projectData.sdBankName" placeholder="Issuing Bank Name">
+          </div>
+          <div class="form-group">
+            <label for="projSdSubDate">Submission Date</label>
+            <input id="projSdSubDate" type="date" [(ngModel)]="projectData.securityDepositDate">
+          </div>
+          <div class="form-group">
+            <label for="projSdStatus">SD Status</label>
+            <select id="projSdStatus" [(ngModel)]="projectData.sdStatus"
+              style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--white); color: var(--text);">
+              <option *ngFor="let s of sdStatusOptions" [value]="s">{{ s }}</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- BG Full / BG with Margin Money (BG MM) Panel -->
+        <div *ngIf="projectData.sdMode === 'BG'" style="margin-top: 14px; padding: 14px; border-radius: 10px; border: 1px solid rgba(59,130,246,0.3); background: rgba(59,130,246,0.06);">
+          <div class="grid grid-3" style="gap: 12px;">
+            <div class="form-group">
+              <label for="projSdBgAmount">BG Amount (100% SD) *</label>
+              <input id="projSdBgAmount" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.sdBgAmount" (ngModelChange)="recalcBgMm()" placeholder="10,00,000.00">
+            </div>
+            <div class="form-group">
+              <label for="projSdBgDate">BG Date</label>
+              <input id="projSdBgDate" type="date" [(ngModel)]="projectData.sdBgDate">
+            </div>
+            <div class="form-group">
+              <label>SD Total (Counted)</label>
+              <div style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); font-weight: 800; color: #10b981;">
+                ₹{{ (projectData.sdBgAmount || 0) | number:'1.2-2' }}
+              </div>
+            </div>
+          </div>
+
+          <div *ngIf="projectData.sdBgType === 'BG_MM'" style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(59,130,246,0.35);">
+            <div style="font-size: 12px; font-weight: 700; color: #3b82f6; margin-bottom: 8px;">
+              Margin Money (MM) FDR — Shown separately (NOT added to SD Total)
+            </div>
+            <div class="grid grid-4" style="gap: 12px;">
+              <div class="form-group">
+                <label for="projSdMmPct">MM % (Editable)</label>
+                <input id="projSdMmPct" type="number" step="0.5" min="0" max="100" [(ngModel)]="projectData.sdMmPercent" (ngModelChange)="recalcBgMm()" placeholder="e.g. 20 or 25">
+              </div>
+              <div class="form-group">
+                <label>MM FDR Amount (Auto)</label>
+                <div style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); font-weight: 800; color: #f59e0b;">
+                  ₹{{ (projectData.sdMmFdrAmount || 0) | number:'1.2-2' }}
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="projSdMmFdrNo">MM FDR No.</label>
+                <input id="projSdMmFdrNo" type="text" [(ngModel)]="projectData.sdMmFdrNo" placeholder="FDR Number">
+              </div>
+              <div class="form-group">
+                <label for="projSdMmFdrDate">MM FDR Date</label>
+                <input id="projSdMmFdrDate" type="date" [(ngModel)]="projectData.sdMmFdrDate">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Balance SD when EMD is converted into SD and EMD < Required SD -->
+        <div *ngIf="projectData.emdConvertedToSd" style="margin-top: 14px; padding: 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg);">
+          <div style="font-size: 12.5px; font-weight: 700; color: var(--text); margin-bottom: 10px;">Balance SD (If Converted EMD &lt; Required SD)</div>
+          <div class="grid grid-4" style="gap: 12px;">
+            <div class="form-group">
+              <label for="projSdBalType">Balance SD Type</label>
+              <select id="projSdBalType" [(ngModel)]="projectData.sdBalanceType" style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--white); color: var(--text);">
+                <option value="">None</option>
+                <option *ngFor="let m of sdModeOptions" [value]="m.value">{{ m.label }}</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="projSdBalAmt">Balance Amount (₹)</label>
+              <input id="projSdBalAmt" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.sdBalanceAmount" placeholder="0.00">
+            </div>
+            <div class="form-group">
+              <label for="projSdBalRef">Reference No.</label>
+              <input id="projSdBalRef" type="text" [(ngModel)]="projectData.sdBalanceRefNo" placeholder="FDR / DD / BG / UTR No.">
+            </div>
+            <div class="form-group">
+              <label for="projSdBalDate">Date</label>
+              <input id="projSdBalDate" type="date" [(ngModel)]="projectData.sdBalanceDate">
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-2" style="margin-top: 12px; align-items: center;">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="projSdReleased" style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700; color: var(--text);">
+              <input id="projSdReleased" type="checkbox" [(ngModel)]="projectData.sdReleased" (change)="onSdReleasedToggle()">
+              SD Released
+            </label>
+            <div style="font-size: 11.5px; color: var(--muted); margin-top: 4px;">
+              Works for all 4 SD types. When ticked, SD shows as <strong>Received</strong> in Deposits with the release date below.
+            </div>
+          </div>
+          <div class="form-group" *ngIf="projectData.sdReleased" style="margin-bottom: 0;">
+            <label for="projSdReleaseDate">SD Release Date *</label>
+            <input id="projSdReleaseDate" type="date" [(ngModel)]="projectData.sdReleaseDate">
+          </div>
+        </div>
+      </div>
+
+      <!-- WORK ORDER SECTION (Now comes AFTER Security Deposit per List 6 Req 2) -->
+      <h4 style="font-size: 0.98rem; font-weight: 700; color: var(--text); margin-bottom: 12px;">📝 Work Order &amp; Key Dates</h4>
+      <div class="grid grid-2" style="gap: 12px;">
         <div class="form-group">
           <label for="projWorkOrderNumber">Work Order No.</label>
           <input id="projWorkOrderNumber" type="text" [(ngModel)]="projectData.workOrderNumber" placeholder="SS/CIVIL/2025/46865-867">
-        </div>
-        <div class="form-group">
-          <label for="projWorkOrderDate">Work Order Date</label>
-          <input id="projWorkOrderDate" type="date" [(ngModel)]="projectData.workOrderDate" (ngModelChange)="updateProjectTimeLimitSummary()">
         </div>
         <div class="form-group">
           <label for="projWorkAwardedStatus">Work Awarded Status</label>
@@ -1542,51 +1822,40 @@
         </div>
       </div>
 
-      <!-- Single Defects Liability Period (DLP) – Months Field -->
-      <div class="grid grid-3" style="margin-top: 15px;">
+      <!-- List 6 Req 5: Three mandatory dates together + DLP Calculated From dropdown -->
+      <div class="grid grid-3" style="gap: 12px; margin-top: 12px;">
+        <div class="form-group">
+          <label for="projWorkOrderDate">Work Order Date *</label>
+          <input id="projWorkOrderDate" type="date" [(ngModel)]="projectData.workOrderDate" (ngModelChange)="updateProjectTimeLimitSummary()">
+        </div>
+        <div class="form-group">
+          <label for="projSitePossessionDate">Site Possession Date *</label>
+          <input id="projSitePossessionDate" type="date" [(ngModel)]="projectData.sitePossessionDate">
+        </div>
+        <div class="form-group">
+          <label>DLP End Date (Auto-Calculated)</label>
+          <div style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); font-weight: 700; color: var(--text);">
+            {{ getLiabilityInfo(projectData).displayEndDate }}
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-3" style="margin-top: 12px; gap: 12px;">
+        <div class="form-group">
+          <label for="projDlpBasis">DLP Calculated From</label>
+          <select id="projDlpBasis" [(ngModel)]="projectData.dlpCalculatedFrom"
+            style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--white); color: var(--text);">
+            <option *ngFor="let opt of dlpBasisOptions" [value]="opt.value">{{ opt.label }}</option>
+          </select>
+        </div>
         <div class="form-group">
           <label for="projDlpMonths">Defects Liability Period (DLP) – Months</label>
           <input id="projDlpMonths" type="number" step="1" min="0" [(ngModel)]="projectData.liabilityPeriodMonths" placeholder="E.g. 12, 18, 24 or 36">
         </div>
         <div class="form-group">
-          <label>Liability End Date (Auto)</label>
-          <div style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); font-weight: 700; color: var(--text);">
-            {{ getLiabilityInfo(projectData).displayEndDate }}
-          </div>
-        </div>
-        <div class="form-group">
-          <label>Liability Time Remaining</label>
+          <label>Liability Time Remaining (IST)</label>
           <div style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: rgba(37,99,235,0.08); font-weight: 700; color: var(--accent);">
             {{ getLiabilityInfo(projectData).remainingText }}
-          </div>
-        </div>
-      </div>
-
-      <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
-        <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--text); margin-bottom: 12px;">🛡️ Security Deposit (SD) Details</h4>
-        <div class="grid grid-2">
-          <div class="form-group">
-            <label for="projSdFdrNo">FDR No.</label>
-            <input id="projSdFdrNo" type="text" [(ngModel)]="projectData.sdFdrNo" placeholder="45970300031803">
-          </div>
-          <div class="form-group">
-            <label for="projSecurityDepositAmount">SD Amt in Rs.</label>
-            <input id="projSecurityDepositAmount" type="text" inputmode="decimal" appIndianNumber [(ngModel)]="projectData.securityDepositAmount" placeholder="14,49,000.00">
-          </div>
-        </div>
-        <div class="grid grid-2" style="margin-top: 12px; align-items: center;">
-          <div class="form-group" style="margin-bottom: 0;">
-            <label for="projSdReleased" style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700; color: var(--text);">
-              <input id="projSdReleased" type="checkbox" [(ngModel)]="projectData.sdReleased" (change)="onSdReleasedToggle()">
-              SD Released
-            </label>
-            <div style="font-size: 11.5px; color: var(--muted); margin-top: 4px;">
-              When ticked, SD shows as <strong>Received</strong> in Deposits with the release date below.
-            </div>
-          </div>
-          <div class="form-group" *ngIf="projectData.sdReleased" style="margin-bottom: 0;">
-            <label for="projSdReleaseDate">SD Release Date *</label>
-            <input id="projSdReleaseDate" type="date" [(ngModel)]="projectData.sdReleaseDate">
           </div>
         </div>
       </div>
@@ -2263,7 +2532,7 @@
         </p>
       </div>
 
-      <button class="btn btn-secondary" (click)="downloadTemplate()"
+      <button type="button" class="btn btn-secondary" (click)="downloadTemplate()"
         style="display: inline-flex; align-items: center; gap: 8px; font-weight: 600; padding: 8px 16px;">
         <span>📋</span> Download Excel Template (.xlsx)
       </button>
@@ -2305,7 +2574,7 @@
     <!-- Action Bar -->
     <div style="margin-top: 20px; display: flex; justify-content: flex-end; gap: 12px;">
       <button type="button" class="btn btn-secondary" (click)="mode = 'list'">Cancel</button>
-      <button class="btn btn-primary" (click)="uploadExcelFile()" [disabled]="!excelFileToUpload || isExcelUploading"
+      <button type="button" class="btn btn-primary" (click)="uploadExcelFile()" [disabled]="!excelFileToUpload || isExcelUploading"
         style="padding: 10px 24px; font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px;">
         <span>🚀</span> Upload & Process Excel
       </button>
@@ -2387,7 +2656,7 @@
         </p>
       </div>
 
-      <button class="btn btn-secondary" (click)="loadUploadHistory()"
+      <button type="button" class="btn btn-secondary" (click)="loadUploadHistory()"
         style="font-weight: 600; font-size: 13px; padding: 6px 14px; display: inline-flex; align-items: center; gap: 6px;">
         <span>🔄</span> Refresh History
       </button>
@@ -2531,10 +2800,10 @@
       <div class="page-controls" style="display: flex; align-items: center; gap: 20px;">
         <span style="font-size: 13px; color: var(--muted); font-weight: 500;">{{historyShowingText}}</span>
         <div style="display: flex; gap: 8px;">
-          <button class="btn btn-secondary" [disabled]="isHistoryPrevDisabled" (click)="prevHistoryPage()"
+          <button type="button" class="btn btn-secondary" [disabled]="isHistoryPrevDisabled" (click)="prevHistoryPage()"
             style="padding: 6px 12px; font-weight: 600;"
             [style.opacity]="isHistoryPrevDisabled ? '0.5' : '1'">Previous</button>
-          <button class="btn btn-secondary" [disabled]="isHistoryNextDisabled" (click)="nextHistoryPage()"
+          <button type="button" class="btn btn-secondary" [disabled]="isHistoryNextDisabled" (click)="nextHistoryPage()"
             style="padding: 6px 12px; font-weight: 600;"
             [style.opacity]="isHistoryNextDisabled ? '0.5' : '1'">Next</button>
         </div>
@@ -2551,15 +2820,15 @@
           ({{selectedHistoryRecord.uploadTime | localDateTime:'dd MMM yyyy, hh:mm a'}})
         </div>
         <div style="display: flex; gap: 8px; align-items: center;">
-          <button class="btn btn-secondary" (click)="downloadHistoryExport(selectedHistoryRecord, 'ALL')"
+          <button type="button" class="btn btn-secondary" (click)="downloadHistoryExport(selectedHistoryRecord, 'ALL')"
             style="padding: 6px 12px; font-size: 12px; font-weight: 600;">
             📥 Export All Rows
           </button>
-          <button class="btn btn-secondary" (click)="downloadHistoryExport(selectedHistoryRecord, 'SUCCESS')"
+          <button type="button" class="btn btn-secondary" (click)="downloadHistoryExport(selectedHistoryRecord, 'SUCCESS')"
             style="padding: 6px 12px; font-size: 12px; font-weight: 600; color: #16a34a;">
             🟢 Export Success Rows
           </button>
-          <button class="btn btn-secondary"
+          <button type="button" class="btn btn-secondary"
             *ngIf="selectedHistoryRecord.failedCount && selectedHistoryRecord.failedCount > 0"
             (click)="downloadHistoryExport(selectedHistoryRecord, 'FAILED')"
             style="padding: 6px 12px; font-size: 12px; font-weight: 600; color: #dc2626;">
